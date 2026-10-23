@@ -1,0 +1,38 @@
+package com.kana
+
+import android.content.Context
+import com.kana.audio.OutputStateHolder
+import com.kana.library.MediaStoreRepository
+import com.kana.library.ThumbnailLoader
+import com.kana.playback.PlayerController
+import com.kana.settings.SettingsRepository
+
+interface AppContainer {
+    val settingsRepository: SettingsRepository
+    val outputStateHolder: OutputStateHolder
+    val playerController: PlayerController
+    val mediaStoreRepository: MediaStoreRepository
+    val thumbnailLoader: ThumbnailLoader
+}
+
+class DefaultAppContainer(private val context: Context) : AppContainer {
+    override val settingsRepository: SettingsRepository by lazy {
+        SettingsRepository(context)
+    }
+
+    override val outputStateHolder: OutputStateHolder by lazy {
+        OutputStateHolder()
+    }
+
+    override val playerController: PlayerController by lazy {
+        PlayerController(context)
+    }
+
+    override val mediaStoreRepository: MediaStoreRepository by lazy {
+        MediaStoreRepository(context)
+    }
+
+    override val thumbnailLoader: ThumbnailLoader by lazy {
+        ThumbnailLoader(context)
+    }
+}

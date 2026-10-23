@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Kana</string>
+    <string name="library">Library</string>
+    <string name="albums">Albums</string>
+    <string name="songs">Songs</string>
+    <string name="artists">Artists</string>
+    <string name="playlists">Playlists</string>
+    <string name="recently_added">Recently Added</string>
+    <string name="now_playing">Now Playing</string>
+    <string name="up_next">Up Next</string>
+    <string name="output">Output</string>
+    <string name="settings">Settings</string>
+    <string name="appearance">Appearance</string>
+    <string name="mode_light">Light</string>
+    <string name="mode_dark">Dark</string>
+    <string name="mode_adaptive">Adaptive</string>
+    <string name="desc_light">Bright background</string>
+    <string name="desc_dark">Pure black background</string>
+    <string name="desc_adaptive">Background follows the album art</string>
+    <string name="bit_perfect">Bit-perfect</string>
+    <string name="usb_dac">USB DAC</string>
+    <string name="standard">Standard</string>
+    <string name="device_output">Device output</string>
+    <string name="no_music_found">No music found</string>
+    <string name="allow_access">Allow access to your music</string>
+    <string name="grant_access">Grant access</string>
+    <string name="could_not_play">Couldn\'t play this file</string>
+    <string name="search">Search</string>
+    <string name="search_placeholder">Search Songs, Albums, Artists</string>
+</resources>
