@@ -115,7 +115,7 @@ class PlayerController(private val context: Context) {
             override fun onEvents(player: Player, events: Player.Events) {
                 updateUiState(controller)
                 if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) {
-                    if (controller.isPlaying) {
+                    if (controller.isPlaying || controller.playWhenReady) {
                         startProgressPolling(controller)
                     } else {
                         progressJob?.cancel()
@@ -140,12 +140,13 @@ class PlayerController(private val context: Context) {
         val metadata = mediaItem?.mediaMetadata
         val duration = controller.duration.coerceAtLeast(0L)
         val position = controller.currentPosition.coerceAtLeast(0L)
+        val isPlayingOrBuffering = controller.isPlaying || (controller.playWhenReady && controller.playbackState == Player.STATE_BUFFERING)
 
         _uiState.update { current ->
             current.copy(
                 currentItemTitle = metadata?.title?.toString() ?: mediaItem?.localConfiguration?.uri?.lastPathSegment,
                 currentItemArtist = metadata?.artist?.toString(),
-                isPlaying = controller.isPlaying,
+                isPlaying = isPlayingOrBuffering,
                 mediaUri = mediaItem?.localConfiguration?.uri,
                 currentPositionMs = position,
                 durationMs = duration,
@@ -179,6 +180,20 @@ class PlayerController(private val context: Context) {
         val validIndex = startIndex.coerceIn(0, items.lastIndex)
         val currentShuffle = _uiState.value.shuffleModeEnabled
         val currentRepeat = _uiState.value.repeatMode
+
+        val selectedItem = items.getOrNull(validIndex)
+        val metadata = selectedItem?.mediaMetadata
+        _uiState.update { current ->
+            current.copy(
+                currentItemTitle = metadata?.title?.toString() ?: selectedItem?.localConfiguration?.uri?.lastPathSegment,
+                currentItemArtist = metadata?.artist?.toString(),
+                isPlaying = true,
+                mediaUri = selectedItem?.localConfiguration?.uri,
+                currentPositionMs = 0L,
+                durationMs = 0L
+            )
+        }
+
         controller.setMediaItems(items, validIndex, 0L)
         controller.shuffleModeEnabled = currentShuffle
         controller.repeatMode = currentRepeat
@@ -194,28 +209,31 @@ class PlayerController(private val context: Context) {
             controller.play()
         } else if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
+            controller.play()
         } else if (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
             controller.seekToDefaultPosition(0)
             controller.play()
         }
+        _uiState.update { it.copy(isPlaying = true) }
         updateUiState(controller)
     }
 
-    fun seekToPrevious() {
+    fun seekToPrevious(forcePreviousTrack: Boolean = false) {
         val controller = mediaController ?: return
-        if (controller.currentPosition > 3000L) {
-            controller.seekTo(0L)
-        } else if (controller.repeatMode == Player.REPEAT_MODE_ONE) {
+        if (!forcePreviousTrack && controller.currentPosition > 3000L) {
             controller.seekTo(0L)
             controller.play()
         } else if (controller.hasPreviousMediaItem()) {
             controller.seekToPreviousMediaItem()
+            controller.play()
         } else if (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
             controller.seekToDefaultPosition(controller.mediaItemCount - 1)
             controller.play()
         } else {
             controller.seekTo(0L)
+            controller.play()
         }
+        _uiState.update { it.copy(isPlaying = true) }
         updateUiState(controller)
     }
 
@@ -240,11 +258,13 @@ class PlayerController(private val context: Context) {
 
     fun playPause() {
         val controller = mediaController ?: return
-        if (controller.isPlaying) {
-            controller.pause()
-        } else {
+        val willPlay = !controller.isPlaying
+        if (willPlay) {
             controller.play()
+        } else {
+            controller.pause()
         }
+        _uiState.update { it.copy(isPlaying = willPlay) }
     }
 
     fun play() {
@@ -257,7 +277,17 @@ class PlayerController(private val context: Context) {
 
     fun seekTo(positionMs: Long) {
         val controller = mediaController ?: return
+        val wasPlaying = controller.playWhenReady || _uiState.value.isPlaying
         controller.seekTo(positionMs)
+        if (wasPlaying) {
+            controller.play()
+        }
+        _uiState.update { current ->
+            current.copy(
+                currentPositionMs = positionMs,
+                isPlaying = wasPlaying || current.isPlaying
+            )
+        }
         updateUiState(controller)
     }
 

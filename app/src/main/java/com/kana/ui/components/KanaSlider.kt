@@ -22,6 +22,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.kana.ui.theme.KanaTheme
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.geometry.Offset
+
 @Composable
 fun KanaSlider(
     value: Float,
@@ -54,44 +60,39 @@ fun KanaSlider(
             .fillMaxWidth()
             .height(48.dp)
             .pointerInput(valueRange) {
-                detectTapGestures(
-                    onPress = { offset ->
-                        isDragging = true
-                        val newFraction = (offset.x / size.width).coerceIn(0f, 1f)
-                        dragProgress = newFraction
-                        val newValue = valueRange.start + newFraction * (valueRange.endInclusive - valueRange.start)
-                        onValueChange(newValue)
-                        val released = tryAwaitRelease()
-                        if (released) {
-                            onValueChangeFinished?.invoke()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isDragging = true
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    var currentX = down.position.x.coerceIn(0f, width)
+                    var fraction = currentX / width
+                    dragProgress = fraction
+                    val newValue = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
+                    onValueChange(newValue)
+
+                    val pointerId = down.id
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (change.changedToUp()) {
+                            change.consume()
+                            break
                         }
-                        isDragging = false
+                        if (change.positionChange() != Offset.Zero) {
+                            change.consume()
+                            currentX = change.position.x.coerceIn(0f, width)
+                            fraction = currentX / width
+                            dragProgress = fraction
+                            val updatedVal = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
+                            onValueChange(updatedVal)
+                        }
                     }
-                )
-            }
-            .pointerInput(valueRange) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        dragProgress = (offset.x / size.width).coerceIn(0f, 1f)
-                    },
-                    onDragEnd = {
-                        val finalValue = valueRange.start + dragProgress * (valueRange.endInclusive - valueRange.start)
-                        onValueChange(finalValue)
-                        onValueChangeFinished?.invoke()
-                        isDragging = false
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        val newFraction = (change.position.x / size.width).coerceIn(0f, 1f)
-                        dragProgress = newFraction
-                        val newValue = valueRange.start + newFraction * (valueRange.endInclusive - valueRange.start)
-                        onValueChange(newValue)
-                    }
-                )
+
+                    val finalValue = valueRange.start + dragProgress * (valueRange.endInclusive - valueRange.start)
+                    onValueChange(finalValue)
+                    onValueChangeFinished?.invoke()
+                    isDragging = false
+                }
             },
         contentAlignment = Alignment.CenterStart
     ) {

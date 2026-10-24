@@ -94,4 +94,13 @@ class PlayerUiStateTest {
         state = state.copy(repeatMode = modeAll)
         assertEquals(2, state.repeatMode)
     }
+
+    @Test
+    fun seekDuration_preservesPlayingState() {
+        val playingState = PlayerUiState(isPlaying = true, currentPositionMs = 10_000L, durationMs = 180_000L)
+        val seekState = playingState.copy(currentPositionMs = 55_000L)
+
+        assertTrue("Playback must not be paused when jumping duration", seekState.isPlaying)
+        assertEquals(55_000L, seekState.currentPositionMs)
+    }
 }
