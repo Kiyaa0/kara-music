@@ -250,42 +250,30 @@ fun NowPlayingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 28.dp, vertical = 4.dp),
+                .padding(horizontal = 24.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // 1. Top Bar with Dismiss Chevron & Center Drag Handle
+            // 1. Clean Top Drag Handle (Click or swipe down to dismiss)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(36.dp),
+                    .height(24.dp)
+                    .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center
             ) {
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
-                        contentDescription = "Return to Main Menu",
-                        tint = KanaTheme.colors.onBackground,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 5.dp)
+                        .size(width = 38.dp, height = 5.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.35f))
-                        .clickable(onClick = onClose)
+                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.30f))
                 )
             }
 
             // 2. Cover Art Container (Supports Horizontal Swipe Gesture Left/Right)
             Box(
                 modifier = Modifier
-                    .weight(1.2f, fill = true)
+                    .weight(1.0f, fill = true)
                     .fillMaxWidth()
                     .offset { IntOffset(animatedOffsetX.roundToInt(), 0) },
                 contentAlignment = Alignment.Center
@@ -294,10 +282,10 @@ fun NowPlayingScreen(
                     artworkUri = playerUiState.mediaUri,
                     thumbnailLoader = thumbnailLoader,
                     cornerRadius = 20.dp,
-                    shadowElevation = 20.dp,
-                    sizeDp = 360,
+                    shadowElevation = 18.dp,
+                    sizeDp = 320,
                     modifier = Modifier
-                        .fillMaxHeight(0.95f)
+                        .fillMaxHeight(0.88f)
                         .aspectRatio(1f)
                         .graphicsLayer {
                             scaleX = coverScale
@@ -518,26 +506,16 @@ fun NowPlayingScreen(
                 )
             }
 
-            // 7. Status Chip & Audio Format Subtitle
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(vertical = 2.dp)
+            // 6. Status Chip
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                contentAlignment = Alignment.Center
             ) {
                 StatusChip(
                     outputState = outputState,
                     onClick = onOpenOutput
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = when (outputState) {
-                        is OutputState.BitPerfectActive -> "FLAC · Bit-perfect Output"
-                        is OutputState.DacStandard -> "USB DAC · Standard Output"
-                        is OutputState.NoDac -> "Device Speaker / Headphone"
-                    },
-                    style = KanaTheme.typography.caption,
-                    color = KanaTheme.colors.onSurfaceVariant
                 )
             }
 
