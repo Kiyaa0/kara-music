@@ -5,9 +5,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
@@ -27,14 +32,18 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.kana.library.Album
 import com.kana.library.Song
 import com.kana.ui.components.KanaBottomNav
 import com.kana.ui.components.MainNavTab
 import com.kana.ui.components.MiniPlayer
+import com.kana.ui.components.NavMenuSheet
+import com.kana.ui.library.AlbumDetailScreen
 import com.kana.ui.library.LibraryScreen
 import com.kana.ui.nowplaying.NowPlayingScreen
 import com.kana.ui.nowplaying.OutputSheet
 import com.kana.ui.nowplaying.QueueSheet
+import com.kana.ui.profile.ProfileSheet
 import com.kana.ui.settings.SettingsSheet
 import com.kana.ui.theme.KanaTheme
 
@@ -78,12 +87,28 @@ class MainActivity : ComponentActivity() {
             val playerState by playerController.uiState.collectAsStateWithLifecycle()
             val outputState by outputStateHolder.outputState.collectAsStateWithLifecycle()
 
-            var currentTab by remember { mutableStateOf(MainNavTab.LIBRARY) }
+            var currentTab by remember { mutableStateOf(MainNavTab.LISTEN_NOW) }
             var showNowPlaying by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
+            var showProfile by remember { mutableStateOf(false) }
+            var showNavMenu by remember { mutableStateOf(false) }
             var showQueue by remember { mutableStateOf(false) }
             var showOutput by remember { mutableStateOf(false) }
+            var selectedAlbum by remember { mutableStateOf<Album?>(null) }
             var currentQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
+
+            // Intercept Back button gesture so overlays/sheets close without exiting the app
+            BackHandler(enabled = showNowPlaying || showQueue || showOutput || showSettings || showProfile || showNavMenu || selectedAlbum != null) {
+                when {
+                    showProfile -> showProfile = false
+                    showNavMenu -> showNavMenu = false
+                    showQueue -> showQueue = false
+                    showOutput -> showOutput = false
+                    showSettings -> showSettings = false
+                    showNowPlaying -> showNowPlaying = false
+                    selectedAlbum != null -> selectedAlbum = null
+                }
+            }
 
             LaunchedEffect(hasPermission) {
                 if (hasPermission) {
@@ -111,7 +136,7 @@ class MainActivity : ComponentActivity() {
 
             KanaTheme(mode = mode) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Main Content Pages (Library / Albums / Songs / Search)
+                    // Main Content Pages (Library / Albums / Songs & Search)
                     LibraryScreen(
                         currentTab = currentTab,
                         songs = songs,
@@ -128,52 +153,93 @@ class MainActivity : ComponentActivity() {
                             playSongList(songs, index)
                         },
                         onAlbumClick = { album ->
-                            playSongList(album.songs, 0)
+                            selectedAlbum = album
                         },
                         onNavigateToTab = { tab ->
                             currentTab = tab
                         },
-                        onOpenSettings = {
-                            showSettings = true
+                        onOpenProfile = {
+                            showProfile = true
                         }
                     )
 
-                    // Bottom Section: Floating MiniPlayer + Bottom Navigation Bar
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
+                    // Album Detail Screen Overlay
+                    AnimatedVisibility(
+                        visible = selectedAlbum != null,
+                        enter = slideInVertically(
+                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            initialOffsetY = { fullHeight -> fullHeight }
+                        ) + fadeIn(animationSpec = tween(300)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            targetOffsetY = { fullHeight -> fullHeight }
+                        ) + fadeOut(animationSpec = tween(300))
                     ) {
-                        if (playerState.mediaUri != null && !showNowPlaying) {
-                            val progress = if (playerState.durationMs > 0) {
-                                playerState.currentPositionMs.toFloat() / playerState.durationMs
-                            } else 0f
-
-                            MiniPlayer(
-                                title = playerState.currentItemTitle,
-                                artist = playerState.currentItemArtist,
-                                artworkUri = playerState.mediaUri,
+                        selectedAlbum?.let { album ->
+                            AlbumDetailScreen(
+                                album = album,
+                                currentPlayingUri = playerState.mediaUri,
                                 thumbnailLoader = thumbnailLoader,
-                                isPlaying = playerState.isPlaying,
-                                progressFraction = progress,
-                                onPlayPause = { playerController.playPause() },
-                                onNext = { playerController.seekToNext() },
-                                onClick = { showNowPlaying = true },
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                onSongClick = { idx: Int, _: Song ->
+                                    playSongList(album.songs, idx)
+                                },
+                                onPlayAll = {
+                                    playSongList(album.songs, 0)
+                                },
+                                onShuffleAll = {
+                                    playSongList(album.songs.shuffled(), 0)
+                                },
+                                onBackClick = { selectedAlbum = null }
                             )
                         }
+                    }
 
-                        KanaBottomNav(
-                            selectedTab = currentTab,
-                            onTabSelected = { currentTab = it }
-                        )
+                    // Bottom Section: Floating MiniPlayer + Floating Bottom Navigation Bar
+                    if (!showNowPlaying) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                        ) {
+                            if (playerState.mediaUri != null) {
+                                val progress = if (playerState.durationMs > 0) {
+                                    playerState.currentPositionMs.toFloat() / playerState.durationMs
+                                } else 0f
+
+                                MiniPlayer(
+                                    title = playerState.currentItemTitle,
+                                    artist = playerState.currentItemArtist,
+                                    artworkUri = playerState.mediaUri,
+                                    thumbnailLoader = thumbnailLoader,
+                                    isPlaying = playerState.isPlaying,
+                                    progressFraction = progress,
+                                    onPlayPause = { playerController.playPause() },
+                                    onNext = { playerController.seekToNext() },
+                                    onClick = { showNowPlaying = true },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+
+                            KanaBottomNav(
+                                selectedTab = currentTab,
+                                onTabSelected = { tab ->
+                                    currentTab = tab
+                                }
+                            )
+                        }
                     }
 
                     // Fullscreen NowPlaying Overlay
                     AnimatedVisibility(
                         visible = showNowPlaying,
-                        enter = slideInVertically(initialOffsetY = { it }),
-                        exit = slideOutVertically(targetOffsetY = { it })
+                        enter = slideInVertically(
+                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            initialOffsetY = { fullHeight -> fullHeight }
+                        ) + fadeIn(animationSpec = tween(300)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            targetOffsetY = { fullHeight -> fullHeight }
+                        ) + fadeOut(animationSpec = tween(300))
                     ) {
                         NowPlayingScreen(
                             playerUiState = playerState,
@@ -192,6 +258,22 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // Floating Menu Sheet (Settings & Profile options)
+                    if (showNavMenu) {
+                        NavMenuSheet(
+                            onOpenSettings = { showSettings = true },
+                            onOpenProfile = { showProfile = true },
+                            onDismissRequest = { showNavMenu = false }
+                        )
+                    }
+
+                    // Profile Sheet
+                    if (showProfile) {
+                        ProfileSheet(
+                            onDismissRequest = { showProfile = false }
+                        )
+                    }
+
                     // Queue Sheet (Up Next)
                     if (showQueue) {
                         val activeIndex = currentQueue.indexOfFirst { it.mediaUri == playerState.mediaUri }.coerceAtLeast(0)
@@ -199,7 +281,7 @@ class MainActivity : ComponentActivity() {
                             queue = if (currentQueue.isNotEmpty()) currentQueue else songs,
                             currentPlayingIndex = activeIndex,
                             thumbnailLoader = thumbnailLoader,
-                            onSongClick = { idx, _ ->
+                            onSongClick = { idx: Int, _: Song ->
                                 val list = if (currentQueue.isNotEmpty()) currentQueue else songs
                                 playSongList(list, idx)
                             },
