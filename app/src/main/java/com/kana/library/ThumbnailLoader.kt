@@ -2,6 +2,8 @@ package com.kana.library
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
@@ -23,20 +25,47 @@ class ThumbnailLoader(private val context: Context) {
         val cacheKey = "${uri}_$sizeDp"
         memoryCache.get(cacheKey)?.let { return@withContext it }
 
-        try {
-            val density = context.resources.displayMetrics.density
-            val sizePx = (sizeDp * density).toInt().coerceAtLeast(120)
-            val bitmap = context.contentResolver.loadThumbnail(
+        val density = context.resources.displayMetrics.density
+        val sizePx = (sizeDp * density).toInt().coerceAtLeast(120)
+
+        // 1. Coba load via ContentResolver loadThumbnail (cepat, menggunakan cache sistem)
+        var bitmap: Bitmap? = try {
+            context.contentResolver.loadThumbnail(
                 uri,
                 Size(sizePx, sizePx),
                 null
             )
-            if (bitmap != null) {
-                memoryCache.put(cacheKey, bitmap)
-            }
-            bitmap
         } catch (e: Exception) {
             null
         }
+
+        // 2. Fallback: Ekstrak cover art langsung dari audio file (ID3/FLAC/MP4 tags)
+        if (bitmap == null) {
+            try {
+                val retriever = MediaMetadataRetriever()
+                retriever.setDataSource(context, uri)
+                val pictureBytes = retriever.embeddedPicture
+                retriever.release()
+                if (pictureBytes != null) {
+                    val rawBitmap = BitmapFactory.decodeByteArray(pictureBytes, 0, pictureBytes.size)
+                    if (rawBitmap != null) {
+                        bitmap = if (rawBitmap.width > sizePx * 2 || rawBitmap.height > sizePx * 2) {
+                            Bitmap.createScaledBitmap(rawBitmap, sizePx, sizePx, true).also {
+                                if (it != rawBitmap) rawBitmap.recycle()
+                            }
+                        } else {
+                            rawBitmap
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // Ignore fallback error
+            }
+        }
+
+        if (bitmap != null) {
+            memoryCache.put(cacheKey, bitmap)
+        }
+        bitmap
     }
 }

@@ -1,8 +1,10 @@
 package com.kana.ui.library
 
 import android.net.Uri
+import kotlin.math.roundToInt
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -32,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -41,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,9 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.library.Album
 import com.kana.library.CustomPlaylist
+import com.kana.library.GenreHelper
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.ui.components.CoverArt
@@ -143,26 +150,29 @@ fun LibraryScreen(
                 AnimatedContent(
                     targetState = currentTab,
                     transitionSpec = {
-                        val animDuration = 250
+                        val slideOffset = { width: Int -> (width * 0.10f).roundToInt() }
+                        val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                        val exitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
                         if (targetState.ordinal > initialState.ordinal) {
                             (slideInHorizontally(
-                                animationSpec = tween(durationMillis = animDuration, easing = FastOutSlowInEasing),
-                                initialOffsetX = { fullWidth -> fullWidth }
-                            ) + fadeIn(animationSpec = tween(durationMillis = animDuration))).togetherWith(
+                                animationSpec = tween(durationMillis = 320, easing = enterEasing),
+                                initialOffsetX = slideOffset
+                            ) + fadeIn(animationSpec = tween(durationMillis = 240))).togetherWith(
                                 slideOutHorizontally(
-                                    animationSpec = tween(durationMillis = animDuration, easing = FastOutSlowInEasing),
-                                    targetOffsetX = { fullWidth -> -fullWidth }
-                                ) + fadeOut(animationSpec = tween(durationMillis = animDuration))
+                                    animationSpec = tween(durationMillis = 260, easing = exitEasing),
+                                    targetOffsetX = { -slideOffset(it) }
+                                ) + fadeOut(animationSpec = tween(durationMillis = 180))
                             )
                         } else {
                             (slideInHorizontally(
-                                animationSpec = tween(durationMillis = animDuration, easing = FastOutSlowInEasing),
-                                initialOffsetX = { fullWidth -> -fullWidth }
-                            ) + fadeIn(animationSpec = tween(durationMillis = animDuration))).togetherWith(
+                                animationSpec = tween(durationMillis = 320, easing = enterEasing),
+                                initialOffsetX = { -slideOffset(it) }
+                            ) + fadeIn(animationSpec = tween(durationMillis = 240))).togetherWith(
                                 slideOutHorizontally(
-                                    animationSpec = tween(durationMillis = animDuration, easing = FastOutSlowInEasing),
-                                    targetOffsetX = { fullWidth -> fullWidth }
-                                ) + fadeOut(animationSpec = tween(durationMillis = animDuration))
+                                    animationSpec = tween(durationMillis = 260, easing = exitEasing),
+                                    targetOffsetX = slideOffset
+                                ) + fadeOut(animationSpec = tween(durationMillis = 180))
                             )
                         }
                     },
@@ -183,152 +193,204 @@ fun LibraryScreen(
                                 onOpenProfile = onOpenProfile
                             )
                         }
-                        MainNavTab.BROWSE -> {
-                            AlbumsView(
-                                albums = albums,
-                                thumbnailLoader = thumbnailLoader,
-                                onAlbumClick = onAlbumClick
-                            )
-                        }
                         MainNavTab.LIBRARY -> {
-                            when (val sub = librarySubView) {
-                                LibrarySubView.Root -> {
-                                    LibraryHomeView(
-                                        songs = songs,
-                                        albums = albums,
-                                        customPlaylists = customPlaylists,
-                                        recentlyPlayedSongs = recentlyPlayedSongs,
-                                        mostPlayedSongs = mostPlayedSongs,
-                                        currentPlayingUri = currentPlayingUri,
-                                        thumbnailLoader = thumbnailLoader,
-                                        onSongClick = { s ->
-                                            val idx = songs.indexOf(s).coerceAtLeast(0)
-                                            onPlaySongList(songs, idx)
-                                        },
-                                        onRecentlyPlayedClick = { s ->
-                                            val idx = recentlyPlayedSongs.indexOf(s).coerceAtLeast(0)
-                                            onPlaySongList(recentlyPlayedSongs, idx)
-                                        },
-                                        onMostPlayedClick = { s ->
-                                            val idx = mostPlayedSongs.indexOf(s).coerceAtLeast(0)
-                                            onPlaySongList(mostPlayedSongs, idx)
-                                        },
-                                        onAlbumClick = onAlbumClick,
-                                        onOpenSubView = { librarySubView = it },
-                                        onOpenProfile = onOpenProfile
-                                    )
-                                }
-                                LibrarySubView.Playlists -> {
-                                    PlaylistsView(
-                                        playlists = customPlaylists,
-                                        songs = songs,
-                                        thumbnailLoader = thumbnailLoader,
-                                        onBackClick = { librarySubView = LibrarySubView.Root },
-                                        onPlaylistClick = { librarySubView = LibrarySubView.PlaylistDetail(it) },
-                                        onCreatePlaylist = onCreatePlaylist,
-                                        onDeletePlaylist = onDeletePlaylist
-                                    )
-                                }
-                                is LibrarySubView.PlaylistDetail -> {
-                                    val currentPl = customPlaylists.find { it.id == sub.playlist.id } ?: sub.playlist
-                                    val plSongs = remember(currentPl.songUris, songs) {
-                                        val songMap = songs.associateBy { it.mediaUri.toString() }
-                                        currentPl.songUris.mapNotNull { songMap[it] }
+                            AnimatedContent(
+                                targetState = librarySubView,
+                                transitionSpec = {
+                                    val isEnteringDetail = targetState != LibrarySubView.Root &&
+                                        (initialState == LibrarySubView.Root ||
+                                         (targetState is LibrarySubView.PlaylistDetail && initialState is LibrarySubView.Playlists) ||
+                                         (targetState is LibrarySubView.ArtistDetail && initialState is LibrarySubView.Artists) ||
+                                         (targetState is LibrarySubView.GenreDetail && initialState is LibrarySubView.Genres) ||
+                                         (targetState is LibrarySubView.FolderDetail && initialState is LibrarySubView.Folders))
+
+                                    val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                                    val exitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
+                                    if (isEnteringDetail) {
+                                        (slideInHorizontally(
+                                            animationSpec = tween(320, easing = enterEasing),
+                                            initialOffsetX = { fullWidth -> (fullWidth * 0.18f).roundToInt() }
+                                        ) + fadeIn(animationSpec = tween(240))).togetherWith(
+                                            slideOutHorizontally(
+                                                animationSpec = tween(260, easing = exitEasing),
+                                                targetOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
+                                            ) + fadeOut(animationSpec = tween(180))
+                                        )
+                                    } else {
+                                        (slideInHorizontally(
+                                            animationSpec = tween(300, easing = enterEasing),
+                                            initialOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
+                                        ) + fadeIn(animationSpec = tween(240))).togetherWith(
+                                            slideOutHorizontally(
+                                                animationSpec = tween(260, easing = exitEasing),
+                                                targetOffsetX = { fullWidth -> (fullWidth * 0.18f).roundToInt() }
+                                            ) + fadeOut(animationSpec = tween(180))
+                                        )
                                     }
-                                    PlaylistDetailView(
-                                        playlist = currentPl,
-                                        allSongs = songs,
-                                        currentPlayingUri = currentPlayingUri,
-                                        thumbnailLoader = thumbnailLoader,
-                                        onBackClick = { librarySubView = LibrarySubView.Playlists },
-                                        onSongClick = { s ->
-                                            val idx = plSongs.indexOf(s).coerceAtLeast(0)
-                                            onPlaySongList(plSongs, idx)
-                                        },
-                                        onPlayAll = { plList ->
-                                            if (plList.isNotEmpty()) onPlaySongList(plList, 0)
-                                        },
-                                        onAddSong = { uri -> onAddSongToPlaylist(currentPl.id, uri) },
-                                        onRemoveSong = { uri -> onRemoveSongFromPlaylist(currentPl.id, uri) }
-                                    )
-                                }
-                                LibrarySubView.Artists -> {
-                                    ArtistsListView(
-                                        songs = songs,
-                                        albums = albums,
-                                        onBackClick = { librarySubView = LibrarySubView.Root },
-                                        onArtistClick = { librarySubView = LibrarySubView.ArtistDetail(it) }
-                                    )
-                                }
-                                is LibrarySubView.ArtistDetail -> {
-                                    val artistSongs = remember(songs, sub.artistName) {
-                                        songs.filter { it.artist == sub.artistName }
+                                },
+                                label = "LibrarySubViewTransition"
+                            ) { sub ->
+                                when (sub) {
+                                    LibrarySubView.Root -> {
+                                        LibraryHomeView(
+                                            songs = songs,
+                                            albums = albums,
+                                            customPlaylists = customPlaylists,
+                                            recentlyPlayedSongs = recentlyPlayedSongs,
+                                            mostPlayedSongs = mostPlayedSongs,
+                                            currentPlayingUri = currentPlayingUri,
+                                            thumbnailLoader = thumbnailLoader,
+                                            onSongClick = { s ->
+                                                val idx = songs.indexOf(s).coerceAtLeast(0)
+                                                onPlaySongList(songs, idx)
+                                            },
+                                            onRecentlyPlayedClick = { s ->
+                                                val idx = recentlyPlayedSongs.indexOf(s).coerceAtLeast(0)
+                                                onPlaySongList(recentlyPlayedSongs, idx)
+                                            },
+                                            onMostPlayedClick = { s ->
+                                                val idx = mostPlayedSongs.indexOf(s).coerceAtLeast(0)
+                                                onPlaySongList(mostPlayedSongs, idx)
+                                            },
+                                            onAlbumClick = onAlbumClick,
+                                            onOpenSubView = { librarySubView = it },
+                                            onOpenProfile = onOpenProfile
+                                        )
                                     }
-                                    ArtistDetailView(
-                                        artistName = sub.artistName,
-                                        songs = artistSongs,
-                                        albums = albums.filter { it.artist == sub.artistName },
-                                        currentPlayingUri = currentPlayingUri,
-                                        thumbnailLoader = thumbnailLoader,
-                                        onBackClick = { librarySubView = LibrarySubView.Artists },
-                                        onSongClick = { s ->
-                                            val idx = artistSongs.indexOf(s).coerceAtLeast(0)
-                                            onPlaySongList(artistSongs, idx)
-                                        },
-                                        onAlbumClick = onAlbumClick
-                                    )
-                                }
-                                LibrarySubView.Albums -> {
-                                    Column(modifier = Modifier.fillMaxSize()) {
-                                        SubViewHeader(title = stringResource(id = R.string.albums), onBackClick = { librarySubView = LibrarySubView.Root })
-                                        AlbumsView(albums = albums, thumbnailLoader = thumbnailLoader, onAlbumClick = onAlbumClick)
+                                    LibrarySubView.Playlists -> {
+                                        PlaylistsView(
+                                            playlists = customPlaylists,
+                                            songs = songs,
+                                            thumbnailLoader = thumbnailLoader,
+                                            onBackClick = { librarySubView = LibrarySubView.Root },
+                                            onPlaylistClick = { librarySubView = LibrarySubView.PlaylistDetail(it) },
+                                            onCreatePlaylist = onCreatePlaylist,
+                                            onDeletePlaylist = onDeletePlaylist
+                                        )
                                     }
-                                }
-                                LibrarySubView.Genres -> {
-                                    GenresListView(
-                                        songs = songs,
-                                        onBackClick = { librarySubView = LibrarySubView.Root },
-                                        onGenreClick = { librarySubView = LibrarySubView.GenreDetail(it) }
-                                    )
-                                }
-                                is LibrarySubView.GenreDetail -> {
-                                    val genreSongs = remember(songs, sub.genreName) {
-                                        songs.filter { it.genre == sub.genreName }
-                                    }
-                                    SimpleSongsListView(
-                                        title = sub.genreName,
-                                        songs = genreSongs,
-                                        currentPlayingUri = currentPlayingUri,
-                                        thumbnailLoader = thumbnailLoader,
-                                        onBackClick = { librarySubView = LibrarySubView.Genres },
-                                        onSongClick = { s ->
-                                            val idx = genreSongs.indexOf(s).coerceAtLeast(0)
-                                            onPlaySongList(genreSongs, idx)
+                                    is LibrarySubView.PlaylistDetail -> {
+                                        val currentPl = customPlaylists.find { it.id == sub.playlist.id } ?: sub.playlist
+                                        val plSongs = remember(currentPl.songUris, songs) {
+                                            val songMap = songs.associateBy { it.mediaUri.toString() }
+                                            currentPl.songUris.mapNotNull { songMap[it] }
                                         }
-                                    )
-                                }
-                                LibrarySubView.Folders -> {
-                                    FoldersListView(
-                                        songs = songs,
-                                        onBackClick = { librarySubView = LibrarySubView.Root },
-                                        onFolderClick = { librarySubView = LibrarySubView.FolderDetail(it) }
-                                    )
-                                }
-                                is LibrarySubView.FolderDetail -> {
-                                    val folderSongs = remember(songs, sub.folderName) {
-                                        songs.filter { it.folder == sub.folderName }
+                                        PlaylistDetailView(
+                                            playlist = currentPl,
+                                            allSongs = songs,
+                                            currentPlayingUri = currentPlayingUri,
+                                            thumbnailLoader = thumbnailLoader,
+                                            onBackClick = { librarySubView = LibrarySubView.Playlists },
+                                            onSongClick = { s ->
+                                                val idx = plSongs.indexOf(s).coerceAtLeast(0)
+                                                onPlaySongList(plSongs, idx)
+                                            },
+                                            onPlayAll = { plList ->
+                                                if (plList.isNotEmpty()) onPlaySongList(plList, 0)
+                                            },
+                                            onAddSong = { uri -> onAddSongToPlaylist(currentPl.id, uri) },
+                                            onRemoveSong = { uri -> onRemoveSongFromPlaylist(currentPl.id, uri) }
+                                        )
                                     }
-                                    SimpleSongsListView(
-                                        title = sub.folderName,
-                                        songs = folderSongs,
-                                        currentPlayingUri = currentPlayingUri,
-                                        thumbnailLoader = thumbnailLoader,
-                                        onBackClick = { librarySubView = LibrarySubView.Folders },
-                                        onSongClick = { s ->
-                                            val idx = folderSongs.indexOf(s).coerceAtLeast(0)
-                                            onPlaySongList(folderSongs, idx)
+                                    LibrarySubView.Artists -> {
+                                        ArtistsListView(
+                                            songs = songs,
+                                            albums = albums,
+                                            onBackClick = { librarySubView = LibrarySubView.Root },
+                                            onArtistClick = { librarySubView = LibrarySubView.ArtistDetail(it) }
+                                        )
+                                    }
+                                    is LibrarySubView.ArtistDetail -> {
+                                        val artistSongs = remember(songs, sub.artistName) {
+                                            songs.filter { it.artist == sub.artistName }
                                         }
-                                    )
+                                        ArtistDetailView(
+                                            artistName = sub.artistName,
+                                            songs = artistSongs,
+                                            albums = albums.filter { it.artist == sub.artistName },
+                                            currentPlayingUri = currentPlayingUri,
+                                            thumbnailLoader = thumbnailLoader,
+                                            onBackClick = { librarySubView = LibrarySubView.Artists },
+                                            onSongClick = { s ->
+                                                val idx = artistSongs.indexOf(s).coerceAtLeast(0)
+                                                onPlaySongList(artistSongs, idx)
+                                            },
+                                            onAlbumClick = onAlbumClick
+                                        )
+                                    }
+                                    LibrarySubView.Albums -> {
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            SubViewHeader(title = stringResource(id = R.string.albums), onBackClick = { librarySubView = LibrarySubView.Root })
+                                            AlbumsView(albums = albums, thumbnailLoader = thumbnailLoader, onAlbumClick = onAlbumClick)
+                                        }
+                                    }
+                                    LibrarySubView.Genres -> {
+                                        GenresListView(
+                                            songs = songs,
+                                            albums = albums,
+                                            thumbnailLoader = thumbnailLoader,
+                                            onBackClick = { librarySubView = LibrarySubView.Root },
+                                            onGenreClick = { librarySubView = LibrarySubView.GenreDetail(it) }
+                                        )
+                                    }
+                                    is LibrarySubView.GenreDetail -> {
+                                        val genreSongs = remember(songs, sub.genreName) {
+                                            songs.filter { GenreHelper.songMatchesGenre(it, sub.genreName) }
+                                        }
+                                        val genreAlbums = remember(albums, genreSongs) {
+                                            val albumIds = genreSongs.map { it.albumId }.toSet()
+                                            albums.filter { it.id in albumIds }
+                                        }
+                                        val genreArtists = remember(genreSongs) {
+                                            genreSongs.map { it.artist }.distinct().sorted()
+                                        }
+                                        GenreDetailView(
+                                            genreName = sub.genreName,
+                                            songs = genreSongs,
+                                            albums = genreAlbums,
+                                            artists = genreArtists,
+                                            currentPlayingUri = currentPlayingUri,
+                                            thumbnailLoader = thumbnailLoader,
+                                            onBackClick = { librarySubView = LibrarySubView.Genres },
+                                            onSongClick = { s ->
+                                                val idx = genreSongs.indexOf(s).coerceAtLeast(0)
+                                                onPlaySongList(genreSongs, idx)
+                                            },
+                                            onPlayAll = {
+                                                if (genreSongs.isNotEmpty()) onPlaySongList(genreSongs, 0)
+                                            },
+                                            onShuffleAll = {
+                                                if (genreSongs.isNotEmpty()) onPlaySongList(genreSongs.shuffled(), 0)
+                                            },
+                                            onAlbumClick = onAlbumClick,
+                                            onArtistClick = { artistName ->
+                                                librarySubView = LibrarySubView.ArtistDetail(artistName)
+                                            }
+                                        )
+                                    }
+                                    LibrarySubView.Folders -> {
+                                        FoldersListView(
+                                            songs = songs,
+                                            onBackClick = { librarySubView = LibrarySubView.Root },
+                                            onFolderClick = { librarySubView = LibrarySubView.FolderDetail(it) }
+                                        )
+                                    }
+                                    is LibrarySubView.FolderDetail -> {
+                                        val folderSongs = remember(songs, sub.folderName) {
+                                            songs.filter { it.folder == sub.folderName }
+                                        }
+                                        SimpleSongsListView(
+                                            title = sub.folderName,
+                                            songs = folderSongs,
+                                            currentPlayingUri = currentPlayingUri,
+                                            thumbnailLoader = thumbnailLoader,
+                                            onBackClick = { librarySubView = LibrarySubView.Folders },
+                                            onSongClick = { s ->
+                                                val idx = folderSongs.indexOf(s).coerceAtLeast(0)
+                                                onPlaySongList(folderSongs, idx)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -436,7 +498,7 @@ private fun LibraryHomeView(
                 LibraryCategoryRow(
                     iconRes = R.drawable.ic_genre,
                     title = stringResource(id = R.string.genres),
-                    badgeCount = songs.map { it.genre }.distinct().size,
+                    badgeCount = songs.flatMap { GenreHelper.splitGenres(it.genre) }.filter { it.isNotBlank() && it != "Unknown Genre" }.distinct().size.let { if (it == 0 && songs.isNotEmpty()) 1 else it },
                     onClick = { onOpenSubView(LibrarySubView.Genres) }
                 )
                 LibraryCategoryRow(
@@ -1171,60 +1233,404 @@ private fun ArtistDetailView(
 @Composable
 private fun GenresListView(
     songs: List<Song>,
+    albums: List<Album>,
+    thumbnailLoader: ThumbnailLoader?,
     onBackClick: () -> Unit,
     onGenreClick: (String) -> Unit
 ) {
     val genres = remember(songs) {
-        songs.map { it.genre }.distinct().sorted()
+        val all = songs.flatMap { GenreHelper.splitGenres(it.genre) }
+            .filter { it.isNotBlank() && it != "Unknown Genre" }
+            .distinct()
+            .sorted()
+            .toMutableList()
+        if (songs.any { GenreHelper.splitGenres(it.genre).contains("Unknown Genre") }) {
+            all.add("Unknown Genre")
+        }
+        if (all.isEmpty() && songs.isNotEmpty()) {
+            all.add("General")
+        }
+        all
     }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SubViewHeader(
+            title = stringResource(id = R.string.genres),
+            onBackClick = onBackClick
+        )
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items(genres) { genre ->
+                val genreSongs = songs.filter { GenreHelper.songMatchesGenre(it, genre) }
+                val topSong = genreSongs.firstOrNull()
+                val albumCount = genreSongs.map { it.albumId }.distinct().size
+
+                GenreGridCard(
+                    genre = genre,
+                    songCount = genreSongs.size,
+                    albumCount = albumCount,
+                    topArtworkUri = topSong?.mediaUri,
+                    thumbnailLoader = thumbnailLoader,
+                    onClick = { onGenreClick(genre) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreGridCard(
+    genre: String,
+    songCount: Int,
+    albumCount: Int,
+    topArtworkUri: Uri?,
+    thumbnailLoader: ThumbnailLoader?,
+    onClick: () -> Unit
+) {
+    val gradientColors = remember(genre) { GenreHelper.getGenreGradient(genre) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(130.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(gradientColors))
+            .clickable(onClick = onClick)
+            .padding(14.dp)
+    ) {
+        // Thumbnail preview peeking from bottom-right corner
+        if (topArtworkUri != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(62.dp)
+                    .graphicsLayer {
+                        rotationZ = -8f
+                        translationX = 8f
+                        translationY = 8f
+                    }
+                    .shadow(10.dp, RoundedCornerShape(10.dp))
+            ) {
+                CoverArt(
+                    artworkUri = topArtworkUri,
+                    thumbnailLoader = thumbnailLoader,
+                    cornerRadius = 10.dp,
+                    sizeDp = 80,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth(0.72f)
+        ) {
+            Text(
+                text = genre,
+                style = KanaTheme.typography.titleNowPlaying.copy(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "$songCount ${if (songCount > 1) "tracks" else "track"}",
+                style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1
+            )
+            if (albumCount > 0) {
+                Text(
+                    text = "$albumCount ${if (albumCount > 1) "albums" else "album"}",
+                    style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                    color = Color.White.copy(alpha = 0.7f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreDetailView(
+    genreName: String,
+    songs: List<Song>,
+    albums: List<Album>,
+    artists: List<String>,
+    currentPlayingUri: Uri?,
+    thumbnailLoader: ThumbnailLoader?,
+    onBackClick: () -> Unit,
+    onSongClick: (Song) -> Unit,
+    onPlayAll: () -> Unit,
+    onShuffleAll: () -> Unit,
+    onAlbumClick: (Album) -> Unit,
+    onArtistClick: (String) -> Unit
+) {
+    val gradientColors = remember(genreName) { GenreHelper.getGenreGradient(genreName) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 120.dp)
     ) {
         item {
-            SubViewHeader(title = stringResource(id = R.string.genres), onBackClick = onBackClick)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(gradientColors.first().copy(alpha = 0.35f), Color.Transparent)))
+                    .padding(bottom = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(KanaTheme.colors.surfaceElevated)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_arrow_back),
+                                contentDescription = "Back",
+                                tint = KanaTheme.colors.onBackground,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = genreName,
+                        style = KanaTheme.typography.titleScreen.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold),
+                        color = KanaTheme.colors.onBackground
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "${songs.size} ${if (songs.size > 1) "songs" else "song"} · ${albums.size} ${if (albums.size > 1) "albums" else "album"} · ${artists.size} ${if (artists.size > 1) "artists" else "artist"}",
+                        style = KanaTheme.typography.body,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = onPlayAll,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KanaTheme.colors.accent,
+                                contentColor = KanaTheme.colors.background
+                            ),
+                            shape = RoundedCornerShape(percent = 50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_play),
+                                contentDescription = "Play All",
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = "Play", style = KanaTheme.typography.titleItem)
+                        }
+
+                        OutlinedButton(
+                            onClick = onShuffleAll,
+                            shape = RoundedCornerShape(percent = 50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_shuffle),
+                                contentDescription = "Shuffle",
+                                tint = KanaTheme.colors.onBackground,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Shuffle",
+                                style = KanaTheme.typography.titleItem,
+                                color = KanaTheme.colors.onBackground
+                            )
+                        }
+                    }
+                }
+            }
         }
 
-        items(genres) { genre ->
-            val genreSongsCount = songs.count { it.genre == genre }
+        // Section 1: Albums in this Genre
+        if (albums.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Albums",
+                    style = KanaTheme.typography.titleNowPlaying.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    color = KanaTheme.colors.onBackground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) {
+                    items(albums) { album ->
+                        AlbumCarouselItem(
+                            album = album,
+                            thumbnailLoader = thumbnailLoader,
+                            onClick = { onAlbumClick(album) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Section 2: Artists in this Genre
+        if (artists.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Artists",
+                    style = KanaTheme.typography.titleNowPlaying.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    color = KanaTheme.colors.onBackground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) {
+                    items(artists) { artist ->
+                        GenreArtistChip(
+                            artist = artist,
+                            onClick = { onArtistClick(artist) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Section 3: Songs in this Genre
+        item {
+            Text(
+                text = "Songs",
+                style = KanaTheme.typography.titleNowPlaying.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                color = KanaTheme.colors.onBackground,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+
+        itemsIndexed(songs) { index, song ->
+            val isPlaying = song.mediaUri == currentPlayingUri
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onGenreClick(genre) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .clickable { onSongClick(song) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_genre),
-                    contentDescription = null,
-                    tint = KanaTheme.colors.accent,
-                    modifier = Modifier.size(24.dp)
+                Text(
+                    text = "${index + 1}",
+                    style = KanaTheme.typography.body,
+                    color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.width(32.dp)
                 )
 
-                Spacer(modifier = Modifier.width(16.dp))
+                CoverArt(
+                    artworkUri = song.mediaUri,
+                    thumbnailLoader = thumbnailLoader,
+                    cornerRadius = 8.dp,
+                    sizeDp = 48,
+                    modifier = Modifier.size(44.dp)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = genre,
+                        text = song.title,
                         style = KanaTheme.typography.titleItem,
-                        color = KanaTheme.colors.onBackground
+                        color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$genreSongsCount tracks",
+                        text = "${song.artist} · ${song.album}",
                         style = KanaTheme.typography.caption,
-                        color = KanaTheme.colors.onSurfaceVariant
+                        color = KanaTheme.colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = KanaTheme.colors.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                Text(
+                    text = TimeFormat.formatMs(song.durationMs),
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GenreArtistChip(
+    artist: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(KanaTheme.colors.surfaceElevated)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(KanaTheme.colors.accent.copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_person),
+                contentDescription = null,
+                tint = KanaTheme.colors.accent,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = artist,
+            style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
+            color = KanaTheme.colors.onBackground,
+            maxLines = 1
+        )
     }
 }
 
@@ -1365,7 +1771,7 @@ private fun AlbumCarouselItem(
             .clickable(onClick = onClick)
     ) {
         CoverArt(
-            artworkUri = album.artworkUri,
+            artworkUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri,
             thumbnailLoader = thumbnailLoader,
             cornerRadius = 12.dp,
             sizeDp = 136,
@@ -1462,7 +1868,7 @@ fun AlbumGridCell(
             .clickable { onAlbumClick(album) }
     ) {
         CoverArt(
-            artworkUri = album.artworkUri,
+            artworkUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri,
             thumbnailLoader = thumbnailLoader,
             cornerRadius = 12.dp,
             sizeDp = 180,
@@ -1603,7 +2009,7 @@ private fun SongsAndSearchView(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CoverArt(
-                            artworkUri = album.artworkUri,
+                            artworkUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri,
                             thumbnailLoader = thumbnailLoader,
                             cornerRadius = 8.dp,
                             sizeDp = 48,

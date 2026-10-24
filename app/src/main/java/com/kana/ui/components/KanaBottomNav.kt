@@ -32,12 +32,11 @@ import com.kana.ui.theme.KanaTheme
 
 enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
     LISTEN_NOW(R.string.listen_now, R.drawable.ic_listen_now),
-    BROWSE(R.string.browse, R.drawable.ic_browse),
     LIBRARY(R.string.library, R.drawable.ic_library),
     SEARCH(R.string.search, R.drawable.ic_search);
 
     companion object {
-        val ALBUMS = BROWSE
+        val ALBUMS = LIBRARY
         val SONGS_SEARCH = SEARCH
         val MENU = LIBRARY
     }

@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
@@ -43,6 +45,7 @@ import com.kana.ui.library.LibraryScreen
 import com.kana.ui.nowplaying.NowPlayingScreen
 import com.kana.ui.nowplaying.OutputSheet
 import com.kana.ui.nowplaying.QueueSheet
+import com.kana.ui.nowplaying.SongInfoSheet
 import com.kana.ui.profile.ProfileSheet
 import com.kana.ui.settings.SettingsSheet
 import com.kana.ui.theme.KanaTheme
@@ -110,6 +113,7 @@ class MainActivity : ComponentActivity() {
 
             var currentTab by remember { mutableStateOf(MainNavTab.LISTEN_NOW) }
             var showNowPlaying by remember { mutableStateOf(false) }
+            var showSongInfo by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
             var showProfile by remember { mutableStateOf(false) }
             var showNavMenu by remember { mutableStateOf(false) }
@@ -119,8 +123,9 @@ class MainActivity : ComponentActivity() {
             var currentQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
 
             // Intercept Back button gesture so overlays/sheets close without exiting the app
-            BackHandler(enabled = showNowPlaying || showQueue || showOutput || showSettings || showProfile || showNavMenu || selectedAlbum != null) {
+            BackHandler(enabled = showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || showProfile || showNavMenu || selectedAlbum != null) {
                 when {
+                    showSongInfo -> showSongInfo = false
                     showProfile -> showProfile = false
                     showNavMenu -> showNavMenu = false
                     showQueue -> showQueue = false
@@ -134,6 +139,12 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(hasPermission) {
                 if (hasPermission) {
                     mediaStoreRepo.loadLibrary()
+                }
+            }
+
+            LaunchedEffect(playerState.mediaUri) {
+                playerState.mediaUri?.let {
+                    playHistoryRepo.recordPlay(it.toString())
                 }
             }
 
@@ -212,13 +223,13 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(
                         visible = selectedAlbum != null,
                         enter = slideInVertically(
-                            animationSpec = tween(300, easing = FastOutSlowInEasing),
-                            initialOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeIn(animationSpec = tween(300)),
+                            animationSpec = tween(340, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
+                            initialOffsetY = { fullHeight -> (fullHeight * 0.15f).roundToInt() }
+                        ) + fadeIn(animationSpec = tween(260)),
                         exit = slideOutVertically(
-                            animationSpec = tween(300, easing = FastOutSlowInEasing),
-                            targetOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeOut(animationSpec = tween(300))
+                            animationSpec = tween(260, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
+                            targetOffsetY = { fullHeight -> (fullHeight * 0.15f).roundToInt() }
+                        ) + fadeOut(animationSpec = tween(200))
                     ) {
                         selectedAlbum?.let { album ->
                             AlbumDetailScreen(
@@ -278,13 +289,13 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(
                         visible = showNowPlaying,
                         enter = slideInVertically(
-                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            animationSpec = tween(380, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
                             initialOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeIn(animationSpec = tween(300)),
+                        ) + fadeIn(animationSpec = tween(260)),
                         exit = slideOutVertically(
-                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            animationSpec = tween(320, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
                             targetOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeOut(animationSpec = tween(300))
+                        ) + fadeOut(animationSpec = tween(220))
                     ) {
                         NowPlayingScreen(
                             playerUiState = playerState,
@@ -299,7 +310,21 @@ class MainActivity : ComponentActivity() {
                             onRepeatToggle = { playerController.toggleRepeat() },
                             onOpenQueue = { showQueue = true },
                             onOpenOutput = { showOutput = true },
+                            onOpenSongInfo = { showSongInfo = true },
                             appearanceMode = mode
+                        )
+                    }
+
+                    // Song Profile / Audio Info Sheet
+                    if (showSongInfo) {
+                        val currentPlayingSong = songs.find { it.mediaUri == playerState.mediaUri }
+                        val playCount = playCounts[playerState.mediaUri.toString()] ?: 0
+                        SongInfoSheet(
+                            song = currentPlayingSong,
+                            playerState = playerState,
+                            thumbnailLoader = thumbnailLoader,
+                            playCount = playCount,
+                            onDismissRequest = { showSongInfo = false }
                         )
                     }
 

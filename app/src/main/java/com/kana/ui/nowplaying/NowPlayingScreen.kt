@@ -87,6 +87,7 @@ fun NowPlayingScreen(
     onRepeatToggle: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
     onOpenOutput: () -> Unit = {},
+    onOpenSongInfo: () -> Unit = {},
     appearanceMode: AppearanceMode = AppearanceMode.DARK,
     modifier: Modifier = Modifier
 ) {
@@ -322,18 +323,18 @@ fun NowPlayingScreen(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Options circular button (3-dots button)
+                // Song Profile / Audio Info circular button (3-dots button)
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(KanaTheme.colors.onBackground.copy(alpha = 0.15f))
-                        .clickable { onOpenQueue() },
+                        .clickable { onOpenSongInfo() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_more_vert),
-                        contentDescription = "Options",
+                        contentDescription = "Song Profile and Audio Info",
                         tint = KanaTheme.colors.onBackground,
                         modifier = Modifier.size(20.dp)
                     )
@@ -393,7 +394,13 @@ fun NowPlayingScreen(
             ) {
                 IconButton(
                     onClick = onShuffleToggle,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (playerUiState.shuffleModeEnabled) KanaTheme.colors.accent.copy(alpha = 0.18f)
+                            else Color.Transparent
+                        )
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_shuffle),
@@ -403,7 +410,7 @@ fun NowPlayingScreen(
                         } else {
                             KanaTheme.colors.onSurfaceVariant
                         },
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -441,7 +448,13 @@ fun NowPlayingScreen(
                 val isRepeatOne = playerUiState.repeatMode == 1
                 IconButton(
                     onClick = onRepeatToggle,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isRepeatActive) KanaTheme.colors.accent.copy(alpha = 0.18f)
+                            else Color.Transparent
+                        )
                 ) {
                     Icon(
                         painter = painterResource(
@@ -453,7 +466,7 @@ fun NowPlayingScreen(
                         } else {
                             KanaTheme.colors.onSurfaceVariant
                         },
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

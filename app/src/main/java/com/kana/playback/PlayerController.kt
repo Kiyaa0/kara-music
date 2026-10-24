@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -63,6 +64,32 @@ class PlayerController(private val context: Context) {
 
     private fun setupPlayerListener(controller: MediaController) {
         controller.addListener(object : Player.Listener {
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                _uiState.update { it.copy(shuffleModeEnabled = shuffleModeEnabled) }
+            }
+
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                _uiState.update { it.copy(repeatMode = repeatMode) }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                updateUiState(controller)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    val repeatMode = controller.repeatMode
+                    if (repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
+                        controller.seekToDefaultPosition(0)
+                        controller.play()
+                    } else if (repeatMode == Player.REPEAT_MODE_ONE) {
+                        controller.seekTo(0L)
+                        controller.play()
+                    }
+                }
+                updateUiState(controller)
+            }
+
             override fun onEvents(player: Player, events: Player.Events) {
                 updateUiState(controller)
                 if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) {
@@ -92,18 +119,20 @@ class PlayerController(private val context: Context) {
         val duration = controller.duration.coerceAtLeast(0L)
         val position = controller.currentPosition.coerceAtLeast(0L)
 
-        _uiState.value = PlayerUiState(
-            currentItemTitle = metadata?.title?.toString() ?: mediaItem?.localConfiguration?.uri?.lastPathSegment,
-            currentItemArtist = metadata?.artist?.toString(),
-            isPlaying = controller.isPlaying,
-            mediaUri = mediaItem?.localConfiguration?.uri,
-            currentPositionMs = position,
-            durationMs = duration,
-            shuffleModeEnabled = controller.shuffleModeEnabled,
-            repeatMode = controller.repeatMode,
-            hasNext = controller.hasNextMediaItem(),
-            hasPrevious = controller.hasPreviousMediaItem()
-        )
+        _uiState.update { current ->
+            current.copy(
+                currentItemTitle = metadata?.title?.toString() ?: mediaItem?.localConfiguration?.uri?.lastPathSegment,
+                currentItemArtist = metadata?.artist?.toString(),
+                isPlaying = controller.isPlaying,
+                mediaUri = mediaItem?.localConfiguration?.uri,
+                currentPositionMs = position,
+                durationMs = duration,
+                shuffleModeEnabled = controller.shuffleModeEnabled,
+                repeatMode = controller.repeatMode,
+                hasNext = controller.hasNextMediaItem() || (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 1),
+                hasPrevious = controller.hasPreviousMediaItem() || (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 1)
+            )
+        }
     }
 
     fun playSingleMedia(uri: Uri, title: String? = null, artist: String? = null) {
@@ -125,42 +154,66 @@ class PlayerController(private val context: Context) {
     fun playQueue(items: List<MediaItem>, startIndex: Int = 0) {
         val controller = mediaController ?: return
         if (items.isEmpty()) return
-        controller.setMediaItems(items, startIndex, 0L)
+        val validIndex = startIndex.coerceIn(0, items.lastIndex)
+        val currentShuffle = _uiState.value.shuffleModeEnabled
+        val currentRepeat = _uiState.value.repeatMode
+        controller.setMediaItems(items, validIndex, 0L)
+        controller.shuffleModeEnabled = currentShuffle
+        controller.repeatMode = currentRepeat
         controller.prepare()
         controller.play()
+        updateUiState(controller)
     }
 
     fun seekToNext() {
         val controller = mediaController ?: return
-        if (controller.hasNextMediaItem()) {
+        if (controller.repeatMode == Player.REPEAT_MODE_ONE) {
+            controller.seekTo(0L)
+            controller.play()
+        } else if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
+        } else if (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
+            controller.seekToDefaultPosition(0)
+            controller.play()
         }
+        updateUiState(controller)
     }
 
     fun seekToPrevious() {
         val controller = mediaController ?: return
-        if (controller.hasPreviousMediaItem()) {
+        if (controller.currentPosition > 3000L) {
+            controller.seekTo(0L)
+        } else if (controller.repeatMode == Player.REPEAT_MODE_ONE) {
+            controller.seekTo(0L)
+            controller.play()
+        } else if (controller.hasPreviousMediaItem()) {
             controller.seekToPreviousMediaItem()
+        } else if (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
+            controller.seekToDefaultPosition(controller.mediaItemCount - 1)
+            controller.play()
         } else {
             controller.seekTo(0L)
         }
+        updateUiState(controller)
     }
 
     fun toggleShuffle() {
         val controller = mediaController ?: return
-        controller.shuffleModeEnabled = !controller.shuffleModeEnabled
-        updateUiState(controller)
+        val newShuffle = !_uiState.value.shuffleModeEnabled
+        controller.shuffleModeEnabled = newShuffle
+        _uiState.update { it.copy(shuffleModeEnabled = newShuffle) }
     }
 
     fun toggleRepeat() {
         val controller = mediaController ?: return
-        val nextMode = when (controller.repeatMode) {
+        val currentMode = _uiState.value.repeatMode
+        val nextMode = when (currentMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
         }
         controller.repeatMode = nextMode
-        updateUiState(controller)
+        _uiState.update { it.copy(repeatMode = nextMode) }
     }
 
     fun playPause() {
