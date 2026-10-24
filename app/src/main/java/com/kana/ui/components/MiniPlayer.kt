@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kana.R
@@ -37,28 +38,29 @@ fun MiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(20.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .clip(shape)
-            .background(KanaTheme.colors.surfaceElevated.copy(alpha = 0.94f))
+            .shadow(elevation = 6.dp, shape = cardShape)
+            .clip(cardShape)
+            .background(KanaTheme.colors.surfaceElevated.copy(alpha = 0.96f))
             .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .height(62.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CoverArt(
                 artworkUri = artworkUri,
                 thumbnailLoader = thumbnailLoader,
-                cornerRadius = 8.dp,
+                cornerRadius = 12.dp,
                 sizeDp = 48,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(46.dp)
             )
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -71,6 +73,7 @@ fun MiniPlayer(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = artist ?: "Unknown Artist",
                     style = KanaTheme.typography.body,
@@ -85,27 +88,33 @@ fun MiniPlayer(
             TransportButton(
                 iconRes = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
                 onClick = onPlayPause,
-                targetSize = 48.dp,
-                iconSize = 28.dp,
+                targetSize = 44.dp,
+                iconSize = 26.dp,
+                hasCircularDisc = false,
                 contentDescription = if (isPlaying) "Pause" else "Play"
             )
+
+            Spacer(modifier = Modifier.width(2.dp))
 
             TransportButton(
                 iconRes = R.drawable.ic_skip_next,
                 onClick = onNext,
-                targetSize = 48.dp,
-                iconSize = 28.dp,
+                targetSize = 44.dp,
+                iconSize = 26.dp,
+                hasCircularDisc = false,
                 contentDescription = "Next"
             )
         }
 
-        // Bottom progress line
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(fraction = progressFraction.coerceIn(0f, 1f))
-                .height(2.dp)
-                .background(KanaTheme.colors.accent)
-        )
+        // Progress line neatly contained inside card
+        if (progressFraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(fraction = progressFraction.coerceIn(0f, 1f))
+                    .height(2.5.dp)
+                    .background(KanaTheme.colors.accent)
+            )
+        }
     }
 }
