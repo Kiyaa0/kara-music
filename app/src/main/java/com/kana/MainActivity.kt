@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            var currentTab by remember { mutableStateOf(MainNavTab.LISTEN_NOW) }
+            var currentTab by remember { mutableStateOf(MainNavTab.HOME) }
             var showNowPlaying by remember { mutableStateOf(false) }
             var showLyrics by remember { mutableStateOf(false) }
             var showSongInfo by remember { mutableStateOf(false) }

@@ -28,7 +28,8 @@
     <string name="search">Search</string>
     <string name="search_placeholder">Search Songs, Albums, Artists</string>
     <string name="more">More</string>
-    <string name="listen_now">Listen Now</string>
+    <string name="home">Home</string>
+    <string name="listen_now">Home</string>
     <string name="browse">Browse</string>
     <string name="radio">Radio</string>
     <string name="stations_by_genre">Stations by Genre</string>

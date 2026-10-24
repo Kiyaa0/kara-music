@@ -38,12 +38,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 
 enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
-    LISTEN_NOW(R.string.listen_now, R.drawable.ic_listen_now),
+    HOME(R.string.home, R.drawable.ic_home),
     LIBRARY(R.string.library, R.drawable.ic_library),
     SEARCH(R.string.search, R.drawable.ic_search),
     SETTINGS(R.string.settings, R.drawable.ic_settings);
 
     companion object {
+        val LISTEN_NOW = HOME
         val ALBUMS = LIBRARY
         val SONGS_SEARCH = SEARCH
     }

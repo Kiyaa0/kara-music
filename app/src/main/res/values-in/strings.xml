@@ -28,7 +28,8 @@
     <string name="search">Cari</string>
     <string name="search_placeholder">Cari Lagu, Album, Artis</string>
     <string name="more">Lainnya</string>
-    <string name="listen_now">Dengarkan</string>
+    <string name="home">Beranda</string>
+    <string name="listen_now">Beranda</string>
     <string name="browse">Jelajahi</string>
     <string name="radio">Radio</string>
     <string name="stations_by_genre">Stasiun berdasarkan Genre</string>

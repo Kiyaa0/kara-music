@@ -185,8 +185,8 @@ fun LibraryScreen(
                     label = "TabContentDirectionalTransition"
                 ) { tab ->
                     when (tab) {
-                        MainNavTab.LISTEN_NOW -> {
-                            ListenNowHomeView(
+                        MainNavTab.HOME -> {
+                            HomeView(
                                 songs = songs,
                                 albums = albums,
                                 currentPlayingUri = currentPlayingUri,
@@ -2087,7 +2087,7 @@ private fun SongsAndSearchView(
 }
 
 @Composable
-private fun ListenNowHomeView(
+private fun HomeView(
     songs: List<Song>,
     albums: List<Album>,
     currentPlayingUri: Uri?,
@@ -2106,116 +2106,13 @@ private fun ListenNowHomeView(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(
-                    text = stringResource(id = R.string.listen_now),
+                    text = stringResource(id = R.string.home),
                     style = KanaTheme.typography.titleScreen.copy(
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = KanaTheme.colors.onBackground
                 )
-            }
-        }
-
-        item {
-            Text(
-                text = stringResource(id = R.string.stations_by_genre),
-                style = KanaTheme.typography.titleNowPlaying.copy(
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = KanaTheme.colors.onBackground,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.padding(bottom = 20.dp)
-            ) {
-                item {
-                    StationCard(
-                        watermark = "Hits",
-                        title = stringResource(id = R.string.hits_station),
-                        subtitle = "Kana Music Hits",
-                        gradient = Brush.verticalGradient(
-                            listOf(Color(0xFFFFB300), Color(0xFFF57F17))
-                        ),
-                        onClick = {
-                            if (songs.isNotEmpty()) onSongClick(songs.first())
-                        }
-                    )
-                }
-
-                item {
-                    StationCard(
-                        watermark = "Chill",
-                        title = stringResource(id = R.string.chill_station),
-                        subtitle = "Kana Music Chill",
-                        gradient = Brush.verticalGradient(
-                            listOf(Color(0xFF26A69A), Color(0xFF004D40))
-                        ),
-                        onClick = {
-                            if (songs.isNotEmpty()) onSongClick(songs.last())
-                        }
-                    )
-                }
-
-                item {
-                    StationCard(
-                        watermark = "Hi-Res",
-                        title = "Bit-Perfect Output",
-                        subtitle = "Studio Master Mix",
-                        gradient = Brush.verticalGradient(
-                            listOf(Color(0xFFFA243C), Color(0xFF880E4F))
-                        ),
-                        onClick = {
-                            if (songs.isNotEmpty()) onSongClick(songs.shuffled().first())
-                        }
-                    )
-                }
-            }
-        }
-
-        item {
-            Text(
-                text = stringResource(id = R.string.top_songs_by_city),
-                style = KanaTheme.typography.titleNowPlaying.copy(
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = KanaTheme.colors.onBackground,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.padding(bottom = 20.dp)
-            ) {
-                item {
-                    CityTopCard(
-                        cityName = "New York City",
-                        badge = "Top 25",
-                        gradient = Brush.verticalGradient(
-                            listOf(Color(0xFF3F51B5), Color(0xFF1A237E))
-                        ),
-                        onClick = {
-                            if (songs.isNotEmpty()) onSongClick(songs.first())
-                        }
-                    )
-                }
-                item {
-                    CityTopCard(
-                        cityName = "Los Angeles",
-                        badge = "Top 25",
-                        gradient = Brush.verticalGradient(
-                            listOf(Color(0xFFE91E63), Color(0xFF880E4F))
-                        ),
-                        onClick = {
-                            if (songs.size > 1) onSongClick(songs[1])
-                        }
-                    )
-                }
             }
         }
 
@@ -2279,129 +2176,6 @@ private fun ListenNowHomeView(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun StationCard(
-    watermark: String,
-    title: String,
-    subtitle: String,
-    gradient: Brush,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .width(160.dp)
-            .clickable(onClick = onClick)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(160.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(gradient)
-                .padding(14.dp)
-        ) {
-            Text(
-                text = "Kana Music",
-                style = KanaTheme.typography.caption.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.align(Alignment.TopEnd)
-            )
-
-            Text(
-                text = watermark,
-                style = KanaTheme.typography.titleScreen.copy(
-                    fontSize = 42.sp,
-                    fontWeight = FontWeight.Black
-                ),
-                color = Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.align(Alignment.CenterStart)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = title,
-            style = KanaTheme.typography.titleItem.copy(
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = KanaTheme.colors.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Text(
-            text = subtitle,
-            style = KanaTheme.typography.caption,
-            color = KanaTheme.colors.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun CityTopCard(
-    cityName: String,
-    badge: String,
-    gradient: Brush,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .width(160.dp)
-            .clickable(onClick = onClick)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(160.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(gradient)
-                .padding(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.White.copy(alpha = 0.25f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                    .align(Alignment.TopStart)
-            ) {
-                Text(
-                    text = badge,
-                    style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
-                )
-            }
-
-            Text(
-                text = cityName,
-                style = KanaTheme.typography.titleNowPlaying.copy(
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = Color.White,
-                modifier = Modifier.align(Alignment.BottomStart)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = "$badge: $cityName",
-            style = KanaTheme.typography.titleItem.copy(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            color = KanaTheme.colors.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
