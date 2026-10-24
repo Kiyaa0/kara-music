@@ -27,7 +27,6 @@
     <string name="could_not_play">Couldn\'t play this file</string>
     <string name="search">Search</string>
     <string name="search_placeholder">Search Songs, Albums, Artists</string>
-    <string name="profile">Profile</string>
     <string name="more">More</string>
     <string name="listen_now">Listen Now</string>
     <string name="browse">Browse</string>
@@ -51,4 +50,14 @@
     <string name="create">Create</string>
     <string name="add_to_playlist">Add to Playlist</string>
     <string name="empty_playlist">This playlist is empty</string>
+    <string name="menu">Menu</string>
+    <string name="language">Language</string>
+    <string name="language_english">English</string>
+    <string name="language_indonesian">Bahasa Indonesia</string>
+    <string name="desc_language">Select application language</string>
+    <string name="audio_playback">Audio &amp; Playback</string>
+    <string name="bit_perfect_engine">Bit-perfect Audio Engine</string>
+    <string name="bit_perfect_desc">Bypass Android system mixer for exact bit-depth and sample rate</string>
+    <string name="version">Version</string>
+    <string name="app_description">Audiophile High-Resolution Music Player</string>
 </resources>

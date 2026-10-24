@@ -77,6 +77,9 @@ import com.kana.ui.components.CoverArt
 import com.kana.ui.components.MainNavTab
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
+import com.kana.settings.AppearanceMode
+import com.kana.settings.AppLanguage
+import com.kana.ui.settings.SettingsView
 
 sealed class LibrarySubView {
     object Root : LibrarySubView()
@@ -112,7 +115,10 @@ fun LibraryScreen(
     onDeletePlaylist: (String) -> Unit = {},
     onAddSongToPlaylist: (String, String) -> Unit = { _, _ -> },
     onRemoveSongFromPlaylist: (String, String) -> Unit = { _, _ -> },
-    onOpenProfile: () -> Unit = {},
+    currentMode: AppearanceMode = AppearanceMode.DARK,
+    onModeSelected: (AppearanceMode) -> Unit = {},
+    currentLanguage: AppLanguage = AppLanguage.ENGLISH,
+    onLanguageSelected: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var librarySubView by remember { mutableStateOf<LibrarySubView>(LibrarySubView.Root) }
@@ -156,23 +162,23 @@ fun LibraryScreen(
 
                         if (targetState.ordinal > initialState.ordinal) {
                             (slideInHorizontally(
-                                animationSpec = tween(durationMillis = 320, easing = enterEasing),
+                                animationSpec = tween(durationMillis = 180, easing = enterEasing),
                                 initialOffsetX = slideOffset
-                            ) + fadeIn(animationSpec = tween(durationMillis = 240))).togetherWith(
+                            ) + fadeIn(animationSpec = tween(durationMillis = 140))).togetherWith(
                                 slideOutHorizontally(
-                                    animationSpec = tween(durationMillis = 260, easing = exitEasing),
+                                    animationSpec = tween(durationMillis = 150, easing = exitEasing),
                                     targetOffsetX = { -slideOffset(it) }
-                                ) + fadeOut(animationSpec = tween(durationMillis = 180))
+                                ) + fadeOut(animationSpec = tween(durationMillis = 110))
                             )
                         } else {
                             (slideInHorizontally(
-                                animationSpec = tween(durationMillis = 320, easing = enterEasing),
+                                animationSpec = tween(durationMillis = 180, easing = enterEasing),
                                 initialOffsetX = { -slideOffset(it) }
-                            ) + fadeIn(animationSpec = tween(durationMillis = 240))).togetherWith(
+                            ) + fadeIn(animationSpec = tween(durationMillis = 140))).togetherWith(
                                 slideOutHorizontally(
-                                    animationSpec = tween(durationMillis = 260, easing = exitEasing),
+                                    animationSpec = tween(durationMillis = 150, easing = exitEasing),
                                     targetOffsetX = slideOffset
-                                ) + fadeOut(animationSpec = tween(durationMillis = 180))
+                                ) + fadeOut(animationSpec = tween(durationMillis = 110))
                             )
                         }
                     },
@@ -189,8 +195,7 @@ fun LibraryScreen(
                                     val idx = songs.indexOf(s).coerceAtLeast(0)
                                     onPlaySongList(songs, idx)
                                 },
-                                onAlbumClick = onAlbumClick,
-                                onOpenProfile = onOpenProfile
+                                onAlbumClick = onAlbumClick
                             )
                         }
                         MainNavTab.LIBRARY -> {
@@ -209,23 +214,23 @@ fun LibraryScreen(
 
                                     if (isEnteringDetail) {
                                         (slideInHorizontally(
-                                            animationSpec = tween(320, easing = enterEasing),
+                                            animationSpec = tween(190, easing = enterEasing),
                                             initialOffsetX = { fullWidth -> (fullWidth * 0.18f).roundToInt() }
-                                        ) + fadeIn(animationSpec = tween(240))).togetherWith(
+                                        ) + fadeIn(animationSpec = tween(140))).togetherWith(
                                             slideOutHorizontally(
-                                                animationSpec = tween(260, easing = exitEasing),
+                                                animationSpec = tween(150, easing = exitEasing),
                                                 targetOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
-                                            ) + fadeOut(animationSpec = tween(180))
+                                            ) + fadeOut(animationSpec = tween(110))
                                         )
                                     } else {
                                         (slideInHorizontally(
-                                            animationSpec = tween(300, easing = enterEasing),
+                                            animationSpec = tween(190, easing = enterEasing),
                                             initialOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
-                                        ) + fadeIn(animationSpec = tween(240))).togetherWith(
+                                        ) + fadeIn(animationSpec = tween(140))).togetherWith(
                                             slideOutHorizontally(
-                                                animationSpec = tween(260, easing = exitEasing),
+                                                animationSpec = tween(150, easing = exitEasing),
                                                 targetOffsetX = { fullWidth -> (fullWidth * 0.18f).roundToInt() }
-                                            ) + fadeOut(animationSpec = tween(180))
+                                            ) + fadeOut(animationSpec = tween(110))
                                         )
                                     }
                                 },
@@ -254,8 +259,7 @@ fun LibraryScreen(
                                                 onPlaySongList(mostPlayedSongs, idx)
                                             },
                                             onAlbumClick = onAlbumClick,
-                                            onOpenSubView = { librarySubView = it },
-                                            onOpenProfile = onOpenProfile
+                                            onOpenSubView = { librarySubView = it }
                                         )
                                     }
                                     LibrarySubView.Playlists -> {
@@ -407,6 +411,14 @@ fun LibraryScreen(
                                 onAlbumClick = onAlbumClick
                             )
                         }
+                        MainNavTab.SETTINGS -> {
+                            SettingsView(
+                                currentMode = currentMode,
+                                onModeSelected = onModeSelected,
+                                currentLanguage = currentLanguage,
+                                onLanguageSelected = onLanguageSelected
+                            )
+                        }
                     }
                 }
             }
@@ -427,21 +439,18 @@ private fun LibraryHomeView(
     onRecentlyPlayedClick: (Song) -> Unit = onSongClick,
     onMostPlayedClick: (Song) -> Unit = onSongClick,
     onAlbumClick: (Album) -> Unit,
-    onOpenSubView: (LibrarySubView) -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenSubView: (LibrarySubView) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 120.dp)
     ) {
-        // 1. Header: "Library" + Profile avatar
+        // 1. Header: "Library"
         item {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(
                     text = stringResource(id = R.string.library),
@@ -451,22 +460,6 @@ private fun LibraryHomeView(
                     ),
                     color = KanaTheme.colors.onBackground
                 )
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(KanaTheme.colors.accent)
-                        .clickable(onClick = onOpenProfile),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_person),
-                        contentDescription = stringResource(id = R.string.profile),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
             }
         }
 
@@ -2100,20 +2093,17 @@ private fun ListenNowHomeView(
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     onSongClick: (Song) -> Unit,
-    onAlbumClick: (Album) -> Unit,
-    onOpenProfile: () -> Unit
+    onAlbumClick: (Album) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 120.dp)
     ) {
         item {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(
                     text = stringResource(id = R.string.listen_now),
@@ -2123,22 +2113,6 @@ private fun ListenNowHomeView(
                     ),
                     color = KanaTheme.colors.onBackground
                 )
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(KanaTheme.colors.accent)
-                        .clickable(onClick = onOpenProfile),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_person),
-                        contentDescription = stringResource(id = R.string.profile),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
             }
         }
 
@@ -2469,3 +2443,5 @@ private fun EmptyView(message: String) {
         )
     }
 }
+
+

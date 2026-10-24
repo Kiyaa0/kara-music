@@ -43,7 +43,6 @@ import com.kana.library.Song
 import com.kana.ui.components.KanaBottomNav
 import com.kana.ui.components.MainNavTab
 import com.kana.ui.components.MiniPlayer
-import com.kana.ui.components.NavMenuSheet
 import com.kana.ui.library.AlbumDetailScreen
 import com.kana.ui.library.LibraryScreen
 import com.kana.ui.lyrics.LyricsScreen
@@ -51,8 +50,13 @@ import com.kana.ui.nowplaying.NowPlayingScreen
 import com.kana.ui.nowplaying.OutputSheet
 import com.kana.ui.nowplaying.QueueSheet
 import com.kana.ui.nowplaying.SongInfoSheet
-import com.kana.ui.profile.ProfileSheet
 import com.kana.ui.settings.SettingsSheet
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import com.kana.settings.AppLanguage
+import java.util.Locale
 import com.kana.ui.theme.KanaTheme
 
 class MainActivity : ComponentActivity() {
@@ -122,20 +126,16 @@ class MainActivity : ComponentActivity() {
             var showLyrics by remember { mutableStateOf(false) }
             var showSongInfo by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
-            var showProfile by remember { mutableStateOf(false) }
-            var showNavMenu by remember { mutableStateOf(false) }
             var showQueue by remember { mutableStateOf(false) }
             var showOutput by remember { mutableStateOf(false) }
             var selectedAlbum by remember { mutableStateOf<Album?>(null) }
             var currentQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
 
             // Intercept Back button gesture so overlays/sheets close without exiting the app
-            BackHandler(enabled = showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || showProfile || showNavMenu || selectedAlbum != null) {
+            BackHandler(enabled = showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || selectedAlbum != null) {
                 when {
                     showLyrics -> showLyrics = false
                     showSongInfo -> showSongInfo = false
-                    showProfile -> showProfile = false
-                    showNavMenu -> showNavMenu = false
                     showQueue -> showQueue = false
                     showOutput -> showOutput = false
                     showSettings -> showSettings = false
@@ -187,17 +187,41 @@ class MainActivity : ComponentActivity() {
                 showNowPlaying = true
             }
 
-            KanaTheme(mode = mode) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Main Content Pages (Library / Albums / Songs & Search)
-                    LibraryScreen(
-                        currentTab = currentTab,
-                        songs = songs,
-                        albums = albums,
-                        customPlaylists = customPlaylists,
-                        recentlyPlayedSongs = recentlyPlayedSongs,
-                        mostPlayedSongs = mostPlayedSongs,
-                        isLoading = isLoading,
+            val currentLanguage by settingsRepo.appLanguage.collectAsStateWithLifecycle()
+
+            val locale = remember(currentLanguage) {
+                Locale.forLanguageTag(if (currentLanguage == AppLanguage.INDONESIAN) "id" else "en")
+            }
+            val context = LocalContext.current
+            val localizedContext = remember(context, locale) {
+                val config = Configuration(context.resources.configuration)
+                config.setLocale(locale)
+                config.setLayoutDirection(locale)
+                Locale.setDefault(locale)
+                context.createConfigurationContext(config)
+            }
+            val localizedConfig = remember(locale) {
+                Configuration(context.resources.configuration).apply {
+                    setLocale(locale)
+                    setLayoutDirection(locale)
+                }
+            }
+
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig
+            ) {
+                KanaTheme(mode = mode) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // Main Content Pages (Library / Albums / Songs & Search)
+                        LibraryScreen(
+                            currentTab = currentTab,
+                            songs = songs,
+                            albums = albums,
+                            customPlaylists = customPlaylists,
+                            recentlyPlayedSongs = recentlyPlayedSongs,
+                            mostPlayedSongs = mostPlayedSongs,
+                            isLoading = isLoading,
                         hasPermission = hasPermission,
                         currentPlayingUri = playerState.mediaUri,
                         thumbnailLoader = thumbnailLoader,
@@ -229,8 +253,13 @@ class MainActivity : ComponentActivity() {
                         onRemoveSongFromPlaylist = { plId, uri ->
                             playlistRepo.removeSongFromPlaylist(plId, uri)
                         },
-                        onOpenProfile = {
-                            showProfile = true
+                        currentMode = mode,
+                        onModeSelected = { newMode ->
+                            settingsRepo.setAppearanceMode(newMode)
+                        },
+                        currentLanguage = currentLanguage,
+                        onLanguageSelected = { newLang ->
+                            settingsRepo.setAppLanguage(newLang)
                         }
                     )
 
@@ -323,21 +352,22 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(
                         visible = showNowPlaying,
                         enter = slideInVertically(
-                            animationSpec = tween(380, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
+                            animationSpec = tween(240, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
                             initialOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeIn(animationSpec = tween(260)),
+                        ) + fadeIn(animationSpec = tween(180)),
                         exit = slideOutVertically(
-                            animationSpec = tween(320, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
+                            animationSpec = tween(200, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
                             targetOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeOut(animationSpec = tween(220))
+                        ) + fadeOut(animationSpec = tween(150))
                     ) {
                         NowPlayingScreen(
                             playerUiState = playerState,
                             outputState = outputState,
                             thumbnailLoader = thumbnailLoader,
+                            queue = if (currentQueue.isNotEmpty()) currentQueue else songs,
                             onPlayPause = { playerController.playPause() },
                             onNext = { playerController.seekToNext() },
-                            onPrevious = { playerController.seekToPrevious() },
+                            onPrevious = { force -> playerController.seekToPrevious(forcePreviousTrack = force) },
                             onClose = { showNowPlaying = false },
                             onSeekTo = { pos -> playerController.seekTo(pos) },
                             onShuffleToggle = { playerController.toggleShuffle() },
@@ -377,7 +407,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // Song Profile / Audio Info Sheet
+                    // Song Details / Audio Info Sheet
                     if (showSongInfo) {
                         val currentPlayingSong = songs.find { it.mediaUri == playerState.mediaUri }
                         val playCount = playCounts[playerState.mediaUri.toString()] ?: 0
@@ -387,22 +417,6 @@ class MainActivity : ComponentActivity() {
                             thumbnailLoader = thumbnailLoader,
                             playCount = playCount,
                             onDismissRequest = { showSongInfo = false }
-                        )
-                    }
-
-                    // Floating Menu Sheet (Settings & Profile options)
-                    if (showNavMenu) {
-                        NavMenuSheet(
-                            onOpenSettings = { showSettings = true },
-                            onOpenProfile = { showProfile = true },
-                            onDismissRequest = { showNavMenu = false }
-                        )
-                    }
-
-                    // Profile Sheet
-                    if (showProfile) {
-                        ProfileSheet(
-                            onDismissRequest = { showProfile = false }
                         )
                     }
 
@@ -436,6 +450,10 @@ class MainActivity : ComponentActivity() {
                             onModeSelected = { newMode ->
                                 settingsRepo.setAppearanceMode(newMode)
                             },
+                            currentLanguage = currentLanguage,
+                            onLanguageSelected = { newLang ->
+                                settingsRepo.setAppLanguage(newLang)
+                            },
                             onDismissRequest = { showSettings = false }
                         )
                     }
@@ -443,4 +461,5 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
 }

@@ -25,20 +25,27 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.ui.theme.KanaTheme
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+
 enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
     LISTEN_NOW(R.string.listen_now, R.drawable.ic_listen_now),
     LIBRARY(R.string.library, R.drawable.ic_library),
-    SEARCH(R.string.search, R.drawable.ic_search);
+    SEARCH(R.string.search, R.drawable.ic_search),
+    SETTINGS(R.string.settings, R.drawable.ic_settings);
 
     companion object {
         val ALBUMS = LIBRARY
         val SONGS_SEARCH = SEARCH
-        val MENU = LIBRARY
     }
 }
 
@@ -54,7 +61,7 @@ fun KanaBottomNav(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .shadow(elevation = 12.dp, shape = navShape)
             .clip(navShape)
             .background(
@@ -77,10 +84,20 @@ fun KanaBottomNav(
                 val isSelected = tab == selectedTab
                 val tint = if (isSelected) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
                 val interactionSource = remember { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val itemScale by animateFloatAsState(
+                    targetValue = if (isPressed) 0.88f else 1.0f,
+                    animationSpec = tween(durationMillis = 80),
+                    label = "NavItemScale"
+                )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .graphicsLayer {
+                            scaleX = itemScale
+                            scaleY = itemScale
+                        }
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
@@ -105,7 +122,8 @@ fun KanaBottomNav(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                         ),
                         color = tint,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

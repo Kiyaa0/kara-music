@@ -198,7 +198,7 @@ fun SongInfoSheet(
                             )
                         }
                         Text(
-                            text = "Song Profile & Audio Info",
+                            text = "Song Details & Audio Info",
                             style = KanaTheme.typography.titleScreen.copy(fontSize = 20.sp),
                             color = KanaTheme.colors.onBackground,
                             fontWeight = FontWeight.Bold
