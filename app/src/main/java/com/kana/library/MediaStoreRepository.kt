@@ -35,14 +35,22 @@ class MediaStoreRepository(private val context: Context) {
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             }
 
-            val projection = arrayOf(
+            val projectionList = mutableListOf(
                 MediaStore.Audio.Media._ID,
                 MediaStore.Audio.Media.TITLE,
                 MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.ALBUM_ID,
-                MediaStore.Audio.Media.DURATION
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.DATA
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                projectionList.add(MediaStore.Audio.Media.RELATIVE_PATH)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                projectionList.add(MediaStore.Audio.Media.GENRE)
+            }
+            val projection = projectionList.toTypedArray()
 
             val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
             val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
@@ -65,6 +73,27 @@ class MediaStoreRepository(private val context: Context) {
                     val albumId = cursor.getLong(albumIdColumn)
                     val duration = cursor.getLong(durationColumn)
 
+                    val genreIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+                    } else -1
+                    val genre = if (genreIdx >= 0) cursor.getString(genreIdx)?.ifBlank { null } ?: "General" else "General"
+
+                    val pathIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                    } else -1
+                    val dataIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+
+                    val folder = when {
+                        pathIdx >= 0 && !cursor.getString(pathIdx).isNullOrBlank() -> {
+                            cursor.getString(pathIdx).trim('/').substringAfterLast('/')
+                        }
+                        dataIdx >= 0 && !cursor.getString(dataIdx).isNullOrBlank() -> {
+                            val file = java.io.File(cursor.getString(dataIdx))
+                            file.parentFile?.name ?: "Music"
+                        }
+                        else -> "Music"
+                    }
+
                     val contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
                     val artworkUri = ContentUris.withAppendedId(albumArtUriBase, albumId)
 
@@ -77,7 +106,9 @@ class MediaStoreRepository(private val context: Context) {
                             albumId = albumId,
                             durationMs = duration,
                             mediaUri = contentUri,
-                            artworkUri = artworkUri
+                            artworkUri = artworkUri,
+                            genre = genre,
+                            folder = folder
                         )
                     )
                 }

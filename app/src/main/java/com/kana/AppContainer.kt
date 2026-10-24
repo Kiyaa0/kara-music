@@ -3,6 +3,8 @@ package com.kana
 import android.content.Context
 import com.kana.audio.OutputStateHolder
 import com.kana.library.MediaStoreRepository
+import com.kana.library.PlayHistoryRepository
+import com.kana.library.PlaylistRepository
 import com.kana.library.ThumbnailLoader
 import com.kana.playback.PlayerController
 import com.kana.settings.SettingsRepository
@@ -13,6 +15,8 @@ interface AppContainer {
     val playerController: PlayerController
     val mediaStoreRepository: MediaStoreRepository
     val thumbnailLoader: ThumbnailLoader
+    val playlistRepository: PlaylistRepository
+    val playHistoryRepository: PlayHistoryRepository
 }
 
 class DefaultAppContainer(private val context: Context) : AppContainer {
@@ -34,5 +38,13 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
 
     override val thumbnailLoader: ThumbnailLoader by lazy {
         ThumbnailLoader(context)
+    }
+
+    override val playlistRepository: PlaylistRepository by lazy {
+        PlaylistRepository(context)
+    }
+
+    override val playHistoryRepository: PlayHistoryRepository by lazy {
+        PlayHistoryRepository(context)
     }
 }
