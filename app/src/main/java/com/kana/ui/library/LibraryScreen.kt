@@ -1,5 +1,7 @@
 package com.kana.ui.library
 
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -27,17 +29,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.library.Album
+import com.kana.library.CustomPlaylist
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.ui.components.CoverArt
@@ -64,22 +71,56 @@ import com.kana.ui.components.MainNavTab
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 
+sealed class LibrarySubView {
+    object Root : LibrarySubView()
+    object Playlists : LibrarySubView()
+    object Artists : LibrarySubView()
+    object Albums : LibrarySubView()
+    object Genres : LibrarySubView()
+    object Folders : LibrarySubView()
+    data class PlaylistDetail(val playlist: CustomPlaylist) : LibrarySubView()
+    data class ArtistDetail(val artistName: String) : LibrarySubView()
+    data class GenreDetail(val genreName: String) : LibrarySubView()
+    data class FolderDetail(val folderName: String) : LibrarySubView()
+}
+
 @Composable
 fun LibraryScreen(
     currentTab: MainNavTab,
     songs: List<Song>,
     albums: List<Album>,
+    customPlaylists: List<CustomPlaylist> = emptyList(),
+    recentlyPlayedSongs: List<Song> = emptyList(),
+    mostPlayedSongs: List<Song> = emptyList(),
     isLoading: Boolean,
     hasPermission: Boolean,
-    currentPlayingUri: android.net.Uri?,
+    currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     onRequestPermission: () -> Unit,
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit,
     onNavigateToTab: (MainNavTab) -> Unit,
+    onPlaySongList: (List<Song>, Int) -> Unit = { list, idx -> onSongClick(list[idx]) },
+    onCreatePlaylist: (String) -> Unit = {},
+    onDeletePlaylist: (String) -> Unit = {},
+    onAddSongToPlaylist: (String, String) -> Unit = { _, _ -> },
+    onRemoveSongFromPlaylist: (String, String) -> Unit = { _, _ -> },
     onOpenProfile: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var librarySubView by remember { mutableStateOf<LibrarySubView>(LibrarySubView.Root) }
+
+    // Intercept back navigation when browsing inside Library sub-views
+    BackHandler(enabled = librarySubView != LibrarySubView.Root) {
+        librarySubView = when (librarySubView) {
+            is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
+            is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
+            is LibrarySubView.GenreDetail -> LibrarySubView.Genres
+            is LibrarySubView.FolderDetail -> LibrarySubView.Folders
+            else -> LibrarySubView.Root
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -102,7 +143,7 @@ fun LibraryScreen(
                 AnimatedContent(
                     targetState = currentTab,
                     transitionSpec = {
-                        val animDuration = 300
+                        val animDuration = 250
                         if (targetState.ordinal > initialState.ordinal) {
                             (slideInHorizontally(
                                 animationSpec = tween(durationMillis = animDuration, easing = FastOutSlowInEasing),
@@ -134,7 +175,10 @@ fun LibraryScreen(
                                 albums = albums,
                                 currentPlayingUri = currentPlayingUri,
                                 thumbnailLoader = thumbnailLoader,
-                                onSongClick = onSongClick,
+                                onSongClick = { s ->
+                                    val idx = songs.indexOf(s).coerceAtLeast(0)
+                                    onPlaySongList(songs, idx)
+                                },
                                 onAlbumClick = onAlbumClick,
                                 onOpenProfile = onOpenProfile
                             )
@@ -146,22 +190,147 @@ fun LibraryScreen(
                                 onAlbumClick = onAlbumClick
                             )
                         }
-                        MainNavTab.RADIO -> {
-                            RadioStationsView(
-                                songs = songs,
-                                onSongClick = onSongClick
-                            )
-                        }
                         MainNavTab.LIBRARY -> {
-                            LibraryHomeView(
-                                songs = songs,
-                                albums = albums,
-                                currentPlayingUri = currentPlayingUri,
-                                thumbnailLoader = thumbnailLoader,
-                                onSongClick = onSongClick,
-                                onAlbumClick = onAlbumClick,
-                                onNavigateToTab = onNavigateToTab
-                            )
+                            when (val sub = librarySubView) {
+                                LibrarySubView.Root -> {
+                                    LibraryHomeView(
+                                        songs = songs,
+                                        albums = albums,
+                                        customPlaylists = customPlaylists,
+                                        recentlyPlayedSongs = recentlyPlayedSongs,
+                                        mostPlayedSongs = mostPlayedSongs,
+                                        currentPlayingUri = currentPlayingUri,
+                                        thumbnailLoader = thumbnailLoader,
+                                        onSongClick = { s ->
+                                            val idx = songs.indexOf(s).coerceAtLeast(0)
+                                            onPlaySongList(songs, idx)
+                                        },
+                                        onRecentlyPlayedClick = { s ->
+                                            val idx = recentlyPlayedSongs.indexOf(s).coerceAtLeast(0)
+                                            onPlaySongList(recentlyPlayedSongs, idx)
+                                        },
+                                        onMostPlayedClick = { s ->
+                                            val idx = mostPlayedSongs.indexOf(s).coerceAtLeast(0)
+                                            onPlaySongList(mostPlayedSongs, idx)
+                                        },
+                                        onAlbumClick = onAlbumClick,
+                                        onOpenSubView = { librarySubView = it },
+                                        onOpenProfile = onOpenProfile
+                                    )
+                                }
+                                LibrarySubView.Playlists -> {
+                                    PlaylistsView(
+                                        playlists = customPlaylists,
+                                        songs = songs,
+                                        thumbnailLoader = thumbnailLoader,
+                                        onBackClick = { librarySubView = LibrarySubView.Root },
+                                        onPlaylistClick = { librarySubView = LibrarySubView.PlaylistDetail(it) },
+                                        onCreatePlaylist = onCreatePlaylist,
+                                        onDeletePlaylist = onDeletePlaylist
+                                    )
+                                }
+                                is LibrarySubView.PlaylistDetail -> {
+                                    val currentPl = customPlaylists.find { it.id == sub.playlist.id } ?: sub.playlist
+                                    val plSongs = remember(currentPl.songUris, songs) {
+                                        val songMap = songs.associateBy { it.mediaUri.toString() }
+                                        currentPl.songUris.mapNotNull { songMap[it] }
+                                    }
+                                    PlaylistDetailView(
+                                        playlist = currentPl,
+                                        allSongs = songs,
+                                        currentPlayingUri = currentPlayingUri,
+                                        thumbnailLoader = thumbnailLoader,
+                                        onBackClick = { librarySubView = LibrarySubView.Playlists },
+                                        onSongClick = { s ->
+                                            val idx = plSongs.indexOf(s).coerceAtLeast(0)
+                                            onPlaySongList(plSongs, idx)
+                                        },
+                                        onPlayAll = { plList ->
+                                            if (plList.isNotEmpty()) onPlaySongList(plList, 0)
+                                        },
+                                        onAddSong = { uri -> onAddSongToPlaylist(currentPl.id, uri) },
+                                        onRemoveSong = { uri -> onRemoveSongFromPlaylist(currentPl.id, uri) }
+                                    )
+                                }
+                                LibrarySubView.Artists -> {
+                                    ArtistsListView(
+                                        songs = songs,
+                                        albums = albums,
+                                        onBackClick = { librarySubView = LibrarySubView.Root },
+                                        onArtistClick = { librarySubView = LibrarySubView.ArtistDetail(it) }
+                                    )
+                                }
+                                is LibrarySubView.ArtistDetail -> {
+                                    val artistSongs = remember(songs, sub.artistName) {
+                                        songs.filter { it.artist == sub.artistName }
+                                    }
+                                    ArtistDetailView(
+                                        artistName = sub.artistName,
+                                        songs = artistSongs,
+                                        albums = albums.filter { it.artist == sub.artistName },
+                                        currentPlayingUri = currentPlayingUri,
+                                        thumbnailLoader = thumbnailLoader,
+                                        onBackClick = { librarySubView = LibrarySubView.Artists },
+                                        onSongClick = { s ->
+                                            val idx = artistSongs.indexOf(s).coerceAtLeast(0)
+                                            onPlaySongList(artistSongs, idx)
+                                        },
+                                        onAlbumClick = onAlbumClick
+                                    )
+                                }
+                                LibrarySubView.Albums -> {
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        SubViewHeader(title = stringResource(id = R.string.albums), onBackClick = { librarySubView = LibrarySubView.Root })
+                                        AlbumsView(albums = albums, thumbnailLoader = thumbnailLoader, onAlbumClick = onAlbumClick)
+                                    }
+                                }
+                                LibrarySubView.Genres -> {
+                                    GenresListView(
+                                        songs = songs,
+                                        onBackClick = { librarySubView = LibrarySubView.Root },
+                                        onGenreClick = { librarySubView = LibrarySubView.GenreDetail(it) }
+                                    )
+                                }
+                                is LibrarySubView.GenreDetail -> {
+                                    val genreSongs = remember(songs, sub.genreName) {
+                                        songs.filter { it.genre == sub.genreName }
+                                    }
+                                    SimpleSongsListView(
+                                        title = sub.genreName,
+                                        songs = genreSongs,
+                                        currentPlayingUri = currentPlayingUri,
+                                        thumbnailLoader = thumbnailLoader,
+                                        onBackClick = { librarySubView = LibrarySubView.Genres },
+                                        onSongClick = { s ->
+                                            val idx = genreSongs.indexOf(s).coerceAtLeast(0)
+                                            onPlaySongList(genreSongs, idx)
+                                        }
+                                    )
+                                }
+                                LibrarySubView.Folders -> {
+                                    FoldersListView(
+                                        songs = songs,
+                                        onBackClick = { librarySubView = LibrarySubView.Root },
+                                        onFolderClick = { librarySubView = LibrarySubView.FolderDetail(it) }
+                                    )
+                                }
+                                is LibrarySubView.FolderDetail -> {
+                                    val folderSongs = remember(songs, sub.folderName) {
+                                        songs.filter { it.folder == sub.folderName }
+                                    }
+                                    SimpleSongsListView(
+                                        title = sub.folderName,
+                                        songs = folderSongs,
+                                        currentPlayingUri = currentPlayingUri,
+                                        thumbnailLoader = thumbnailLoader,
+                                        onBackClick = { librarySubView = LibrarySubView.Folders },
+                                        onSongClick = { s ->
+                                            val idx = folderSongs.indexOf(s).coerceAtLeast(0)
+                                            onPlaySongList(folderSongs, idx)
+                                        }
+                                    )
+                                }
+                            }
                         }
                         MainNavTab.SEARCH -> {
                             SongsAndSearchView(
@@ -169,7 +338,10 @@ fun LibraryScreen(
                                 albums = albums,
                                 currentPlayingUri = currentPlayingUri,
                                 thumbnailLoader = thumbnailLoader,
-                                onSongClick = onSongClick,
+                                onSongClick = { s ->
+                                    val idx = songs.indexOf(s).coerceAtLeast(0)
+                                    onPlaySongList(songs, idx)
+                                },
                                 onAlbumClick = onAlbumClick
                             )
                         }
@@ -184,76 +356,609 @@ fun LibraryScreen(
 private fun LibraryHomeView(
     songs: List<Song>,
     albums: List<Album>,
-    currentPlayingUri: android.net.Uri?,
+    customPlaylists: List<CustomPlaylist>,
+    recentlyPlayedSongs: List<Song>,
+    mostPlayedSongs: List<Song>,
+    currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     onSongClick: (Song) -> Unit,
+    onRecentlyPlayedClick: (Song) -> Unit = onSongClick,
+    onMostPlayedClick: (Song) -> Unit = onSongClick,
     onAlbumClick: (Album) -> Unit,
-    onNavigateToTab: (MainNavTab) -> Unit
+    onOpenSubView: (LibrarySubView) -> Unit,
+    onOpenProfile: () -> Unit
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(bottom = 120.dp),
-        horizontalArrangement = Arrangement.spacedBy(KanaTheme.spacing.s16),
-        verticalArrangement = Arrangement.spacedBy(KanaTheme.spacing.s16),
-        modifier = Modifier.fillMaxSize()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp)
     ) {
-        // Header
-        item(span = { GridItemSpan(2) }) {
-            Text(
-                text = stringResource(id = R.string.library),
-                style = KanaTheme.typography.titleScreen,
-                color = KanaTheme.colors.onBackground,
+        // 1. Header: "Library" + Profile avatar
+        item {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = KanaTheme.spacing.screenHorizontalLibrary)
-                    .padding(top = KanaTheme.spacing.s16, bottom = KanaTheme.spacing.s8)
-            )
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(id = R.string.library),
+                    style = KanaTheme.typography.titleScreen.copy(
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = KanaTheme.colors.onBackground
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(KanaTheme.colors.accent)
+                        .clickable(onClick = onOpenProfile),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_person),
+                        contentDescription = stringResource(id = R.string.profile),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
 
-        // Category Rows
-        item(span = { GridItemSpan(2) }) {
+        // 2. Category Rows: Playlists, Artists, Albums, Genres, Folders
+        item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = KanaTheme.spacing.screenHorizontalLibrary)
+                    .padding(horizontal = 16.dp)
             ) {
-                CategoryRow(
-                    title = stringResource(id = R.string.albums),
-                    onClick = { onNavigateToTab(MainNavTab.ALBUMS) }
+                LibraryCategoryRow(
+                    iconRes = R.drawable.ic_playlist,
+                    title = stringResource(id = R.string.playlists),
+                    badgeCount = customPlaylists.size,
+                    onClick = { onOpenSubView(LibrarySubView.Playlists) }
                 )
-                CategoryRow(
-                    title = stringResource(id = R.string.songs),
-                    onClick = { onNavigateToTab(MainNavTab.SONGS_SEARCH) }
+                LibraryCategoryRow(
+                    iconRes = R.drawable.ic_person,
+                    title = stringResource(id = R.string.artists),
+                    badgeCount = songs.map { it.artist }.distinct().size,
+                    onClick = { onOpenSubView(LibrarySubView.Artists) }
+                )
+                LibraryCategoryRow(
+                    iconRes = R.drawable.ic_album,
+                    title = stringResource(id = R.string.albums),
+                    badgeCount = albums.size,
+                    onClick = { onOpenSubView(LibrarySubView.Albums) }
+                )
+                LibraryCategoryRow(
+                    iconRes = R.drawable.ic_genre,
+                    title = stringResource(id = R.string.genres),
+                    badgeCount = songs.map { it.genre }.distinct().size,
+                    onClick = { onOpenSubView(LibrarySubView.Genres) }
+                )
+                LibraryCategoryRow(
+                    iconRes = R.drawable.ic_folder,
+                    title = stringResource(id = R.string.folders),
+                    badgeCount = songs.map { it.folder }.distinct().size,
+                    onClick = { onOpenSubView(LibrarySubView.Folders) }
                 )
             }
         }
 
-        // Section: "Songs"
-        if (songs.isNotEmpty()) {
-            item(span = { GridItemSpan(2) }) {
+        // Divider
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .height(0.5.dp)
+                    .background(KanaTheme.colors.outline)
+            )
+        }
+
+        // 3. Section: Recently Added
+        if (albums.isNotEmpty()) {
+            item {
                 Text(
-                    text = stringResource(id = R.string.songs),
-                    style = KanaTheme.typography.titleNowPlaying,
+                    text = stringResource(id = R.string.recently_added),
+                    style = KanaTheme.typography.titleNowPlaying.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = KanaTheme.colors.onBackground,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = KanaTheme.spacing.screenHorizontalLibrary,
-                            end = KanaTheme.spacing.screenHorizontalLibrary,
-                            top = KanaTheme.spacing.s16,
-                            bottom = KanaTheme.spacing.s4
-                        )
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) {
+                    items(albums.take(10)) { album ->
+                        AlbumCarouselItem(
+                            album = album,
+                            thumbnailLoader = thumbnailLoader,
+                            onClick = { onAlbumClick(album) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Section: Recently Played
+        if (recentlyPlayedSongs.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(id = R.string.recently_played),
+                    style = KanaTheme.typography.titleNowPlaying.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = KanaTheme.colors.onBackground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) {
+                    items(recentlyPlayedSongs.take(10)) { song ->
+                        SongCarouselItem(
+                            song = song,
+                            currentPlayingUri = currentPlayingUri,
+                            thumbnailLoader = thumbnailLoader,
+                            onClick = { onRecentlyPlayedClick(song) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. Section: Most Played
+        if (mostPlayedSongs.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(id = R.string.most_played),
+                    style = KanaTheme.typography.titleNowPlaying.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = KanaTheme.colors.onBackground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) {
+                    items(mostPlayedSongs.take(10)) { song ->
+                        SongCarouselItem(
+                            song = song,
+                            currentPlayingUri = currentPlayingUri,
+                            thumbnailLoader = thumbnailLoader,
+                            onClick = { onMostPlayedClick(song) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryCategoryRow(
+    iconRes: Int,
+    title: String,
+    badgeCount: Int,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = KanaTheme.colors.accent,
+                modifier = Modifier.size(24.dp)
+            )
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Text(
+                text = title,
+                style = KanaTheme.typography.titleItem.copy(fontSize = 17.sp),
+                color = KanaTheme.colors.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (badgeCount > 0) {
+                Text(
+                    text = badgeCount.toString(),
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(8.dp))
             }
 
-            items(songs, span = { GridItemSpan(2) }) { song ->
+            Icon(
+                painter = painterResource(id = R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = KanaTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(KanaTheme.colors.outline)
+        )
+    }
+}
+
+@Composable
+private fun SubViewHeader(
+    title: String,
+    onBackClick: () -> Unit,
+    actionIconRes: Int? = null,
+    onActionClick: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBackClick) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_arrow_back),
+                contentDescription = "Back to Library",
+                tint = KanaTheme.colors.accent,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        Text(
+            text = title,
+            style = KanaTheme.typography.titleNowPlaying.copy(fontWeight = FontWeight.Bold),
+            color = KanaTheme.colors.onBackground,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (actionIconRes != null && onActionClick != null) {
+            IconButton(onClick = onActionClick) {
+                Icon(
+                    painter = painterResource(id = actionIconRes),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsView(
+    playlists: List<CustomPlaylist>,
+    songs: List<Song>,
+    thumbnailLoader: ThumbnailLoader?,
+    onBackClick: () -> Unit,
+    onPlaylistClick: (CustomPlaylist) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onDeletePlaylist: (String) -> Unit
+) {
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+
+    if (showCreateDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text(text = stringResource(id = R.string.new_playlist)) },
+            text = {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    label = { Text(stringResource(id = R.string.playlist_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newPlaylistName.isNotBlank()) {
+                            onCreatePlaylist(newPlaylistName.trim())
+                            newPlaylistName = ""
+                            showCreateDialog = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.accent)
+                ) {
+                    Text(stringResource(id = R.string.create))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateDialog = false }) {
+                    Text(stringResource(id = R.string.cancel))
+                }
+            }
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp)
+    ) {
+        item {
+            SubViewHeader(
+                title = stringResource(id = R.string.playlists),
+                onBackClick = onBackClick,
+                actionIconRes = R.drawable.ic_add,
+                onActionClick = { showCreateDialog = true }
+            )
+        }
+
+        // New playlist card button
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showCreateDialog = true }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(KanaTheme.colors.accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_add),
+                        contentDescription = "New Playlist",
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Text(
+                    text = stringResource(id = R.string.new_playlist),
+                    style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold),
+                    color = KanaTheme.colors.accent
+                )
+            }
+        }
+
+        if (playlists.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No custom playlists created yet",
+                        style = KanaTheme.typography.body,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            items(playlists) { playlist ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPlaylistClick(playlist) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(KanaTheme.colors.surfaceElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_playlist),
+                            contentDescription = null,
+                            tint = KanaTheme.colors.accent,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = playlist.name,
+                            style = KanaTheme.typography.titleItem,
+                            color = KanaTheme.colors.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "${playlist.songUris.size} tracks",
+                            style = KanaTheme.typography.caption,
+                            color = KanaTheme.colors.onSurfaceVariant
+                        )
+                    }
+
+                    IconButton(onClick = { onDeletePlaylist(playlist.id) }) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_delete),
+                            contentDescription = "Delete Playlist",
+                            tint = KanaTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistDetailView(
+    playlist: CustomPlaylist,
+    allSongs: List<Song>,
+    currentPlayingUri: Uri?,
+    thumbnailLoader: ThumbnailLoader?,
+    onBackClick: () -> Unit,
+    onSongClick: (Song) -> Unit,
+    onPlayAll: (List<Song>) -> Unit,
+    onAddSong: (String) -> Unit,
+    onRemoveSong: (String) -> Unit
+) {
+    var showAddSongsDialog by remember { mutableStateOf(false) }
+
+    val playlistSongs = remember(playlist.songUris, allSongs) {
+        val songMap = allSongs.associateBy { it.mediaUri.toString() }
+        playlist.songUris.mapNotNull { songMap[it] }
+    }
+
+    if (showAddSongsDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddSongsDialog = false },
+            title = { Text(text = "Add Songs to Playlist") },
+            text = {
+                LazyColumn(modifier = Modifier.height(300.dp)) {
+                    val available = allSongs.filterNot { playlist.songUris.contains(it.mediaUri.toString()) }
+                    if (available.isEmpty()) {
+                        item { Text("All available songs are already in this playlist.") }
+                    } else {
+                        items(available) { song ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onAddSong(song.mediaUri.toString())
+                                        showAddSongsDialog = false
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = song.title,
+                                    style = KanaTheme.typography.body,
+                                    color = KanaTheme.colors.onBackground,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1
+                                )
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_add),
+                                    contentDescription = "Add",
+                                    tint = KanaTheme.colors.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAddSongsDialog = false }) {
+                    Text("Done")
+                }
+            }
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp)
+    ) {
+        item {
+            SubViewHeader(
+                title = playlist.name,
+                onBackClick = onBackClick,
+                actionIconRes = R.drawable.ic_add,
+                onActionClick = { showAddSongsDialog = true }
+            )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = { onPlayAll(playlistSongs) },
+                    enabled = playlistSongs.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.accent),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(painter = painterResource(id = R.drawable.ic_play), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Play All")
+                }
+
+                Button(
+                    onClick = { onPlayAll(playlistSongs.shuffled()) },
+                    enabled = playlistSongs.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.surfaceElevated),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(painter = painterResource(id = R.drawable.ic_shuffle), contentDescription = null, tint = KanaTheme.colors.onBackground, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Shuffle", color = KanaTheme.colors.onBackground)
+                }
+            }
+        }
+
+        if (playlistSongs.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = stringResource(id = R.string.empty_playlist),
+                            style = KanaTheme.typography.body,
+                            color = KanaTheme.colors.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = { showAddSongsDialog = true }) {
+                            Text(stringResource(id = R.string.add_to_playlist))
+                        }
+                    }
+                }
+            }
+        } else {
+            items(playlistSongs) { song ->
                 val isPlaying = song.mediaUri == currentPlayingUri
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
                         .clickable { onSongClick(song) }
-                        .padding(horizontal = KanaTheme.spacing.screenHorizontalLibrary),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CoverArt(
@@ -264,7 +969,7 @@ private fun LibraryHomeView(
                         modifier = Modifier.size(44.dp)
                     )
 
-                    Spacer(modifier = Modifier.width(KanaTheme.spacing.s12))
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -283,132 +988,470 @@ private fun LibraryHomeView(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(KanaTheme.spacing.s8))
+                    IconButton(onClick = { onRemoveSong(song.mediaUri.toString()) }) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_close),
+                            contentDescription = "Remove from playlist",
+                            tint = KanaTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun ArtistsListView(
+    songs: List<Song>,
+    albums: List<Album>,
+    onBackClick: () -> Unit,
+    onArtistClick: (String) -> Unit
+) {
+    val artists = remember(songs) {
+        songs.map { it.artist }.distinct().sorted()
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp)
+    ) {
+        item {
+            SubViewHeader(title = stringResource(id = R.string.artists), onBackClick = onBackClick)
+        }
+
+        items(artists) { artist ->
+            val artistSongsCount = songs.count { it.artist == artist }
+            val artistAlbumsCount = albums.count { it.artist == artist }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onArtistClick(artist) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(KanaTheme.colors.surfaceElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_person),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = TimeFormat.formatMs(song.durationMs),
+                        text = artist,
+                        style = KanaTheme.typography.titleItem,
+                        color = KanaTheme.colors.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$artistAlbumsCount albums · $artistSongsCount songs",
                         style = KanaTheme.typography.caption,
                         color = KanaTheme.colors.onSurfaceVariant
                     )
                 }
-            }
-        }
 
-        // Section Title: "Recently Added Albums"
-        if (albums.isNotEmpty()) {
-            item(span = { GridItemSpan(2) }) {
-                Text(
-                    text = stringResource(id = R.string.recently_added),
-                    style = KanaTheme.typography.titleNowPlaying,
-                    color = KanaTheme.colors.onBackground,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = KanaTheme.spacing.screenHorizontalLibrary,
-                            end = KanaTheme.spacing.screenHorizontalLibrary,
-                            top = KanaTheme.spacing.s24,
-                            bottom = KanaTheme.spacing.s4
-                        )
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
-            }
-
-            items(albums) { album ->
-                Box(modifier = Modifier.padding(horizontal = KanaTheme.spacing.s8)) {
-                    AlbumGridCell(
-                        album = album,
-                        thumbnailLoader = thumbnailLoader,
-                        onAlbumClick = onAlbumClick
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun CategoryRow(
+private fun ArtistDetailView(
+    artistName: String,
+    songs: List<Song>,
+    albums: List<Album>,
+    currentPlayingUri: Uri?,
+    thumbnailLoader: ThumbnailLoader?,
+    onBackClick: () -> Unit,
+    onSongClick: (Song) -> Unit,
+    onAlbumClick: (Album) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp)
+    ) {
+        item {
+            SubViewHeader(title = artistName, onBackClick = onBackClick)
+        }
+
+        if (albums.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Albums",
+                    style = KanaTheme.typography.titleNowPlaying.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    color = KanaTheme.colors.onBackground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) {
+                    items(albums) { album ->
+                        AlbumCarouselItem(album = album, thumbnailLoader = thumbnailLoader, onClick = { onAlbumClick(album) })
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "Songs",
+                style = KanaTheme.typography.titleNowPlaying.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                color = KanaTheme.colors.onBackground,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+
+        items(songs) { song ->
+            val isPlaying = song.mediaUri == currentPlayingUri
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSongClick(song) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CoverArt(
+                    artworkUri = song.mediaUri,
+                    thumbnailLoader = thumbnailLoader,
+                    cornerRadius = 8.dp,
+                    sizeDp = 48,
+                    modifier = Modifier.size(44.dp)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = song.title,
+                        style = KanaTheme.typography.titleItem,
+                        color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = song.album,
+                        style = KanaTheme.typography.body,
+                        color = KanaTheme.colors.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+
+                Text(
+                    text = TimeFormat.formatMs(song.durationMs),
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenresListView(
+    songs: List<Song>,
+    onBackClick: () -> Unit,
+    onGenreClick: (String) -> Unit
+) {
+    val genres = remember(songs) {
+        songs.map { it.genre }.distinct().sorted()
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp)
+    ) {
+        item {
+            SubViewHeader(title = stringResource(id = R.string.genres), onBackClick = onBackClick)
+        }
+
+        items(genres) { genre ->
+            val genreSongsCount = songs.count { it.genre == genre }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onGenreClick(genre) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_genre),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = genre,
+                        style = KanaTheme.typography.titleItem,
+                        color = KanaTheme.colors.onBackground
+                    )
+                    Text(
+                        text = "$genreSongsCount tracks",
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
+
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoldersListView(
+    songs: List<Song>,
+    onBackClick: () -> Unit,
+    onFolderClick: (String) -> Unit
+) {
+    val folders = remember(songs) {
+        songs.map { it.folder }.distinct().sorted()
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp)
+    ) {
+        item {
+            SubViewHeader(title = stringResource(id = R.string.folders), onBackClick = onBackClick)
+        }
+
+        items(folders) { folder ->
+            val folderSongsCount = songs.count { it.folder == folder }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onFolderClick(folder) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_folder),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = folder,
+                        style = KanaTheme.typography.titleItem,
+                        color = KanaTheme.colors.onBackground
+                    )
+                    Text(
+                        text = "$folderSongsCount tracks",
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
+
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimpleSongsListView(
     title: String,
+    songs: List<Song>,
+    currentPlayingUri: Uri?,
+    thumbnailLoader: ThumbnailLoader?,
+    onBackClick: () -> Unit,
+    onSongClick: (Song) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp)
+    ) {
+        item {
+            SubViewHeader(title = title, onBackClick = onBackClick)
+        }
+
+        items(songs) { song ->
+            val isPlaying = song.mediaUri == currentPlayingUri
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSongClick(song) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CoverArt(
+                    artworkUri = song.mediaUri,
+                    thumbnailLoader = thumbnailLoader,
+                    cornerRadius = 8.dp,
+                    sizeDp = 48,
+                    modifier = Modifier.size(44.dp)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = song.title,
+                        style = KanaTheme.typography.titleItem,
+                        color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${song.artist} · ${song.album}",
+                        style = KanaTheme.typography.body,
+                        color = KanaTheme.colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text(
+                    text = TimeFormat.formatMs(song.durationMs),
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumCarouselItem(
+    album: Album,
+    thumbnailLoader: ThumbnailLoader?,
     onClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(136.dp)
             .clickable(onClick = onClick)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = KanaTheme.typography.titleItem,
-                color = KanaTheme.colors.onBackground
-            )
-            Icon(
-                painter = painterResource(id = R.drawable.ic_chevron_right),
-                contentDescription = null,
-                tint = KanaTheme.colors.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(KanaTheme.colors.outline)
+        CoverArt(
+            artworkUri = album.artworkUri,
+            thumbnailLoader = thumbnailLoader,
+            cornerRadius = 12.dp,
+            sizeDp = 136,
+            modifier = Modifier.size(136.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = album.title,
+            style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
+            color = KanaTheme.colors.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = album.artist,
+            style = KanaTheme.typography.caption,
+            color = KanaTheme.colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
 
 @Composable
-private fun AlbumsView(
+private fun SongCarouselItem(
+    song: Song,
+    currentPlayingUri: Uri?,
+    thumbnailLoader: ThumbnailLoader?,
+    onClick: () -> Unit
+) {
+    val isPlaying = song.mediaUri == currentPlayingUri
+    Column(
+        modifier = Modifier
+            .width(136.dp)
+            .clickable(onClick = onClick)
+    ) {
+        CoverArt(
+            artworkUri = song.mediaUri,
+            thumbnailLoader = thumbnailLoader,
+            cornerRadius = 12.dp,
+            sizeDp = 136,
+            modifier = Modifier.size(136.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = song.title,
+            style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
+            color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = song.artist,
+            style = KanaTheme.typography.caption,
+            color = KanaTheme.colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun AlbumsView(
     albums: List<Album>,
     thumbnailLoader: ThumbnailLoader?,
     onAlbumClick: (Album) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = stringResource(id = R.string.albums),
-            style = KanaTheme.typography.titleScreen,
-            color = KanaTheme.colors.onBackground,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = KanaTheme.spacing.screenHorizontalLibrary)
-                .padding(top = KanaTheme.spacing.s16, bottom = KanaTheme.spacing.s12)
-        )
-
-        if (albums.isEmpty()) {
-            EmptyView(message = "No albums found")
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(
-                    start = KanaTheme.spacing.screenHorizontalLibrary,
-                    end = KanaTheme.spacing.screenHorizontalLibrary,
-                    top = KanaTheme.spacing.s8,
-                    bottom = 120.dp
-                ),
-                horizontalArrangement = Arrangement.spacedBy(KanaTheme.spacing.s16),
-                verticalArrangement = Arrangement.spacedBy(KanaTheme.spacing.s16),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(albums) { album ->
-                    AlbumGridCell(
-                        album = album,
-                        thumbnailLoader = thumbnailLoader,
-                        onAlbumClick = onAlbumClick
-                    )
-                }
-            }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        items(albums) { album ->
+            AlbumGridCell(
+                album = album,
+                thumbnailLoader = thumbnailLoader,
+                onAlbumClick = onAlbumClick
+            )
         }
     }
 }
 
 @Composable
-private fun AlbumGridCell(
+fun AlbumGridCell(
     album: Album,
     thumbnailLoader: ThumbnailLoader?,
     onAlbumClick: (Album) -> Unit
@@ -419,7 +1462,7 @@ private fun AlbumGridCell(
             .clickable { onAlbumClick(album) }
     ) {
         CoverArt(
-            artworkUri = album.songs.firstOrNull()?.mediaUri,
+            artworkUri = album.artworkUri,
             thumbnailLoader = thumbnailLoader,
             cornerRadius = 12.dp,
             sizeDp = 180,
@@ -428,15 +1471,17 @@ private fun AlbumGridCell(
                 .aspectRatio(1f)
         )
 
-        Spacer(modifier = Modifier.height(KanaTheme.spacing.s8))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
             text = album.title,
-            style = KanaTheme.typography.body,
+            style = KanaTheme.typography.titleItem,
             color = KanaTheme.colors.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+
+        Spacer(modifier = Modifier.height(2.dp))
 
         Text(
             text = album.artist,
@@ -448,14 +1493,11 @@ private fun AlbumGridCell(
     }
 }
 
-/**
- * Combined Songs & Search View: Full Song List with Instant Search Input
- */
 @Composable
 private fun SongsAndSearchView(
     songs: List<Song>,
     albums: List<Album>,
-    currentPlayingUri: android.net.Uri?,
+    currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit
@@ -463,35 +1505,36 @@ private fun SongsAndSearchView(
     var searchQuery by remember { mutableStateOf("") }
 
     val filteredSongs = remember(searchQuery, songs) {
-        if (searchQuery.isBlank()) songs
-        else songs.filter {
-            it.title.contains(searchQuery, ignoreCase = true) ||
-            it.artist.contains(searchQuery, ignoreCase = true) ||
-            it.album.contains(searchQuery, ignoreCase = true)
+        if (searchQuery.isBlank()) songs else {
+            songs.filter {
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                    it.artist.contains(searchQuery, ignoreCase = true) ||
+                    it.album.contains(searchQuery, ignoreCase = true)
+            }
         }
     }
 
     val filteredAlbums = remember(searchQuery, albums) {
-        if (searchQuery.isBlank()) emptyList()
-        else albums.filter {
-            it.title.contains(searchQuery, ignoreCase = true) ||
-            it.artist.contains(searchQuery, ignoreCase = true)
+        if (searchQuery.isBlank()) emptyList() else {
+            albums.filter {
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                    it.artist.contains(searchQuery, ignoreCase = true)
+            }
         }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = KanaTheme.spacing.screenHorizontalLibrary)
+            .padding(horizontal = 16.dp)
     ) {
         Text(
-            text = stringResource(id = R.string.songs),
+            text = stringResource(id = R.string.search),
             style = KanaTheme.typography.titleScreen,
             color = KanaTheme.colors.onBackground,
-            modifier = Modifier.padding(top = KanaTheme.spacing.s16, bottom = KanaTheme.spacing.s12)
+            modifier = Modifier.padding(top = 16.dp, bottom = 12.dp)
         )
 
-        // Instant Search Input Box
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -511,24 +1554,27 @@ private fun SongsAndSearchView(
                     tint = KanaTheme.colors.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
+
                 Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = stringResource(id = R.string.search_placeholder),
-                            style = KanaTheme.typography.body,
-                            color = KanaTheme.colors.onSurfaceVariant
-                        )
+
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    textStyle = KanaTheme.typography.body.copy(color = KanaTheme.colors.onBackground),
+                    cursorBrush = SolidColor(KanaTheme.colors.accent),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { innerTextField ->
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = stringResource(id = R.string.search_placeholder),
+                                style = KanaTheme.typography.body,
+                                color = KanaTheme.colors.onSurfaceVariant
+                            )
+                        }
+                        innerTextField()
                     }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        textStyle = KanaTheme.typography.body.copy(color = KanaTheme.colors.onBackground),
-                        cursorBrush = SolidColor(KanaTheme.colors.accent),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                )
             }
         }
 
@@ -538,25 +1584,26 @@ private fun SongsAndSearchView(
             contentPadding = PaddingValues(bottom = 120.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            if (searchQuery.isNotBlank() && filteredAlbums.isNotEmpty()) {
+            if (filteredAlbums.isNotEmpty()) {
                 item {
                     Text(
                         text = stringResource(id = R.string.albums),
                         style = KanaTheme.typography.titleNowPlaying,
                         color = KanaTheme.colors.onBackground,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
+
                 items(filteredAlbums) { album ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onAlbumClick(album) }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CoverArt(
-                            artworkUri = album.songs.firstOrNull()?.mediaUri,
+                            artworkUri = album.artworkUri,
                             thumbnailLoader = thumbnailLoader,
                             cornerRadius = 8.dp,
                             sizeDp = 48,
@@ -571,17 +1618,21 @@ private fun SongsAndSearchView(
                             )
                             Text(
                                 text = album.artist,
-                                style = KanaTheme.typography.caption,
+                                style = KanaTheme.typography.body,
                                 color = KanaTheme.colors.onSurfaceVariant
                             )
                         }
                     }
                 }
+
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             }
 
             if (filteredSongs.isNotEmpty()) {
-                if (searchQuery.isNotBlank()) {
-                    item {
+                item {
+                    if (searchQuery.isNotBlank()) {
                         Text(
                             text = stringResource(id = R.string.songs),
                             style = KanaTheme.typography.titleNowPlaying,
@@ -637,49 +1688,10 @@ private fun SongsAndSearchView(
 }
 
 @Composable
-private fun PermissionRequiredView(onRequestPermission: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(KanaTheme.spacing.screenHorizontalLibrary),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = stringResource(id = R.string.allow_access),
-                style = KanaTheme.typography.titleItem,
-                color = KanaTheme.colors.onBackground
-            )
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s16))
-            Button(onClick = onRequestPermission) {
-                Text(
-                    text = stringResource(id = R.string.grant_access),
-                    style = KanaTheme.typography.body
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyView(message: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = message,
-            style = KanaTheme.typography.body,
-            color = KanaTheme.colors.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 private fun ListenNowHomeView(
     songs: List<Song>,
     albums: List<Album>,
-    currentPlayingUri: android.net.Uri?,
+    currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit,
@@ -689,7 +1701,6 @@ private fun ListenNowHomeView(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 120.dp)
     ) {
-        // 1. Top Header with Large Title "Listen Now" and Profile Button
         item {
             Row(
                 modifier = Modifier
@@ -725,7 +1736,6 @@ private fun ListenNowHomeView(
             }
         }
 
-        // 2. Section: Stations by Genre (Matching Figma Screen 3)
         item {
             Text(
                 text = stringResource(id = R.string.stations_by_genre),
@@ -742,7 +1752,6 @@ private fun ListenNowHomeView(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.padding(bottom = 20.dp)
             ) {
-                // Hits Station Card (Yellow Gradient)
                 item {
                     StationCard(
                         watermark = "Hits",
@@ -757,7 +1766,6 @@ private fun ListenNowHomeView(
                     )
                 }
 
-                // Chill Station Card (Teal Gradient)
                 item {
                     StationCard(
                         watermark = "Chill",
@@ -772,7 +1780,6 @@ private fun ListenNowHomeView(
                     )
                 }
 
-                // Hi-Res Bit-Perfect Station Card (Crimson Gradient)
                 item {
                     StationCard(
                         watermark = "Hi-Res",
@@ -789,7 +1796,6 @@ private fun ListenNowHomeView(
             }
         }
 
-        // 3. Section: Top Songs by City (Matching Figma Screen 3)
         item {
             Text(
                 text = stringResource(id = R.string.top_songs_by_city),
@@ -833,7 +1839,6 @@ private fun ListenNowHomeView(
             }
         }
 
-        // 4. Section: Quick Picks from Library Songs
         if (songs.isNotEmpty()) {
             item {
                 Text(
@@ -917,7 +1922,6 @@ private fun StationCard(
                 .background(gradient)
                 .padding(14.dp)
         ) {
-            // Watermark Logo Text in top right
             Text(
                 text = "Kana Music",
                 style = KanaTheme.typography.caption.copy(
@@ -928,7 +1932,6 @@ private fun StationCard(
                 modifier = Modifier.align(Alignment.TopEnd)
             )
 
-            // Large Watermark in Center
             Text(
                 text = watermark,
                 style = KanaTheme.typography.titleScreen.copy(
@@ -982,7 +1985,6 @@ private fun CityTopCard(
                 .background(gradient)
                 .padding(12.dp)
         ) {
-            // Badge in top start
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
@@ -1024,38 +2026,40 @@ private fun CityTopCard(
 }
 
 @Composable
-private fun RadioStationsView(
-    songs: List<Song>,
-    onSongClick: (Song) -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+private fun PermissionRequiredView(onRequestPermission: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(KanaTheme.spacing.screenHorizontalLibrary),
+        contentAlignment = Alignment.Center
     ) {
-        item {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = stringResource(id = R.string.radio),
-                style = KanaTheme.typography.titleScreen.copy(
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = KanaTheme.colors.onBackground,
-                modifier = Modifier.padding(bottom = 16.dp)
+                text = stringResource(id = R.string.allow_access),
+                style = KanaTheme.typography.titleItem,
+                color = KanaTheme.colors.onBackground
             )
+            Spacer(modifier = Modifier.height(KanaTheme.spacing.s16))
+            Button(onClick = onRequestPermission) {
+                Text(
+                    text = stringResource(id = R.string.grant_access),
+                    style = KanaTheme.typography.body
+                )
+            }
         }
+    }
+}
 
-        item {
-            StationCard(
-                watermark = "Radio",
-                title = "Endless Kana Radio",
-                subtitle = "Nonstop music from your library",
-                gradient = Brush.verticalGradient(
-                    listOf(Color(0xFFE91E63), Color(0xFF673AB7))
-                ),
-                onClick = {
-                    if (songs.isNotEmpty()) onSongClick(songs.shuffled().first())
-                }
-            )
-        }
+@Composable
+private fun EmptyView(message: String) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = message,
+            style = KanaTheme.typography.body,
+            color = KanaTheme.colors.onSurfaceVariant
+        )
     }
 }

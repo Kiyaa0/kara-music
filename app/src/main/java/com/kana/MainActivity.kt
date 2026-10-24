@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity() {
         val mediaStoreRepo = app.container.mediaStoreRepository
         val outputStateHolder = app.container.outputStateHolder
         val thumbnailLoader = app.container.thumbnailLoader
+        val playlistRepo = app.container.playlistRepository
+        val playHistoryRepo = app.container.playHistoryRepository
 
         val permissionToRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_AUDIO
@@ -86,6 +88,25 @@ class MainActivity : ComponentActivity() {
             val isLoading by mediaStoreRepo.isLoading.collectAsStateWithLifecycle()
             val playerState by playerController.uiState.collectAsStateWithLifecycle()
             val outputState by outputStateHolder.outputState.collectAsStateWithLifecycle()
+
+            val customPlaylists by playlistRepo.playlists.collectAsStateWithLifecycle()
+            val recentlyPlayedUris by playHistoryRepo.recentlyPlayedUris.collectAsStateWithLifecycle()
+            val playCounts by playHistoryRepo.playCounts.collectAsStateWithLifecycle()
+
+            val recentlyPlayedSongs = remember(songs, recentlyPlayedUris) {
+                val songMap = songs.associateBy { it.mediaUri.toString() }
+                recentlyPlayedUris.mapNotNull { songMap[it] }
+            }
+
+            val mostPlayedSongs = remember(songs, playCounts) {
+                if (playCounts.isEmpty()) emptyList()
+                else {
+                    val songMap = songs.associateBy { it.mediaUri.toString() }
+                    playCounts.entries
+                        .sortedByDescending { it.value }
+                        .mapNotNull { songMap[it.key] }
+                }
+            }
 
             var currentTab by remember { mutableStateOf(MainNavTab.LISTEN_NOW) }
             var showNowPlaying by remember { mutableStateOf(false) }
@@ -117,6 +138,11 @@ class MainActivity : ComponentActivity() {
             }
 
             fun playSongList(list: List<Song>, startIndex: Int) {
+                if (list.isEmpty()) return
+                val validIndex = startIndex.coerceIn(0, list.lastIndex)
+                val targetSong = list[validIndex]
+                playHistoryRepo.recordPlay(targetSong.mediaUri.toString())
+
                 currentQueue = list
                 val mediaItems = list.map { song ->
                     MediaItem.Builder()
@@ -131,7 +157,8 @@ class MainActivity : ComponentActivity() {
                         )
                         .build()
                 }
-                playerController.playQueue(mediaItems, startIndex)
+                playerController.playQueue(mediaItems, validIndex)
+                showNowPlaying = true
             }
 
             KanaTheme(mode = mode) {
@@ -141,6 +168,9 @@ class MainActivity : ComponentActivity() {
                         currentTab = currentTab,
                         songs = songs,
                         albums = albums,
+                        customPlaylists = customPlaylists,
+                        recentlyPlayedSongs = recentlyPlayedSongs,
+                        mostPlayedSongs = mostPlayedSongs,
                         isLoading = isLoading,
                         hasPermission = hasPermission,
                         currentPlayingUri = playerState.mediaUri,
@@ -152,11 +182,26 @@ class MainActivity : ComponentActivity() {
                             val index = songs.indexOf(song).coerceAtLeast(0)
                             playSongList(songs, index)
                         },
+                        onPlaySongList = { list, index ->
+                            playSongList(list, index)
+                        },
                         onAlbumClick = { album ->
                             selectedAlbum = album
                         },
                         onNavigateToTab = { tab ->
                             currentTab = tab
+                        },
+                        onCreatePlaylist = { name ->
+                            playlistRepo.createPlaylist(name)
+                        },
+                        onDeletePlaylist = { id ->
+                            playlistRepo.deletePlaylist(id)
+                        },
+                        onAddSongToPlaylist = { plId, uri ->
+                            playlistRepo.addSongToPlaylist(plId, uri)
+                        },
+                        onRemoveSongFromPlaylist = { plId, uri ->
+                            playlistRepo.removeSongFromPlaylist(plId, uri)
                         },
                         onOpenProfile = {
                             showProfile = true
