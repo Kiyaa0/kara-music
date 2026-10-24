@@ -27,4 +27,17 @@
     <string name="could_not_play">Couldn\'t play this file</string>
     <string name="search">Search</string>
     <string name="search_placeholder">Search Songs, Albums, Artists</string>
+    <string name="profile">Profile</string>
+    <string name="more">More</string>
+    <string name="listen_now">Listen Now</string>
+    <string name="browse">Browse</string>
+    <string name="radio">Radio</string>
+    <string name="stations_by_genre">Stations by Genre</string>
+    <string name="top_songs_by_city">Top Songs by City</string>
+    <string name="hits_station">Hits Station</string>
+    <string name="chill_station">Chill Station</string>
+    <string name="written_by">Written By</string>
+    <string name="similar_artists">Similar Artists</string>
+    <string name="about">About</string>
+    <string name="volume">Volume</string>
 </resources>
