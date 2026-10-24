@@ -1,6 +1,9 @@
 package com.kana.ui.nowplaying
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -9,20 +12,24 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,9 +50,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kana.R
 import com.kana.audio.OutputState
@@ -59,6 +70,8 @@ import com.kana.ui.theme.ADAPTIVE_BLUR_DP
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.ColorUtils
 import com.kana.util.TimeFormat
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun NowPlayingScreen(
@@ -74,22 +87,54 @@ fun NowPlayingScreen(
     onRepeatToggle: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
     onOpenOutput: () -> Unit = {},
-    appearanceMode: AppearanceMode = AppearanceMode.ADAPTIVE,
+    appearanceMode: AppearanceMode = AppearanceMode.DARK,
     modifier: Modifier = Modifier
 ) {
+    // Intercept hardware/gesture back button to cleanly close Now Playing and return to main home page
+    BackHandler(onBack = onClose)
+
+    val context = LocalContext.current
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    var currentVolume by remember {
+        mutableIntStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
+    val maxVolume = remember {
+        audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    }
+
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    val animatedOffsetX by animateFloatAsState(
+        targetValue = dragOffsetX,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "HorizontalSwipeOffset"
+    )
+
+    val animatedOffsetY by animateFloatAsState(
+        targetValue = dragOffsetY,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "VerticalSwipeOffset"
+    )
 
     LaunchedEffect(playerUiState.mediaUri) {
         val uri = playerUiState.mediaUri
         coverBitmap = if (uri != null && thumbnailLoader != null) {
-            thumbnailLoader.loadThumbnail(uri, sizeDp = 256)
+            thumbnailLoader.loadThumbnail(uri, sizeDp = 320)
         } else {
             null
         }
     }
 
     val coverScale by animateFloatAsState(
-        targetValue = if (playerUiState.isPlaying) 1.0f else 0.86f,
+        targetValue = if (playerUiState.isPlaying) 1.0f else 0.88f,
         animationSpec = spring(
             dampingRatio = 0.8f,
             stiffness = Spring.StiffnessMediumLow
@@ -97,91 +142,111 @@ fun NowPlayingScreen(
         label = "CoverSpringScale"
     )
 
-    val isAdaptive = appearanceMode == AppearanceMode.ADAPTIVE
-    val scrimAlpha = remember(coverBitmap, isAdaptive) {
-        if (isAdaptive && coverBitmap != null) {
-            ColorUtils.ensureContrast(coverBitmap)
+    val isLight = appearanceMode == AppearanceMode.LIGHT
+    val baseScrim = remember(coverBitmap) {
+        if (coverBitmap != null) {
+            (ColorUtils.ensureContrast(coverBitmap!!) * 0.65f).coerceIn(0.15f, 0.45f)
         } else {
-            0.30f
+            0.20f
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // --- Layer 1 & 2: Background (Apple Music Adaptive Blur / Solid) ---
-        when (appearanceMode) {
-            AppearanceMode.LIGHT -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(KanaTheme.colors.background)
-                )
-            }
-            AppearanceMode.DARK -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black)
-                )
-            }
-            AppearanceMode.ADAPTIVE -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black)
-                ) {
-                    Crossfade(
-                        targetState = coverBitmap,
-                        animationSpec = tween(durationMillis = 600),
-                        label = "AdaptiveBackgroundCrossfade",
-                        modifier = Modifier.fillMaxSize()
-                    ) { bmp ->
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = 1.25f
-                                        scaleY = 1.25f
-                                    }
-                                    .blur(ADAPTIVE_BLUR_DP)
-                            )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .offset { IntOffset(0, animatedOffsetY.roundToInt()) }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = {
+                        if (dragOffsetY > 160f) {
+                            onClose()
+                        } else if (dragOffsetX < -100f) {
+                            onNext()
+                        } else if (dragOffsetX > 100f) {
+                            onPrevious()
+                        }
+                        dragOffsetX = 0f
+                        dragOffsetY = 0f
+                    },
+                    onDragCancel = {
+                        dragOffsetX = 0f
+                        dragOffsetY = 0f
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        if (abs(dragAmount.x) > abs(dragAmount.y) && dragOffsetY == 0f) {
+                            dragOffsetX += dragAmount.x
+                        } else if (dragAmount.y > 0 || dragOffsetY > 0) {
+                            dragOffsetY = (dragOffsetY + dragAmount.y).coerceAtLeast(0f)
                         }
                     }
-
-                    // Scrim gradient overlay (DESIGN.md §5.1)
-                    Box(
+                )
+            }
+    ) {
+        // --- Layer 1 & 2: Vibrant Blurred Album Art Background ---
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(KanaTheme.colors.background)
+        ) {
+            Crossfade(
+                targetState = coverBitmap,
+                animationSpec = tween(durationMillis = 600),
+                label = "AlbumArtBackgroundCrossfade",
+                modifier = Modifier.fillMaxSize()
+            ) { bmp ->
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = scrimAlpha),
-                                        Color.Black.copy(alpha = (scrimAlpha + 0.15f).coerceAtMost(0.75f))
-                                    )
-                                )
-                            )
+                            .graphicsLayer {
+                                scaleX = 1.35f
+                                scaleY = 1.35f
+                                alpha = 0.90f
+                            }
+                            .blur(ADAPTIVE_BLUR_DP)
                     )
                 }
             }
+
+            // Scrim overlay
+            val scrimColors = if (isLight) {
+                listOf(
+                    Color.White.copy(alpha = 0.60f),
+                    Color.White.copy(alpha = 0.82f)
+                )
+            } else {
+                listOf(
+                    Color.Black.copy(alpha = baseScrim),
+                    Color.Black.copy(alpha = (baseScrim + 0.15f).coerceAtMost(0.55f))
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(colors = scrimColors))
+            )
         }
 
-        // --- Foreground Content (Apple Music Layout + Poweramp Round Controls) ---
+        // --- Foreground Content ---
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = KanaTheme.spacing.screenHorizontalNowPlaying),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 28.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Bar with Dismiss Handle & Chevron
+            // 1. Top Bar with Dismiss Chevron & Center Drag Handle
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(36.dp),
                 contentAlignment = Alignment.Center
             ) {
                 IconButton(
@@ -190,38 +255,37 @@ fun NowPlayingScreen(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
-                        contentDescription = "Collapse Now Playing",
-                        tint = KanaTheme.colors.onBackground.copy(alpha = 0.70f),
+                        contentDescription = "Return to Main Menu",
+                        tint = KanaTheme.colors.onBackground,
                         modifier = Modifier.size(28.dp)
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.24f))
+                        .size(width = 36.dp, height = 5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.35f))
                         .clickable(onClick = onClose)
                 )
             }
 
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s8))
-
-            // Cover Art with Apple Music Spring Scaling & Soft Shadow
+            // 2. Cover Art Container (Supports Horizontal Swipe Gesture Left/Right)
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .weight(1.2f, fill = true)
+                    .fillMaxWidth()
+                    .offset { IntOffset(animatedOffsetX.roundToInt(), 0) },
                 contentAlignment = Alignment.Center
             ) {
                 CoverArt(
                     artworkUri = playerUiState.mediaUri,
                     thumbnailLoader = thumbnailLoader,
                     cornerRadius = 20.dp,
-                    shadowElevation = 16.dp,
+                    shadowElevation = 20.dp,
                     sizeDp = 360,
                     modifier = Modifier
-                        .widthIn(min = 220.dp, max = 364.dp)
+                        .fillMaxHeight(0.95f)
                         .aspectRatio(1f)
                         .graphicsLayer {
                             scaleX = coverScale
@@ -230,82 +294,103 @@ fun NowPlayingScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s24))
-
-            // Track Title & Artist (Apple Music Left-Aligned Typography)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start
-            ) {
-                Text(
-                    text = playerUiState.currentItemTitle ?: "No Track Playing",
-                    style = KanaTheme.typography.titleNowPlaying,
-                    color = KanaTheme.colors.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(KanaTheme.spacing.s4))
-                Text(
-                    text = playerUiState.currentItemArtist ?: "Unknown Artist",
-                    style = KanaTheme.typography.artistNowPlaying,
-                    color = if (isAdaptive) Color.White.copy(alpha = 0.70f) else KanaTheme.colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s16))
-
-            // Scrubber / Seek Bar (DESIGN.md §4.6)
-            var isUserScrubbing by remember { mutableStateOf(false) }
-            var scrubPositionMs by remember { mutableFloatStateOf(0f) }
-
-            val totalDurationMs = playerUiState.durationMs.coerceAtLeast(1L)
-            val currentPos = if (isUserScrubbing) {
-                scrubPositionMs.toLong()
-            } else {
-                playerUiState.currentPositionMs
-            }
-
-            KanaSlider(
-                value = currentPos.toFloat(),
-                valueRange = 0f..totalDurationMs.toFloat(),
-                onValueChange = { newPos ->
-                    isUserScrubbing = true
-                    scrubPositionMs = newPos
-                },
-                onValueChangeFinished = {
-                    onSeekTo(scrubPositionMs.toLong())
-                    isUserScrubbing = false
-                }
-            )
-
+            // 3. Track Title & Artist Info
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = TimeFormat.formatMs(currentPos),
-                    style = KanaTheme.typography.caption,
-                    color = if (isAdaptive) Color.White.copy(alpha = 0.70f) else KanaTheme.colors.onSurfaceVariant
-                )
-                val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
-                Text(
-                    text = TimeFormat.formatMsRemaining(remainingMs),
-                    style = KanaTheme.typography.caption,
-                    color = if (isAdaptive) Color.White.copy(alpha = 0.70f) else KanaTheme.colors.onSurfaceVariant
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = playerUiState.currentItemTitle ?: "No Track Playing",
+                        style = KanaTheme.typography.titleNowPlaying,
+                        color = KanaTheme.colors.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = playerUiState.currentItemArtist ?: "Unknown Artist",
+                        style = KanaTheme.typography.artistNowPlaying,
+                        color = KanaTheme.colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Options circular button (3-dots button)
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.15f))
+                        .clickable { onOpenQueue() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_more_vert),
+                        contentDescription = "Options",
+                        tint = KanaTheme.colors.onBackground,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s24))
+            // 4. Seek Bar / Scrubber
+            Column(modifier = Modifier.fillMaxWidth()) {
+                var isUserScrubbing by remember { mutableStateOf(false) }
+                var scrubPositionMs by remember { mutableFloatStateOf(0f) }
 
-            // Transport Controls (Apple Music Layout + Poweramp Circular Transport)
+                val totalDurationMs = playerUiState.durationMs.coerceAtLeast(1L)
+                val currentPos = if (isUserScrubbing) {
+                    scrubPositionMs.toLong()
+                } else {
+                    playerUiState.currentPositionMs
+                }
+
+                KanaSlider(
+                    value = currentPos.toFloat(),
+                    valueRange = 0f..totalDurationMs.toFloat(),
+                    onValueChange = { newPos ->
+                        isUserScrubbing = true
+                        scrubPositionMs = newPos
+                    },
+                    onValueChangeFinished = {
+                        onSeekTo(scrubPositionMs.toLong())
+                        isUserScrubbing = false
+                    }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = TimeFormat.formatMs(currentPos),
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                    val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
+                    Text(
+                        text = TimeFormat.formatMsRemaining(remainingMs),
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
+
+            // 5. Transport Controls
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                // Shuffle
                 IconButton(
                     onClick = onShuffleToggle,
                     modifier = Modifier.size(44.dp)
@@ -316,46 +401,42 @@ fun NowPlayingScreen(
                         tint = if (playerUiState.shuffleModeEnabled) {
                             KanaTheme.colors.accent
                         } else {
-                            if (isAdaptive) Color.White.copy(alpha = 0.50f) else KanaTheme.colors.onSurfaceVariant
+                            KanaTheme.colors.onSurfaceVariant
                         },
                         modifier = Modifier.size(24.dp)
                     )
                 }
 
-                // Previous
                 TransportButton(
                     iconRes = R.drawable.ic_skip_previous,
                     onClick = onPrevious,
                     targetSize = 56.dp,
-                    iconSize = 30.dp,
+                    iconSize = 32.dp,
                     hasCircularDisc = true,
                     isPrimary = false,
                     contentDescription = "Previous"
                 )
 
-                // Play / Pause
                 TransportButton(
                     iconRes = if (playerUiState.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
                     onClick = onPlayPause,
                     targetSize = 72.dp,
-                    iconSize = 42.dp,
+                    iconSize = 44.dp,
                     hasCircularDisc = true,
                     isPrimary = true,
                     contentDescription = if (playerUiState.isPlaying) "Pause" else "Play"
                 )
 
-                // Next
                 TransportButton(
                     iconRes = R.drawable.ic_skip_next,
                     onClick = onNext,
                     targetSize = 56.dp,
-                    iconSize = 30.dp,
+                    iconSize = 32.dp,
                     hasCircularDisc = true,
                     isPrimary = false,
                     contentDescription = "Next"
                 )
 
-                // Repeat
                 val isRepeatActive = playerUiState.repeatMode != 0
                 val isRepeatOne = playerUiState.repeatMode == 1
                 IconButton(
@@ -370,87 +451,127 @@ fun NowPlayingScreen(
                         tint = if (isRepeatActive) {
                             KanaTheme.colors.accent
                         } else {
-                            if (isAdaptive) Color.White.copy(alpha = 0.50f) else KanaTheme.colors.onSurfaceVariant
+                            KanaTheme.colors.onSurfaceVariant
                         },
                         modifier = Modifier.size(24.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s24))
-
-            // Status Chip (Bit-Perfect / DAC Indicator)
-            StatusChip(
-                outputState = outputState,
-                onClick = onOpenOutput
-            )
-
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s8))
-
-            // Format Info Subtitle
-            Text(
-                text = when (outputState) {
-                    is OutputState.BitPerfectActive -> "FLAC · Bit-perfect Output"
-                    is OutputState.DacStandard -> "USB DAC · Standard Output"
-                    is OutputState.NoDac -> "Device Speaker / Headphone"
-                },
-                style = KanaTheme.typography.caption,
-                color = if (isAdaptive) Color.White.copy(alpha = 0.70f) else KanaTheme.colors.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.weight(1f, fill = false))
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s16))
-
-            // Bottom Action Bar (Lyrics/Info + Output Device + Queue)
+            // 6. Volume Slider
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left: Lyrics / Info
-                IconButton(onClick = {}) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_lyrics),
-                        contentDescription = "Lyrics and Info",
-                        tint = if (isAdaptive) Color.White.copy(alpha = 0.70f) else KanaTheme.colors.onBackground,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_volume_down),
+                    contentDescription = "Volume Down",
+                    tint = KanaTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
 
-                // Middle: Output Device
-                IconButton(onClick = onOpenOutput) {
-                    Icon(
-                        painter = painterResource(
-                            id = if (outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard) {
-                                R.drawable.ic_usb
-                            } else {
-                                R.drawable.ic_speaker
-                            }
-                        ),
-                        contentDescription = "Output Device",
-                        tint = if (outputState is OutputState.BitPerfectActive) {
-                            KanaTheme.colors.accent
-                        } else {
-                            if (isAdaptive) Color.White.copy(alpha = 0.70f) else KanaTheme.colors.onBackground
-                        },
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.width(10.dp))
 
-                // Right: Queue (Up Next)
-                IconButton(onClick = onOpenQueue) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_queue),
-                        contentDescription = "Queue",
-                        tint = if (isAdaptive) Color.White.copy(alpha = 0.70f) else KanaTheme.colors.onBackground,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                KanaSlider(
+                    value = currentVolume.toFloat(),
+                    valueRange = 0f..maxVolume.toFloat(),
+                    onValueChange = { newVol ->
+                        currentVolume = newVol.roundToInt()
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, currentVolume, 0)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_volume_up),
+                    contentDescription = "Volume Up",
+                    tint = KanaTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
-            Spacer(modifier = Modifier.height(KanaTheme.spacing.s16))
+            // 7. Status Chip & Audio Format Subtitle
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(vertical = 2.dp)
+            ) {
+                StatusChip(
+                    outputState = outputState,
+                    onClick = onOpenOutput
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = when (outputState) {
+                        is OutputState.BitPerfectActive -> "FLAC · Bit-perfect Output"
+                        is OutputState.DacStandard -> "USB DAC · Standard Output"
+                        is OutputState.NoDac -> "Device Speaker / Headphone"
+                    },
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
+
+            // 7. Bottom Action Bar (Lyrics, Output Device, Queue)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        if (isLight) KanaTheme.colors.surface.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.40f)
+                    )
+                    .padding(horizontal = 20.dp, vertical = 2.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = {}) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lyrics),
+                            contentDescription = "Lyrics and Info",
+                            tint = KanaTheme.colors.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    IconButton(onClick = onOpenOutput) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard) {
+                                    R.drawable.ic_usb
+                                } else {
+                                    R.drawable.ic_speaker
+                                }
+                            ),
+                            contentDescription = "Output Device",
+                            tint = if (outputState is OutputState.BitPerfectActive) {
+                                KanaTheme.colors.accent
+                            } else {
+                                KanaTheme.colors.onBackground
+                            },
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    IconButton(onClick = onOpenQueue) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_queue),
+                            contentDescription = "Queue",
+                            tint = KanaTheme.colors.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
