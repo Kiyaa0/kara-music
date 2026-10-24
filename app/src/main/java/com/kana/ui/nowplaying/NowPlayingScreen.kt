@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import com.kana.R
 import com.kana.audio.OutputState
 import com.kana.library.ThumbnailLoader
+import com.kana.lyrics.LyricsRepository
+import com.kana.lyrics.LyricsUiState
 import com.kana.playback.PlayerUiState
 import com.kana.settings.AppearanceMode
 import com.kana.ui.components.CoverArt
@@ -88,6 +90,8 @@ fun NowPlayingScreen(
     onOpenQueue: () -> Unit = {},
     onOpenOutput: () -> Unit = {},
     onOpenSongInfo: () -> Unit = {},
+    onOpenLyrics: () -> Unit = {},
+    lyricsRepository: LyricsRepository? = null,
     appearanceMode: AppearanceMode = AppearanceMode.DARK,
     modifier: Modifier = Modifier
 ) {
@@ -106,6 +110,13 @@ fun NowPlayingScreen(
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    var lyricsState by remember { mutableStateOf<LyricsUiState>(LyricsUiState.Idle) }
+    LaunchedEffect(lyricsRepository) {
+        lyricsRepository?.lyricsState?.collect {
+            lyricsState = it
+        }
+    }
 
     val animatedOffsetX by animateFloatAsState(
         targetValue = dragOffsetX,
@@ -547,11 +558,12 @@ fun NowPlayingScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = {}) {
+                    val isLyricsSynced = (lyricsState as? LyricsUiState.Success)?.lyrics?.isSynced == true
+                    IconButton(onClick = onOpenLyrics) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_lyrics),
                             contentDescription = "Lyrics and Info",
-                            tint = KanaTheme.colors.onBackground,
+                            tint = if (isLyricsSynced) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
                             modifier = Modifier.size(22.dp)
                         )
                     }

@@ -42,6 +42,7 @@ import com.kana.ui.components.MiniPlayer
 import com.kana.ui.components.NavMenuSheet
 import com.kana.ui.library.AlbumDetailScreen
 import com.kana.ui.library.LibraryScreen
+import com.kana.ui.lyrics.LyricsScreen
 import com.kana.ui.nowplaying.NowPlayingScreen
 import com.kana.ui.nowplaying.OutputSheet
 import com.kana.ui.nowplaying.QueueSheet
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
         val thumbnailLoader = app.container.thumbnailLoader
         val playlistRepo = app.container.playlistRepository
         val playHistoryRepo = app.container.playHistoryRepository
+        val lyricsRepo = app.container.lyricsRepository
 
         val permissionToRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_AUDIO
@@ -113,6 +115,7 @@ class MainActivity : ComponentActivity() {
 
             var currentTab by remember { mutableStateOf(MainNavTab.LISTEN_NOW) }
             var showNowPlaying by remember { mutableStateOf(false) }
+            var showLyrics by remember { mutableStateOf(false) }
             var showSongInfo by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
             var showProfile by remember { mutableStateOf(false) }
@@ -123,8 +126,9 @@ class MainActivity : ComponentActivity() {
             var currentQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
 
             // Intercept Back button gesture so overlays/sheets close without exiting the app
-            BackHandler(enabled = showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || showProfile || showNavMenu || selectedAlbum != null) {
+            BackHandler(enabled = showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || showProfile || showNavMenu || selectedAlbum != null) {
                 when {
+                    showLyrics -> showLyrics = false
                     showSongInfo -> showSongInfo = false
                     showProfile -> showProfile = false
                     showNavMenu -> showNavMenu = false
@@ -145,6 +149,13 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(playerState.mediaUri) {
                 playerState.mediaUri?.let {
                     playHistoryRepo.recordPlay(it.toString())
+                }
+            }
+
+            LaunchedEffect(playerState.errorMessage) {
+                playerState.errorMessage?.let { msg ->
+                    android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    playerController.clearError()
                 }
             }
 
@@ -311,7 +322,35 @@ class MainActivity : ComponentActivity() {
                             onOpenQueue = { showQueue = true },
                             onOpenOutput = { showOutput = true },
                             onOpenSongInfo = { showSongInfo = true },
+                            onOpenLyrics = { showLyrics = true },
+                            lyricsRepository = lyricsRepo,
                             appearanceMode = mode
+                        )
+                    }
+
+                    // Fullscreen Synced Lyrics Screen Overlay
+                    AnimatedVisibility(
+                        visible = showLyrics,
+                        enter = slideInVertically(
+                            animationSpec = tween(380, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
+                            initialOffsetY = { fullHeight -> fullHeight }
+                        ) + fadeIn(animationSpec = tween(260)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(320, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
+                            targetOffsetY = { fullHeight -> fullHeight }
+                        ) + fadeOut(animationSpec = tween(220))
+                    ) {
+                        val currentPlayingSong = songs.find { it.mediaUri == playerState.mediaUri }
+                        LyricsScreen(
+                            song = currentPlayingSong,
+                            playerUiState = playerState,
+                            lyricsRepository = lyricsRepo,
+                            thumbnailLoader = thumbnailLoader,
+                            onPlayPause = { playerController.playPause() },
+                            onNext = { playerController.seekToNext() },
+                            onPrevious = { playerController.seekToPrevious() },
+                            onSeekTo = { pos -> playerController.seekTo(pos) },
+                            onClose = { showLyrics = false }
                         )
                     }
 

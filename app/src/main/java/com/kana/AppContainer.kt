@@ -9,6 +9,8 @@ import com.kana.library.ThumbnailLoader
 import com.kana.playback.PlayerController
 import com.kana.settings.SettingsRepository
 
+import com.kana.lyrics.LyricsRepository
+
 interface AppContainer {
     val settingsRepository: SettingsRepository
     val outputStateHolder: OutputStateHolder
@@ -17,6 +19,7 @@ interface AppContainer {
     val thumbnailLoader: ThumbnailLoader
     val playlistRepository: PlaylistRepository
     val playHistoryRepository: PlayHistoryRepository
+    val lyricsRepository: LyricsRepository
 }
 
 class DefaultAppContainer(private val context: Context) : AppContainer {
@@ -46,5 +49,9 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
 
     override val playHistoryRepository: PlayHistoryRepository by lazy {
         PlayHistoryRepository(context)
+    }
+
+    override val lyricsRepository: LyricsRepository by lazy {
+        LyricsRepository(context)
     }
 }
