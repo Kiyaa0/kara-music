@@ -1,7 +1,6 @@
 package com.kana.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -10,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.kana.settings.AppearanceMode
@@ -49,14 +47,12 @@ private fun KanaColors.toMaterialColorScheme(): ColorScheme {
 
 @Composable
 fun KanaTheme(
-    mode: AppearanceMode = AppearanceMode.ADAPTIVE,
+    mode: AppearanceMode = AppearanceMode.DARK,
     content: @Composable () -> Unit
 ) {
-    // DESIGN.md §2.4:
-    // LIGHT memakai token Light; DARK dan ADAPTIVE memakai token Dark.
     val colors = when (mode) {
         AppearanceMode.LIGHT -> LightKanaColors
-        AppearanceMode.DARK, AppearanceMode.ADAPTIVE -> DarkKanaColors
+        AppearanceMode.DARK -> DarkKanaColors
     }
 
     val view = LocalView.current
@@ -67,7 +63,6 @@ fun KanaTheme(
             
             WindowCompat.setDecorFitsSystemWindows(window, false)
 
-            // Warna ikon: Light -> ikon gelap (true); Dark & Adaptive -> ikon terang (false)
             val isLightMode = (mode == AppearanceMode.LIGHT)
             insetsController.isAppearanceLightStatusBars = isLightMode
             insetsController.isAppearanceLightNavigationBars = isLightMode

@@ -26,7 +26,7 @@ val DarkKanaColors = KanaColors(
     onSurfaceVariant = Color(0x99FFFFFF), // 60% alpha
     onSurfaceDisabled = Color(0x61FFFFFF), // 38% alpha
     outline = Color(0x1FFFFFFF), // 12% alpha
-    accent = Color(0xFF8AB4FF),
+    accent = Color(0xFFFA243C),
     error = Color(0xFFFF6B6B),
     isLight = false
 )
@@ -39,7 +39,7 @@ val LightKanaColors = KanaColors(
     onSurfaceVariant = Color(0x99111111), // 60% alpha
     onSurfaceDisabled = Color(0x61111111), // 38% alpha
     outline = Color(0x1F111111), // 12% alpha
-    accent = Color(0xFF2563EB),
+    accent = Color(0xFFFA243C),
     error = Color(0xFFC62828),
     isLight = true
 )

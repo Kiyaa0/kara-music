@@ -71,7 +71,7 @@ fun SettingsSheet(
                     modifier = Modifier.weight(1f)
                 )
 
-                Spacer(modifier = Modifier.padding(horizontal = KanaTheme.spacing.s4))
+                Spacer(modifier = Modifier.padding(horizontal = KanaTheme.spacing.s8))
 
                 AppearanceOptionPill(
                     label = "Dark",
@@ -79,23 +79,13 @@ fun SettingsSheet(
                     onClick = { onModeSelected(AppearanceMode.DARK) },
                     modifier = Modifier.weight(1f)
                 )
-
-                Spacer(modifier = Modifier.padding(horizontal = KanaTheme.spacing.s4))
-
-                AppearanceOptionPill(
-                    label = "Adaptive",
-                    isSelected = currentMode == AppearanceMode.ADAPTIVE,
-                    onClick = { onModeSelected(AppearanceMode.ADAPTIVE) },
-                    modifier = Modifier.weight(1f)
-                )
             }
 
             Spacer(modifier = Modifier.height(KanaTheme.spacing.s12))
 
             val description = when (currentMode) {
-                AppearanceMode.LIGHT -> "Bright background"
-                AppearanceMode.DARK -> "Pure black background"
-                AppearanceMode.ADAPTIVE -> "Background follows the album art"
+                AppearanceMode.LIGHT -> "Bright theme with album art background"
+                AppearanceMode.DARK -> "Dark theme with album art background"
             }
 
             Text(

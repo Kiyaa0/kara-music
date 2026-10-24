@@ -15,9 +15,13 @@ class SettingsRepository(context: Context) {
     private fun readInitialMode(): AppearanceMode {
         val saved = prefs.getString(KEY_APPEARANCE_MODE, null)
         return try {
-            if (saved != null) AppearanceMode.valueOf(saved) else AppearanceMode.ADAPTIVE
+            if (saved != null && saved != "ADAPTIVE") {
+                AppearanceMode.valueOf(saved)
+            } else {
+                AppearanceMode.DARK
+            }
         } catch (_: IllegalArgumentException) {
-            AppearanceMode.ADAPTIVE
+            AppearanceMode.DARK
         }
     }
 
