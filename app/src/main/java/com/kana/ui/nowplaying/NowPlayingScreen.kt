@@ -6,11 +6,13 @@ import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -67,10 +70,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.kana.R
 import com.kana.audio.OutputState
+import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.lyrics.LyricsRepository
 import com.kana.lyrics.LyricsUiState
 import com.kana.playback.PlayerUiState
+import androidx.media3.common.Player
 import com.kana.settings.AppearanceMode
 import com.kana.ui.components.CoverArt
 import com.kana.ui.components.KanaSlider
@@ -88,9 +93,10 @@ fun NowPlayingScreen(
     playerUiState: PlayerUiState,
     outputState: OutputState,
     thumbnailLoader: ThumbnailLoader?,
+    queue: List<Song> = emptyList(),
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
-    onPrevious: () -> Unit,
+    onPrevious: (force: Boolean) -> Unit = {},
     onClose: () -> Unit,
     onSeekTo: (Long) -> Unit = {},
     onShuffleToggle: () -> Unit = {},
@@ -113,13 +119,12 @@ fun NowPlayingScreen(
     }
 
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var dragOffsetX by remember { mutableFloatStateOf(0f) }
-
     val coroutineScope = rememberCoroutineScope()
     val offsetY = remember { Animatable(0f) }
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val dismissThresholdPx = with(density) { 120.dp.toPx() }
 
     LaunchedEffect(Unit) {
@@ -131,12 +136,11 @@ fun NowPlayingScreen(
             offsetY.animateTo(
                 targetValue = screenHeightPx,
                 animationSpec = tween(
-                    durationMillis = 220,
+                    durationMillis = 200,
                     easing = FastOutLinearInEasing
                 )
             )
             onClose()
-            offsetY.snapTo(0f)
         }
     }
 
@@ -150,31 +154,131 @@ fun NowPlayingScreen(
         }
     }
 
-    val animatedOffsetX by animateFloatAsState(
-        targetValue = dragOffsetX,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "HorizontalSwipeOffset"
-    )
-
-    LaunchedEffect(playerUiState.mediaUri) {
-        val uri = playerUiState.mediaUri
-        coverBitmap = if (uri != null && thumbnailLoader != null) {
-            thumbnailLoader.loadThumbnail(uri, sizeDp = 320)
-        } else {
-            null
-        }
+    // Identify current, previous, and next song from the active queue
+    val currentIndex = remember(queue, playerUiState.mediaUri) {
+        if (playerUiState.mediaUri == null) -1
+        else queue.indexOfFirst { it.mediaUri == playerUiState.mediaUri }
     }
 
+    val currentSong = remember(queue, currentIndex, playerUiState.mediaUri) {
+        if (currentIndex in queue.indices) queue[currentIndex]
+        else if (playerUiState.mediaUri != null) {
+            Song(
+                id = -1L,
+                title = playerUiState.currentItemTitle ?: "",
+                artist = playerUiState.currentItemArtist ?: "",
+                album = "",
+                mediaUri = playerUiState.mediaUri,
+                albumId = -1L,
+                durationMs = playerUiState.durationMs
+            )
+        } else null
+    }
+
+    val prevSong = remember(queue, currentIndex, playerUiState.repeatMode) {
+        if (queue.isEmpty() || currentIndex == -1) null
+        else if (currentIndex > 0) queue[currentIndex - 1]
+        else if (playerUiState.repeatMode == Player.REPEAT_MODE_ALL && queue.size > 1) queue.last()
+        else null
+    }
+
+    val nextSong = remember(queue, currentIndex, playerUiState.repeatMode) {
+        if (queue.isEmpty() || currentIndex == -1) null
+        else if (currentIndex < queue.lastIndex) queue[currentIndex + 1]
+        else if (playerUiState.repeatMode == Player.REPEAT_MODE_ALL && queue.size > 1) queue.first()
+        else null
+    }
+
+    // Preload cover art for all 3 cards so adjacent images are visible during slide without pop-in
+    var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var prevBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var nextBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(currentSong?.mediaUri) {
+        val uri = currentSong?.mediaUri
+        currentBitmap = if (uri != null && thumbnailLoader != null) {
+            thumbnailLoader.loadThumbnail(uri, sizeDp = 320)
+        } else null
+        coverBitmap = currentBitmap
+    }
+
+    LaunchedEffect(prevSong?.mediaUri) {
+        val uri = prevSong?.mediaUri
+        prevBitmap = if (uri != null && thumbnailLoader != null) {
+            thumbnailLoader.loadThumbnail(uri, sizeDp = 320)
+        } else null
+    }
+
+    LaunchedEffect(nextSong?.mediaUri) {
+        val uri = nextSong?.mediaUri
+        nextBitmap = if (uri != null && thumbnailLoader != null) {
+            thumbnailLoader.loadThumbnail(uri, sizeDp = 320)
+        } else null
+    }
+
+    // Interactive Drag and Smooth Slide Animations
+    val dragOffsetX = remember { Animatable(0f) }
+    var isUserDragging by remember { mutableStateOf(false) }
+
+    var lastMediaUri by remember { mutableStateOf(playerUiState.mediaUri) }
+    var outgoingBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val autoSlideOffset = remember { Animatable(0f) }
+    var isAutoTransitioning by remember { mutableStateOf(false) }
+    var autoSlideDirection by remember { mutableIntStateOf(1) } // 1 for next, -1 for prev
+    var isManualSwipeTransition by remember { mutableStateOf(false) }
+
+    // When a song finishes naturally or track changes, trigger the auto-slide transition
+    LaunchedEffect(playerUiState.mediaUri) {
+        val newUri = playerUiState.mediaUri
+        val oldUri = lastMediaUri
+
+        if (isManualSwipeTransition) {
+            dragOffsetX.snapTo(0f)
+            isManualSwipeTransition = false
+            lastMediaUri = newUri
+            return@LaunchedEffect
+        }
+
+        if (newUri != null && oldUri != null && newUri != oldUri && !isUserDragging) {
+            val oldIdx = queue.indexOfFirst { it.mediaUri == oldUri }
+            val newIdx = queue.indexOfFirst { it.mediaUri == newUri }
+            val isNext = if (oldIdx != -1 && newIdx != -1) {
+                if (oldIdx == queue.lastIndex && newIdx == 0) true
+                else if (oldIdx == 0 && newIdx == queue.lastIndex) false
+                else newIdx > oldIdx
+            } else true
+
+            val dir = if (isNext) 1 else -1
+            autoSlideDirection = dir
+            outgoingBitmap = currentBitmap
+            isAutoTransitioning = true
+
+            val slideDist = screenWidthPx
+            val startVal = if (dir == 1) slideDist else -slideDist
+            autoSlideOffset.snapTo(startVal)
+            autoSlideOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = 340,
+                    easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
+                )
+            )
+            isAutoTransitioning = false
+            outgoingBitmap = null
+        }
+
+        lastMediaUri = newUri
+    }
+
+    // Eliminate pop-up spring bounce: keep scale stable (1.0f) during slide/transitions,
+    // and use a gentle 240ms cubic-bezier transition when paused/resumed
     val coverScale by animateFloatAsState(
-        targetValue = if (playerUiState.isPlaying) 1.0f else 0.88f,
-        animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = Spring.StiffnessMediumLow
+        targetValue = if (playerUiState.isPlaying || isUserDragging || isAutoTransitioning || isManualSwipeTransition) 1.0f else 0.88f,
+        animationSpec = tween(
+            durationMillis = 240,
+            easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
         ),
-        label = "CoverSpringScale"
+        label = "CoverScale"
     )
 
     val isLight = appearanceMode == AppearanceMode.LIGHT
@@ -205,12 +309,11 @@ fun NowPlayingScreen(
                                 offsetY.animateTo(
                                     targetValue = screenHeightPx,
                                     animationSpec = tween(
-                                        durationMillis = 220,
+                                        durationMillis = 200,
                                         easing = FastOutLinearInEasing
                                     )
                                 )
                                 onClose()
-                                offsetY.snapTo(0f)
                             } else {
                                 offsetY.animateTo(
                                     targetValue = 0f,
@@ -300,7 +403,7 @@ fun NowPlayingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 4.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -308,7 +411,7 @@ fun NowPlayingScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
+                    .height(24.dp)
                     .clickable(onClick = performDismiss),
                 contentAlignment = Alignment.Center
             ) {
@@ -320,47 +423,150 @@ fun NowPlayingScreen(
                 )
             }
 
-            // 2. Cover Art Container (Supports Horizontal Swipe Gesture Left/Right)
-            Box(
+            // 2. Cover Art Carousel (Smooth Left/Right slide with adjacent music images & auto-slide on completion)
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1.0f, fill = true)
                     .fillMaxWidth()
-                    .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (dragOffsetX < -100f) {
-                                    onNext()
-                                } else if (dragOffsetX > 100f) {
-                                    onPrevious()
-                                }
-                                dragOffsetX = 0f
-                            },
-                            onDragCancel = {
-                                dragOffsetX = 0f
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                dragOffsetX += dragAmount
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.Center
+                    .padding(top = 2.dp),
+                contentAlignment = Alignment.TopCenter
             ) {
-                CoverArt(
-                    artworkUri = playerUiState.mediaUri,
-                    thumbnailLoader = thumbnailLoader,
-                    cornerRadius = 20.dp,
-                    shadowElevation = 18.dp,
-                    sizeDp = 320,
+                val containerWidthPx = constraints.maxWidth.toFloat()
+                val spacingPx = with(LocalDensity.current) { 24.dp.toPx() }
+                val slideDist = containerWidthPx + spacingPx
+
+                Box(
                     modifier = Modifier
-                        .fillMaxHeight(0.88f)
-                        .aspectRatio(1f)
-                        .graphicsLayer {
-                            scaleX = coverScale
-                            scaleY = coverScale
+                        .fillMaxSize()
+                        .pointerInput(currentSong, prevSong, nextSong, slideDist) {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    isUserDragging = true
+                                },
+                                onDragEnd = {
+                                    val threshold = slideDist * 0.18f
+                                    val currentVal = dragOffsetX.value
+                                    coroutineScope.launch {
+                                        if (currentVal < -threshold && nextSong != null) {
+                                            // Swipe Left -> Glide to Next Track smoothly
+                                            isManualSwipeTransition = true
+                                            dragOffsetX.animateTo(
+                                                targetValue = -slideDist,
+                                                animationSpec = tween(
+                                                    durationMillis = 200,
+                                                    easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
+                                                )
+                                            )
+                                            onNext()
+                                            delay(350)
+                                            if (isManualSwipeTransition) {
+                                                dragOffsetX.snapTo(0f)
+                                                isManualSwipeTransition = false
+                                            }
+                                        } else if (currentVal > threshold && prevSong != null) {
+                                            // Swipe Right -> Glide to Previous Track smoothly (bypassing 3s rewind rule)
+                                            isManualSwipeTransition = true
+                                            dragOffsetX.animateTo(
+                                                targetValue = slideDist,
+                                                animationSpec = tween(
+                                                    durationMillis = 200,
+                                                    easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
+                                                )
+                                            )
+                                            onPrevious(true)
+                                            delay(350)
+                                            if (isManualSwipeTransition) {
+                                                dragOffsetX.snapTo(0f)
+                                                isManualSwipeTransition = false
+                                            }
+                                        } else {
+                                            // Cancel drag and snap back to center without bounce
+                                            dragOffsetX.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = 0.9f,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
+                                            )
+                                        }
+                                        isUserDragging = false
+                                    }
+                                },
+                                onDragCancel = {
+                                    coroutineScope.launch {
+                                        dragOffsetX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.9f,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                        isUserDragging = false
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val currentVal = dragOffsetX.value
+                                    val newVal = currentVal + dragAmount
+                                    val boundedVal = when {
+                                        newVal < 0 && nextSong == null -> currentVal + dragAmount * 0.25f
+                                        newVal > 0 && prevSong == null -> currentVal + dragAmount * 0.25f
+                                        else -> newVal
+                                    }
+                                    coroutineScope.launch {
+                                        dragOffsetX.snapTo(boundedVal)
+                                    }
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    if (isAutoTransitioning) {
+                        // Applied when song finishes: outgoing slides out, incoming slides in
+                        NowPlayingCoverCard(
+                            bitmap = currentBitmap,
+                            translationX = autoSlideOffset.value,
+                            scale = coverScale
+                        )
+                        val outgoingOffset = if (autoSlideDirection == 1) {
+                            autoSlideOffset.value - slideDist
+                        } else {
+                            autoSlideOffset.value + slideDist
                         }
-                )
+                        NowPlayingCoverCard(
+                            bitmap = outgoingBitmap,
+                            translationX = outgoingOffset,
+                            scale = coverScale
+                        )
+                    } else {
+                        val activeOffset = dragOffsetX.value
+
+                        // Next song cover (visible on right when swiping left)
+                        if (nextSong != null || activeOffset < 0f) {
+                            NowPlayingCoverCard(
+                                bitmap = nextBitmap,
+                                translationX = activeOffset + slideDist,
+                                scale = coverScale
+                            )
+                        }
+
+                        // Previous song cover (visible on left when swiping right)
+                        if (prevSong != null || activeOffset > 0f) {
+                            NowPlayingCoverCard(
+                                bitmap = prevBitmap,
+                                translationX = activeOffset - slideDist,
+                                scale = coverScale
+                            )
+                        }
+
+                        // Current song cover
+                        NowPlayingCoverCard(
+                            bitmap = currentBitmap,
+                            translationX = activeOffset,
+                            scale = coverScale
+                        )
+                    }
+                }
             }
 
             // 3. Track Title & Artist Info
@@ -391,7 +597,7 @@ fun NowPlayingScreen(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Song Profile / Audio Info circular button (3-dots button)
+                // Song Details / Audio Info circular button (3-dots button)
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -402,7 +608,7 @@ fun NowPlayingScreen(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_more_vert),
-                        contentDescription = "Song Profile and Audio Info",
+                        contentDescription = "Song Details and Audio Info",
                         tint = KanaTheme.colors.onBackground,
                         modifier = Modifier.size(20.dp)
                     )
@@ -484,7 +690,7 @@ fun NowPlayingScreen(
 
                 TransportButton(
                     iconRes = R.drawable.ic_skip_previous,
-                    onClick = onPrevious,
+                    onClick = { onPrevious(false) },
                     targetSize = 56.dp,
                     iconSize = 32.dp,
                     hasCircularDisc = true,
@@ -647,3 +853,43 @@ fun NowPlayingScreen(
         }
     }
 }
+
+@Composable
+private fun NowPlayingCoverCard(
+    bitmap: Bitmap?,
+    translationX: Float,
+    scale: Float,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight(0.92f)
+            .aspectRatio(1f)
+            .graphicsLayer {
+                this.translationX = translationX
+                this.scaleX = scale
+                this.scaleY = scale
+            }
+            .shadow(18.dp, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(KanaTheme.colors.surfaceElevated),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Cover Art",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_music_note),
+                contentDescription = "Cover Art Placeholder",
+                tint = KanaTheme.colors.onBackground.copy(alpha = 0.38f),
+                modifier = Modifier.fillMaxSize(0.4f)
+            )
+        }
+    }
+}
+
