@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +33,6 @@ import com.kana.ui.theme.KanaTheme
 enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
     LISTEN_NOW(R.string.listen_now, R.drawable.ic_listen_now),
     BROWSE(R.string.browse, R.drawable.ic_browse),
-    RADIO(R.string.radio, R.drawable.ic_radio),
     LIBRARY(R.string.library, R.drawable.ic_library),
     SEARCH(R.string.search, R.drawable.ic_search);
 
@@ -47,9 +49,15 @@ fun KanaBottomNav(
     onTabSelected: (MainNavTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val navShape = RoundedCornerShape(30.dp)
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .shadow(elevation = 12.dp, shape = navShape)
+            .clip(navShape)
             .background(
                 if (KanaTheme.colors.isLight) {
                     KanaTheme.colors.surface.copy(alpha = 0.96f)
@@ -57,21 +65,12 @@ fun KanaBottomNav(
                     KanaTheme.colors.surfaceElevated.copy(alpha = 0.96f)
                 }
             )
-            .navigationBarsPadding()
     ) {
-        // Thin top hairline divider
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(KanaTheme.colors.outline)
-        )
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
-                .padding(horizontal = 4.dp),
+                .height(58.dp)
+                .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -96,14 +95,14 @@ fun KanaBottomNav(
                         painter = painterResource(id = tab.iconRes),
                         contentDescription = stringResource(id = tab.titleRes),
                         tint = tint,
-                        modifier = Modifier.size(23.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = stringResource(id = tab.titleRes),
                         style = KanaTheme.typography.caption.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                         ),
                         color = tint,
