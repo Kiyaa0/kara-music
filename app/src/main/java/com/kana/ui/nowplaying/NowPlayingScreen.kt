@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -12,7 +14,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,22 +44,27 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.kana.R
 import com.kana.audio.OutputState
 import com.kana.library.ThumbnailLoader
@@ -95,9 +103,6 @@ fun NowPlayingScreen(
     appearanceMode: AppearanceMode = AppearanceMode.DARK,
     modifier: Modifier = Modifier
 ) {
-    // Intercept hardware/gesture back button to cleanly close Now Playing and return to main home page
-    BackHandler(onBack = onClose)
-
     val context = LocalContext.current
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var currentVolume by remember {
@@ -109,7 +114,34 @@ fun NowPlayingScreen(
 
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    val coroutineScope = rememberCoroutineScope()
+    val offsetY = remember { Animatable(0f) }
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val dismissThresholdPx = with(density) { 120.dp.toPx() }
+
+    LaunchedEffect(Unit) {
+        offsetY.snapTo(0f)
+    }
+
+    val performDismiss: () -> Unit = {
+        coroutineScope.launch {
+            offsetY.animateTo(
+                targetValue = screenHeightPx,
+                animationSpec = tween(
+                    durationMillis = 220,
+                    easing = FastOutLinearInEasing
+                )
+            )
+            onClose()
+            offsetY.snapTo(0f)
+        }
+    }
+
+    // Intercept hardware/gesture back button to cleanly slide down Now Playing
+    BackHandler(onBack = performDismiss)
 
     var lyricsState by remember { mutableStateOf<LyricsUiState>(LyricsUiState.Idle) }
     LaunchedEffect(lyricsRepository) {
@@ -125,15 +157,6 @@ fun NowPlayingScreen(
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "HorizontalSwipeOffset"
-    )
-
-    val animatedOffsetY by animateFloatAsState(
-        targetValue = dragOffsetY,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "VerticalSwipeOffset"
     )
 
     LaunchedEffect(playerUiState.mediaUri) {
@@ -166,30 +189,57 @@ fun NowPlayingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .offset { IntOffset(0, animatedOffsetY.roundToInt()) }
+            .offset { IntOffset(0, offsetY.value.roundToInt()) }
+            .shadow(
+                elevation = if (offsetY.value > 0f) 24.dp else 0.dp,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            )
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(KanaTheme.colors.background)
             .pointerInput(Unit) {
-                detectDragGestures(
+                detectVerticalDragGestures(
                     onDragEnd = {
-                        if (dragOffsetY > 160f) {
-                            onClose()
-                        } else if (dragOffsetX < -100f) {
-                            onNext()
-                        } else if (dragOffsetX > 100f) {
-                            onPrevious()
+                        val shouldDismiss = offsetY.value > dismissThresholdPx
+                        coroutineScope.launch {
+                            if (shouldDismiss) {
+                                offsetY.animateTo(
+                                    targetValue = screenHeightPx,
+                                    animationSpec = tween(
+                                        durationMillis = 220,
+                                        easing = FastOutLinearInEasing
+                                    )
+                                )
+                                onClose()
+                                offsetY.snapTo(0f)
+                            } else {
+                                offsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
                         }
-                        dragOffsetX = 0f
-                        dragOffsetY = 0f
                     },
                     onDragCancel = {
-                        dragOffsetX = 0f
-                        dragOffsetY = 0f
+                        coroutineScope.launch {
+                            offsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
                     },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        if (abs(dragAmount.x) > abs(dragAmount.y) && dragOffsetY == 0f) {
-                            dragOffsetX += dragAmount.x
-                        } else if (dragAmount.y > 0 || dragOffsetY > 0) {
-                            dragOffsetY = (dragOffsetY + dragAmount.y).coerceAtLeast(0f)
+                    onVerticalDrag = { change, dragAmount ->
+                        if (dragAmount > 0f || offsetY.value > 0f) {
+                            change.consume()
+                            val nextOffset = (offsetY.value + dragAmount).coerceAtLeast(0f)
+                            coroutineScope.launch {
+                                offsetY.snapTo(nextOffset)
+                            }
                         }
                     }
                 )
@@ -258,8 +308,8 @@ fun NowPlayingScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(24.dp)
-                    .clickable(onClick = onClose),
+                    .height(28.dp)
+                    .clickable(onClick = performDismiss),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -275,7 +325,26 @@ fun NowPlayingScreen(
                 modifier = Modifier
                     .weight(1.0f, fill = true)
                     .fillMaxWidth()
-                    .offset { IntOffset(animatedOffsetX.roundToInt(), 0) },
+                    .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (dragOffsetX < -100f) {
+                                    onNext()
+                                } else if (dragOffsetX > 100f) {
+                                    onPrevious()
+                                }
+                                dragOffsetX = 0f
+                            },
+                            onDragCancel = {
+                                dragOffsetX = 0f
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffsetX += dragAmount
+                            }
+                        )
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 CoverArt(
