@@ -39,6 +39,27 @@ class PlaybackService : MediaSessionService() {
                     }
                 }
             }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                when (reason) {
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> {
+                        Log.d("Kana", "Playback paused: Audio becoming noisy (headset/DAC unplugged)")
+                    }
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> {
+                        Log.d("Kana", "Playback paused: Audio focus lost (call/alarm/notification)")
+                    }
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> {
+                        Log.d("Kana", "Playback playWhenReady changed by user: $playWhenReady")
+                    }
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> {
+                        Log.d("Kana", "Playback reached end of media item")
+                    }
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                Log.e("Kana", "ExoPlayer error in PlaybackService: ${error.errorCodeName} (${error.errorCode}) - ${error.message}", error)
+            }
         })
 
         val sessionCallback = object : MediaSession.Callback {

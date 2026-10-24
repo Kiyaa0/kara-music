@@ -3,8 +3,10 @@ package com.kana.playback
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -73,6 +75,7 @@ class PlayerController(private val context: Context) {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                _uiState.update { it.copy(errorMessage = null) }
                 updateUiState(controller)
             }
 
@@ -85,9 +88,28 @@ class PlayerController(private val context: Context) {
                     } else if (repeatMode == Player.REPEAT_MODE_ONE) {
                         controller.seekTo(0L)
                         controller.play()
+                    } else {
+                        Log.d("Kana", "Playback completed: reached end of queue")
                     }
                 }
                 updateUiState(controller)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val failedTitle = controller.currentMediaItem?.mediaMetadata?.title?.toString()
+                    ?: controller.currentMediaItem?.localConfiguration?.uri?.lastPathSegment
+                    ?: "Track"
+                Log.e("Kana", "Player error for '$failedTitle': ${error.errorCodeName} (${error.errorCode}) - ${error.message}", error)
+                val userMsg = "Gagal memutar: $failedTitle"
+                _uiState.update { it.copy(errorMessage = userMsg, isPlaying = false) }
+
+                // Jika ada track berikutnya di antrean, lewati file yang rusak dan lanjutkan
+                if (controller.hasNextMediaItem()) {
+                    Log.d("Kana", "Skipping to next item in queue after error")
+                    controller.seekToNextMediaItem()
+                    controller.prepare()
+                    controller.play()
+                }
             }
 
             override fun onEvents(player: Player, events: Player.Events) {
@@ -237,6 +259,10 @@ class PlayerController(private val context: Context) {
         val controller = mediaController ?: return
         controller.seekTo(positionMs)
         updateUiState(controller)
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null) }
     }
 
     fun release() {

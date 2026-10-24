@@ -12,5 +12,6 @@ data class PlayerUiState(
     val shuffleModeEnabled: Boolean = false,
     val repeatMode: Int = 0,
     val hasNext: Boolean = false,
-    val hasPrevious: Boolean = false
+    val hasPrevious: Boolean = false,
+    val errorMessage: String? = null
 )
