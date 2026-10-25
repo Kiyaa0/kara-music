@@ -95,7 +95,7 @@ fun QueueSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CoverArt(
-                            artworkUri = song.mediaUri,
+                            artworkUri = song.artworkUri ?: song.mediaUri,
                             thumbnailLoader = thumbnailLoader,
                             cornerRadius = 8.dp,
                             sizeDp = 48,

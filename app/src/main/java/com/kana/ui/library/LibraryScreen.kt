@@ -821,6 +821,12 @@ private fun PlaylistsView(
             }
         } else {
             items(playlists) { playlist ->
+                val firstSong = remember(playlist.songUris, songs) {
+                    playlist.songUris.firstOrNull()?.let { uriStr ->
+                        songs.find { it.mediaUri.toString() == uriStr }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -828,19 +834,29 @@ private fun PlaylistsView(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(KanaTheme.colors.surfaceElevated),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_playlist),
-                            contentDescription = null,
-                            tint = KanaTheme.colors.accent,
-                            modifier = Modifier.size(26.dp)
+                    if (firstSong != null) {
+                        CoverArt(
+                            artworkUri = firstSong.artworkUri ?: firstSong.mediaUri,
+                            thumbnailLoader = thumbnailLoader,
+                            cornerRadius = 10.dp,
+                            sizeDp = 56,
+                            modifier = Modifier.size(52.dp)
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(KanaTheme.colors.surfaceElevated),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_playlist),
+                                contentDescription = null,
+                                tint = KanaTheme.colors.accent,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(16.dp))
@@ -915,13 +931,33 @@ private fun PlaylistDetailView(
                                     .padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = song.title,
-                                    style = KanaTheme.typography.body,
-                                    color = KanaTheme.colors.onBackground,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1
+                                CoverArt(
+                                    artworkUri = song.artworkUri ?: song.mediaUri,
+                                    thumbnailLoader = thumbnailLoader,
+                                    cornerRadius = 8.dp,
+                                    sizeDp = 40,
+                                    modifier = Modifier.size(40.dp)
                                 )
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = song.title,
+                                        style = KanaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
+                                        color = KanaTheme.colors.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = song.artist,
+                                        style = KanaTheme.typography.caption,
+                                        color = KanaTheme.colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_add),
                                     contentDescription = "Add",
@@ -1017,11 +1053,11 @@ private fun PlaylistDetailView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CoverArt(
-                        artworkUri = song.mediaUri,
+                        artworkUri = song.artworkUri ?: song.mediaUri,
                         thumbnailLoader = thumbnailLoader,
                         cornerRadius = 8.dp,
                         sizeDp = 48,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(46.dp)
                     )
 
                     Spacer(modifier = Modifier.width(12.dp))
