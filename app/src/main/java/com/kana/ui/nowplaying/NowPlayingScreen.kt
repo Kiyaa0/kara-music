@@ -370,7 +370,7 @@ fun NowPlayingScreen(
                             .graphicsLayer {
                                 scaleX = 1.35f
                                 scaleY = 1.35f
-                                alpha = 0.90f
+                                alpha = 0.98f
                             }
                             .blur(ADAPTIVE_BLUR_DP)
                     )
@@ -380,13 +380,13 @@ fun NowPlayingScreen(
             // Scrim overlay
             val scrimColors = if (isLight) {
                 listOf(
-                    Color.White.copy(alpha = 0.60f),
-                    Color.White.copy(alpha = 0.82f)
+                    Color.White.copy(alpha = 0.38f),
+                    Color.White.copy(alpha = 0.58f)
                 )
             } else {
                 listOf(
-                    Color.Black.copy(alpha = baseScrim),
-                    Color.Black.copy(alpha = (baseScrim + 0.15f).coerceAtMost(0.55f))
+                    Color.Black.copy(alpha = (baseScrim - 0.05f).coerceAtLeast(0.15f)),
+                    Color.Black.copy(alpha = (baseScrim + 0.10f).coerceAtMost(0.48f))
                 )
             }
 
@@ -602,14 +602,14 @@ fun NowPlayingScreen(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.15f))
+                        .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
                         .clickable { onOpenSongInfo() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_more_vert),
                         contentDescription = "Song Details and Audio Info",
-                        tint = KanaTheme.colors.onBackground,
+                        tint = KanaTheme.colors.accent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -682,7 +682,7 @@ fun NowPlayingScreen(
                         tint = if (playerUiState.shuffleModeEnabled) {
                             KanaTheme.colors.accent
                         } else {
-                            KanaTheme.colors.onSurfaceVariant
+                            KanaTheme.colors.accent.copy(alpha = 0.55f)
                         },
                         modifier = Modifier.size(22.dp)
                     )
@@ -738,7 +738,7 @@ fun NowPlayingScreen(
                         tint = if (isRepeatActive) {
                             KanaTheme.colors.accent
                         } else {
-                            KanaTheme.colors.onSurfaceVariant
+                            KanaTheme.colors.accent.copy(alpha = 0.55f)
                         },
                         modifier = Modifier.size(22.dp)
                     )
@@ -755,7 +755,7 @@ fun NowPlayingScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_volume_down),
                     contentDescription = "Volume Down",
-                    tint = KanaTheme.colors.onSurfaceVariant,
+                    tint = KanaTheme.colors.accent,
                     modifier = Modifier.size(18.dp)
                 )
 
@@ -776,7 +776,7 @@ fun NowPlayingScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_volume_up),
                     contentDescription = "Volume Up",
-                    tint = KanaTheme.colors.onSurfaceVariant,
+                    tint = KanaTheme.colors.accent,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -816,7 +816,7 @@ fun NowPlayingScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_lyrics),
                             contentDescription = "Lyrics and Info",
-                            tint = if (isLyricsSynced) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
+                            tint = if (isLyricsSynced) KanaTheme.colors.accent else KanaTheme.colors.accent.copy(alpha = 0.70f),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -834,7 +834,7 @@ fun NowPlayingScreen(
                             tint = if (outputState is OutputState.BitPerfectActive) {
                                 KanaTheme.colors.accent
                             } else {
-                                KanaTheme.colors.onBackground
+                                KanaTheme.colors.accent.copy(alpha = 0.70f)
                             },
                             modifier = Modifier.size(22.dp)
                         )
@@ -844,7 +844,7 @@ fun NowPlayingScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_queue),
                             contentDescription = "Queue",
-                            tint = KanaTheme.colors.onBackground,
+                            tint = KanaTheme.colors.accent,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -886,7 +886,7 @@ private fun NowPlayingCoverCard(
             Icon(
                 painter = painterResource(id = R.drawable.ic_music_note),
                 contentDescription = "Cover Art Placeholder",
-                tint = KanaTheme.colors.onBackground.copy(alpha = 0.38f),
+                tint = KanaTheme.colors.accent.copy(alpha = 0.45f),
                 modifier = Modifier.fillMaxSize(0.4f)
             )
         }
