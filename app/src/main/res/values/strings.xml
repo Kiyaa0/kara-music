@@ -66,4 +66,5 @@
     <string name="developer_desc">Audio engine diagnostics and system logs</string>
     <string name="version">Version</string>
     <string name="app_description">Audiophile High-Resolution Music Player</string>
+    <string name="last_played">Last Played</string>
 </resources>

@@ -111,6 +111,7 @@ fun LibraryScreen(
     onAlbumClick: (Album) -> Unit,
     onNavigateToTab: (MainNavTab) -> Unit,
     onPlaySongList: (List<Song>, Int) -> Unit = { list, idx -> onSongClick(list[idx]) },
+    onPlaySongListWithPlaylist: (List<Song>, Int, CustomPlaylist?) -> Unit = { list, idx, _ -> onPlaySongList(list, idx) },
     onCreatePlaylist: (String) -> Unit = {},
     onDeletePlaylist: (String) -> Unit = {},
     onAddSongToPlaylist: (String, String) -> Unit = { _, _ -> },
@@ -119,19 +120,23 @@ fun LibraryScreen(
     onModeSelected: (AppearanceMode) -> Unit = {},
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onLanguageSelected: (AppLanguage) -> Unit = {},
+    librarySubView: LibrarySubView = LibrarySubView.Root,
+    onSubViewChange: (LibrarySubView) -> Unit = {},
+    activePlaylistId: String? = null,
+    lastPlayedPlaylistId: String? = null,
     modifier: Modifier = Modifier
 ) {
-    var librarySubView by remember { mutableStateOf<LibrarySubView>(LibrarySubView.Root) }
-
     // Intercept back navigation when browsing inside Library sub-views
-    BackHandler(enabled = librarySubView != LibrarySubView.Root) {
-        librarySubView = when (librarySubView) {
-            is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
-            is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
-            is LibrarySubView.GenreDetail -> LibrarySubView.Genres
-            is LibrarySubView.FolderDetail -> LibrarySubView.Folders
-            else -> LibrarySubView.Root
-        }
+    BackHandler(enabled = currentTab == MainNavTab.LIBRARY && librarySubView != LibrarySubView.Root) {
+        onSubViewChange(
+            when (librarySubView) {
+                is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
+                is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
+                is LibrarySubView.GenreDetail -> LibrarySubView.Genres
+                is LibrarySubView.FolderDetail -> LibrarySubView.Folders
+                else -> LibrarySubView.Root
+            }
+        )
     }
 
     Column(
@@ -259,7 +264,9 @@ fun LibraryScreen(
                                                 onPlaySongList(mostPlayedSongs, idx)
                                             },
                                             onAlbumClick = onAlbumClick,
-                                            onOpenSubView = { librarySubView = it }
+                                            activePlaylistId = activePlaylistId,
+                                            lastPlayedPlaylistId = lastPlayedPlaylistId,
+                                            onOpenSubView = { onSubViewChange(it) }
                                         )
                                     }
                                     LibrarySubView.Playlists -> {
@@ -267,8 +274,10 @@ fun LibraryScreen(
                                             playlists = customPlaylists,
                                             songs = songs,
                                             thumbnailLoader = thumbnailLoader,
-                                            onBackClick = { librarySubView = LibrarySubView.Root },
-                                            onPlaylistClick = { librarySubView = LibrarySubView.PlaylistDetail(it) },
+                                            activePlaylistId = activePlaylistId,
+                                            lastPlayedPlaylistId = lastPlayedPlaylistId,
+                                            onBackClick = { onSubViewChange(LibrarySubView.Root) },
+                                            onPlaylistClick = { onSubViewChange(LibrarySubView.PlaylistDetail(it)) },
                                             onCreatePlaylist = onCreatePlaylist,
                                             onDeletePlaylist = onDeletePlaylist
                                         )
@@ -284,13 +293,14 @@ fun LibraryScreen(
                                             allSongs = songs,
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
-                                            onBackClick = { librarySubView = LibrarySubView.Playlists },
+                                            activePlaylistId = activePlaylistId,
+                                            onBackClick = { onSubViewChange(LibrarySubView.Playlists) },
                                             onSongClick = { s ->
                                                 val idx = plSongs.indexOf(s).coerceAtLeast(0)
-                                                onPlaySongList(plSongs, idx)
+                                                onPlaySongListWithPlaylist(plSongs, idx, currentPl)
                                             },
                                             onPlayAll = { plList ->
-                                                if (plList.isNotEmpty()) onPlaySongList(plList, 0)
+                                                if (plList.isNotEmpty()) onPlaySongListWithPlaylist(plList, 0, currentPl)
                                             },
                                             onAddSong = { uri -> onAddSongToPlaylist(currentPl.id, uri) },
                                             onRemoveSong = { uri -> onRemoveSongFromPlaylist(currentPl.id, uri) }
@@ -300,8 +310,8 @@ fun LibraryScreen(
                                         ArtistsListView(
                                             songs = songs,
                                             albums = albums,
-                                            onBackClick = { librarySubView = LibrarySubView.Root },
-                                            onArtistClick = { librarySubView = LibrarySubView.ArtistDetail(it) }
+                                            onBackClick = { onSubViewChange(LibrarySubView.Root) },
+                                            onArtistClick = { onSubViewChange(LibrarySubView.ArtistDetail(it)) }
                                         )
                                     }
                                     is LibrarySubView.ArtistDetail -> {
@@ -314,7 +324,7 @@ fun LibraryScreen(
                                             albums = albums.filter { it.artist == sub.artistName },
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
-                                            onBackClick = { librarySubView = LibrarySubView.Artists },
+                                            onBackClick = { onSubViewChange(LibrarySubView.Artists) },
                                             onSongClick = { s ->
                                                 val idx = artistSongs.indexOf(s).coerceAtLeast(0)
                                                 onPlaySongList(artistSongs, idx)
@@ -324,7 +334,7 @@ fun LibraryScreen(
                                     }
                                     LibrarySubView.Albums -> {
                                         Column(modifier = Modifier.fillMaxSize()) {
-                                            SubViewHeader(title = stringResource(id = R.string.albums), onBackClick = { librarySubView = LibrarySubView.Root })
+                                            SubViewHeader(title = stringResource(id = R.string.albums), onBackClick = { onSubViewChange(LibrarySubView.Root) })
                                             AlbumsView(albums = albums, thumbnailLoader = thumbnailLoader, onAlbumClick = onAlbumClick)
                                         }
                                     }
@@ -333,8 +343,8 @@ fun LibraryScreen(
                                             songs = songs,
                                             albums = albums,
                                             thumbnailLoader = thumbnailLoader,
-                                            onBackClick = { librarySubView = LibrarySubView.Root },
-                                            onGenreClick = { librarySubView = LibrarySubView.GenreDetail(it) }
+                                            onBackClick = { onSubViewChange(LibrarySubView.Root) },
+                                            onGenreClick = { onSubViewChange(LibrarySubView.GenreDetail(it)) }
                                         )
                                     }
                                     is LibrarySubView.GenreDetail -> {
@@ -355,7 +365,7 @@ fun LibraryScreen(
                                             artists = genreArtists,
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
-                                            onBackClick = { librarySubView = LibrarySubView.Genres },
+                                            onBackClick = { onSubViewChange(LibrarySubView.Genres) },
                                             onSongClick = { s ->
                                                 val idx = genreSongs.indexOf(s).coerceAtLeast(0)
                                                 onPlaySongList(genreSongs, idx)
@@ -368,15 +378,15 @@ fun LibraryScreen(
                                             },
                                             onAlbumClick = onAlbumClick,
                                             onArtistClick = { artistName ->
-                                                librarySubView = LibrarySubView.ArtistDetail(artistName)
+                                                onSubViewChange(LibrarySubView.ArtistDetail(artistName))
                                             }
                                         )
                                     }
                                     LibrarySubView.Folders -> {
                                         FoldersListView(
                                             songs = songs,
-                                            onBackClick = { librarySubView = LibrarySubView.Root },
-                                            onFolderClick = { librarySubView = LibrarySubView.FolderDetail(it) }
+                                            onBackClick = { onSubViewChange(LibrarySubView.Root) },
+                                            onFolderClick = { onSubViewChange(LibrarySubView.FolderDetail(it)) }
                                         )
                                     }
                                     is LibrarySubView.FolderDetail -> {
@@ -388,7 +398,7 @@ fun LibraryScreen(
                                             songs = folderSongs,
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
-                                            onBackClick = { librarySubView = LibrarySubView.Folders },
+                                            onBackClick = { onSubViewChange(LibrarySubView.Folders) },
                                             onSongClick = { s ->
                                                 val idx = folderSongs.indexOf(s).coerceAtLeast(0)
                                                 onPlaySongList(folderSongs, idx)
@@ -435,12 +445,29 @@ private fun LibraryHomeView(
     mostPlayedSongs: List<Song>,
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
+    activePlaylistId: String? = null,
+    lastPlayedPlaylistId: String? = null,
     onSongClick: (Song) -> Unit,
     onRecentlyPlayedClick: (Song) -> Unit = onSongClick,
     onMostPlayedClick: (Song) -> Unit = onSongClick,
     onAlbumClick: (Album) -> Unit,
     onOpenSubView: (LibrarySubView) -> Unit
 ) {
+    val activeOrLastPlayedPl = remember(customPlaylists, activePlaylistId, lastPlayedPlaylistId) {
+        customPlaylists.find { it.id == activePlaylistId }
+            ?: customPlaylists.find { it.id == lastPlayedPlaylistId }
+    }
+
+    val playlistSubtitle = remember(activeOrLastPlayedPl, activePlaylistId) {
+        activeOrLastPlayedPl?.let { pl ->
+            if (pl.id == activePlaylistId) {
+                "Sedang diputar: ${pl.name}"
+            } else {
+                "Terakhir: ${pl.name}"
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 120.dp)
@@ -474,6 +501,7 @@ private fun LibraryHomeView(
                     iconRes = R.drawable.ic_playlist,
                     title = stringResource(id = R.string.playlists),
                     badgeCount = customPlaylists.size,
+                    subtitle = playlistSubtitle,
                     onClick = { onOpenSubView(LibrarySubView.Playlists) }
                 )
                 LibraryCategoryRow(
@@ -512,6 +540,19 @@ private fun LibraryHomeView(
                     .height(0.5.dp)
                     .background(KanaTheme.colors.outline)
             )
+        }
+
+        // 2.5 Quick Access: Currently Playing / Last Played Playlist
+        if (activeOrLastPlayedPl != null) {
+            item {
+                ActivePlaylistBannerCard(
+                    playlist = activeOrLastPlayedPl,
+                    isActive = activeOrLastPlayedPl.id == activePlaylistId,
+                    songs = songs,
+                    thumbnailLoader = thumbnailLoader,
+                    onClick = { onOpenSubView(LibrarySubView.PlaylistDetail(activeOrLastPlayedPl)) }
+                )
+            }
         }
 
         // 3. Section: Recently Added
@@ -610,6 +651,7 @@ private fun LibraryCategoryRow(
     iconRes: Int,
     title: String,
     badgeCount: Int,
+    subtitle: String? = null,
     onClick: () -> Unit
 ) {
     Column(
@@ -632,12 +674,23 @@ private fun LibraryCategoryRow(
 
             Spacer(modifier = Modifier.width(16.dp))
 
-            Text(
-                text = title,
-                style = KanaTheme.typography.titleItem.copy(fontSize = 17.sp),
-                color = KanaTheme.colors.onBackground,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = KanaTheme.typography.titleItem.copy(fontSize = 17.sp),
+                    color = KanaTheme.colors.onBackground
+                )
+                if (subtitle != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
+                        color = KanaTheme.colors.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
 
             if (badgeCount > 0) {
                 Text(
@@ -662,6 +715,107 @@ private fun LibraryCategoryRow(
                 .height(0.5.dp)
                 .background(KanaTheme.colors.outline)
         )
+    }
+}
+
+@Composable
+private fun ActivePlaylistBannerCard(
+    playlist: CustomPlaylist,
+    isActive: Boolean,
+    songs: List<Song>,
+    thumbnailLoader: ThumbnailLoader?,
+    onClick: () -> Unit
+) {
+    val firstSong = remember(playlist.songUris, songs) {
+        playlist.songUris.firstOrNull()?.let { uriStr ->
+            songs.find { it.mediaUri.toString() == uriStr }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(KanaTheme.colors.surfaceElevated)
+            .clickable(onClick = onClick)
+            .padding(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (firstSong != null) {
+                CoverArt(
+                    artworkUri = firstSong.artworkUri ?: firstSong.mediaUri,
+                    thumbnailLoader = thumbnailLoader,
+                    cornerRadius = 10.dp,
+                    sizeDp = 52,
+                    modifier = Modifier.size(52.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(KanaTheme.colors.accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_playlist),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = if (isActive) R.drawable.ic_play else R.drawable.ic_playlist),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isActive) stringResource(id = R.string.now_playing).uppercase() else stringResource(id = R.string.last_played).uppercase(),
+                        style = KanaTheme.typography.caption.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = KanaTheme.colors.accent
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = playlist.name,
+                    style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isActive) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${playlist.songUris.size} tracks",
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Icon(
+                painter = painterResource(id = R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = KanaTheme.colors.accent,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
@@ -714,6 +868,8 @@ private fun PlaylistsView(
     playlists: List<CustomPlaylist>,
     songs: List<Song>,
     thumbnailLoader: ThumbnailLoader?,
+    activePlaylistId: String? = null,
+    lastPlayedPlaylistId: String? = null,
     onBackClick: () -> Unit,
     onPlaylistClick: (CustomPlaylist) -> Unit,
     onCreatePlaylist: (String) -> Unit,
@@ -821,6 +977,8 @@ private fun PlaylistsView(
             }
         } else {
             items(playlists) { playlist ->
+                val isActive = playlist.id == activePlaylistId
+                val isLastPlayed = playlist.id == lastPlayedPlaylistId
                 val firstSong = remember(playlist.songUris, songs) {
                     playlist.songUris.firstOrNull()?.let { uriStr ->
                         songs.find { it.mediaUri.toString() == uriStr }
@@ -847,7 +1005,7 @@ private fun PlaylistsView(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(KanaTheme.colors.surfaceElevated),
+                                .background(if (isActive) KanaTheme.colors.accent.copy(alpha = 0.15f) else KanaTheme.colors.surfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -862,10 +1020,49 @@ private fun PlaylistsView(
                     Spacer(modifier = Modifier.width(16.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
+                        if (isActive) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_play),
+                                    contentDescription = null,
+                                    tint = KanaTheme.colors.accent,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(id = R.string.now_playing).uppercase(),
+                                    style = KanaTheme.typography.caption.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.5.sp
+                                    ),
+                                    color = KanaTheme.colors.accent
+                                )
+                            }
+                        } else if (isLastPlayed) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.last_played).uppercase(),
+                                    style = KanaTheme.typography.caption.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.5.sp
+                                    ),
+                                    color = KanaTheme.colors.accent.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+
                         Text(
                             text = playlist.name,
-                            style = KanaTheme.typography.titleItem,
-                            color = KanaTheme.colors.onBackground,
+                            style = KanaTheme.typography.titleItem.copy(fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal),
+                            color = if (isActive) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -897,12 +1094,14 @@ private fun PlaylistDetailView(
     allSongs: List<Song>,
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
+    activePlaylistId: String? = null,
     onBackClick: () -> Unit,
     onSongClick: (Song) -> Unit,
     onPlayAll: (List<Song>) -> Unit,
     onAddSong: (String) -> Unit,
     onRemoveSong: (String) -> Unit
 ) {
+    val isActive = playlist.id == activePlaylistId
     var showAddSongsDialog by remember { mutableStateOf(false) }
 
     val playlistSongs = remember(playlist.songUris, allSongs) {
@@ -988,6 +1187,39 @@ private fun PlaylistDetailView(
                 actionIconRes = R.drawable.ic_add,
                 onActionClick = { showAddSongsDialog = true }
             )
+        }
+
+        if (isActive) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_play),
+                                contentDescription = null,
+                                tint = KanaTheme.colors.accent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(id = R.string.now_playing),
+                                style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
+                                color = KanaTheme.colors.accent
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         item {

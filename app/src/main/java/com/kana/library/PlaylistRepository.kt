@@ -20,6 +20,9 @@ class PlaylistRepository(context: Context) {
     private val _playlists = MutableStateFlow<List<CustomPlaylist>>(emptyList())
     val playlists: StateFlow<List<CustomPlaylist>> = _playlists.asStateFlow()
 
+    private val _lastPlayedPlaylistId = MutableStateFlow<String?>(prefs.getString("last_played_playlist_id", null))
+    val lastPlayedPlaylistId: StateFlow<String?> = _lastPlayedPlaylistId.asStateFlow()
+
     init {
         loadPlaylists()
     }
@@ -78,6 +81,14 @@ class PlaylistRepository(context: Context) {
     fun deletePlaylist(id: String) {
         val updated = _playlists.value.filterNot { it.id == id }
         savePlaylists(updated)
+        if (_lastPlayedPlaylistId.value == id) {
+            setLastPlayedPlaylistId(null)
+        }
+    }
+
+    fun setLastPlayedPlaylistId(id: String?) {
+        prefs.edit().putString("last_played_playlist_id", id).apply()
+        _lastPlayedPlaylistId.value = id
     }
 
     fun addSongToPlaylist(playlistId: String, songUri: String) {

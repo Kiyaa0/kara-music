@@ -54,6 +54,7 @@ enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
 fun KanaBottomNav(
     selectedTab: MainNavTab,
     onTabSelected: (MainNavTab) -> Unit,
+    onTabReselected: ((MainNavTab) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val navShape = RoundedCornerShape(30.dp)
@@ -102,7 +103,13 @@ fun KanaBottomNav(
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
-                            onClick = { onTabSelected(tab) }
+                            onClick = {
+                                if (isSelected) {
+                                    onTabReselected?.invoke(tab)
+                                } else {
+                                    onTabSelected(tab)
+                                }
+                            }
                         )
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

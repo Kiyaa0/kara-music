@@ -39,12 +39,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.kana.library.Album
+import com.kana.library.CustomPlaylist
 import com.kana.library.Song
 import com.kana.ui.components.KanaBottomNav
 import com.kana.ui.components.MainNavTab
 import com.kana.ui.components.MiniPlayer
 import com.kana.ui.library.AlbumDetailScreen
 import com.kana.ui.library.LibraryScreen
+import com.kana.ui.library.LibrarySubView
 import com.kana.ui.lyrics.LyricsScreen
 import com.kana.ui.nowplaying.NowPlayingScreen
 import com.kana.ui.nowplaying.OutputSheet
@@ -103,6 +105,7 @@ class MainActivity : ComponentActivity() {
             val outputState by outputStateHolder.outputState.collectAsStateWithLifecycle()
 
             val customPlaylists by playlistRepo.playlists.collectAsStateWithLifecycle()
+            val lastPlayedPlaylistId by playlistRepo.lastPlayedPlaylistId.collectAsStateWithLifecycle()
             val recentlyPlayedUris by playHistoryRepo.recentlyPlayedUris.collectAsStateWithLifecycle()
             val playCounts by playHistoryRepo.playCounts.collectAsStateWithLifecycle()
 
@@ -122,6 +125,11 @@ class MainActivity : ComponentActivity() {
             }
 
             var currentTab by remember { mutableStateOf(MainNavTab.HOME) }
+            var librarySubView by remember { mutableStateOf<LibrarySubView>(LibrarySubView.Root) }
+            var activePlaylistId by remember { mutableStateOf<String?>(null) }
+            val activePlaylist = remember(customPlaylists, activePlaylistId, lastPlayedPlaylistId) {
+                customPlaylists.find { it.id == (activePlaylistId ?: lastPlayedPlaylistId) }
+            }
             var showNowPlaying by remember { mutableStateOf(false) }
             var showLyrics by remember { mutableStateOf(false) }
             var showSongInfo by remember { mutableStateOf(false) }
@@ -163,13 +171,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            fun playSongList(list: List<Song>, startIndex: Int) {
+            fun playSongList(list: List<Song>, startIndex: Int, sourcePlaylist: CustomPlaylist? = null) {
                 if (list.isEmpty()) return
                 val validIndex = startIndex.coerceIn(0, list.lastIndex)
                 val targetSong = list[validIndex]
                 playHistoryRepo.recordPlay(targetSong.mediaUri.toString())
 
                 currentQueue = list
+                if (sourcePlaylist != null) {
+                    activePlaylistId = sourcePlaylist.id
+                    playlistRepo.setLastPlayedPlaylistId(sourcePlaylist.id)
+                }
                 val mediaItems = list.map { song ->
                     MediaItem.Builder()
                         .setMediaId(song.id.toString())
@@ -235,6 +247,9 @@ class MainActivity : ComponentActivity() {
                         onPlaySongList = { list, index ->
                             playSongList(list, index)
                         },
+                        onPlaySongListWithPlaylist = { list, index, sourcePl ->
+                            playSongList(list, index, sourcePlaylist = sourcePl)
+                        },
                         onAlbumClick = { album ->
                             selectedAlbum = album
                         },
@@ -260,7 +275,11 @@ class MainActivity : ComponentActivity() {
                         currentLanguage = currentLanguage,
                         onLanguageSelected = { newLang ->
                             settingsRepo.setAppLanguage(newLang)
-                        }
+                        },
+                        librarySubView = librarySubView,
+                        onSubViewChange = { librarySubView = it },
+                        activePlaylistId = activePlaylistId,
+                        lastPlayedPlaylistId = lastPlayedPlaylistId
                     )
 
                     // Album Detail Screen Overlay
@@ -324,6 +343,18 @@ class MainActivity : ComponentActivity() {
                                 selectedTab = currentTab,
                                 onTabSelected = { tab ->
                                     currentTab = tab
+                                },
+                                onTabReselected = { tab ->
+                                    if (tab == MainNavTab.LIBRARY) {
+                                        librarySubView = when (librarySubView) {
+                                            is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
+                                            is LibrarySubView.Playlists -> LibrarySubView.Root
+                                            is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
+                                            is LibrarySubView.GenreDetail -> LibrarySubView.Genres
+                                            is LibrarySubView.FolderDetail -> LibrarySubView.Folders
+                                            else -> LibrarySubView.Root
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -365,6 +396,7 @@ class MainActivity : ComponentActivity() {
                             outputState = outputState,
                             thumbnailLoader = thumbnailLoader,
                             queue = if (currentQueue.isNotEmpty()) currentQueue else songs,
+                            activePlaylistName = activePlaylist?.name,
                             onPlayPause = { playerController.playPause() },
                             onNext = { playerController.seekToNext() },
                             onPrevious = { force -> playerController.seekToPrevious(forcePreviousTrack = force) },
@@ -427,9 +459,10 @@ class MainActivity : ComponentActivity() {
                             queue = if (currentQueue.isNotEmpty()) currentQueue else songs,
                             currentPlayingIndex = activeIndex,
                             thumbnailLoader = thumbnailLoader,
+                            activePlaylistName = activePlaylist?.name,
                             onSongClick = { idx: Int, _: Song ->
                                 val list = if (currentQueue.isNotEmpty()) currentQueue else songs
-                                playSongList(list, idx)
+                                playSongList(list, idx, sourcePlaylist = activePlaylist)
                             },
                             onDismissRequest = { showQueue = false }
                         )

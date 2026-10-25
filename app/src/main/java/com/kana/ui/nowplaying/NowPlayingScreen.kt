@@ -64,9 +64,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.kana.R
 import com.kana.audio.OutputState
@@ -107,6 +109,7 @@ fun NowPlayingScreen(
     onOpenLyrics: () -> Unit = {},
     lyricsRepository: LyricsRepository? = null,
     appearanceMode: AppearanceMode = AppearanceMode.DARK,
+    activePlaylistName: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -421,6 +424,32 @@ fun NowPlayingScreen(
                         .clip(RoundedCornerShape(3.dp))
                         .background(KanaTheme.colors.onBackground.copy(alpha = 0.30f))
                 )
+            }
+
+            if (activePlaylistName != null) {
+                Row(
+                    modifier = Modifier.padding(top = 1.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_playlist),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = activePlaylistName,
+                        style = KanaTheme.typography.caption.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.4.sp
+                        ),
+                        color = KanaTheme.colors.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             // 2. Cover Art Carousel (Smooth Left/Right slide with adjacent music images & auto-slide on completion)

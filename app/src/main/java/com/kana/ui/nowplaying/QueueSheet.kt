@@ -40,6 +40,7 @@ fun QueueSheet(
     queue: List<Song>,
     currentPlayingIndex: Int,
     thumbnailLoader: ThumbnailLoader?,
+    activePlaylistName: String? = null,
     onSongClick: (Int, Song) -> Unit,
     onDismissRequest: () -> Unit
 ) {
@@ -64,11 +65,21 @@ fun QueueSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(id = R.string.up_next),
-                    style = KanaTheme.typography.titleScreen,
-                    color = KanaTheme.colors.onBackground
-                )
+                Column {
+                    Text(
+                        text = stringResource(id = R.string.up_next),
+                        style = KanaTheme.typography.titleScreen,
+                        color = KanaTheme.colors.onBackground
+                    )
+                    if (activePlaylistName != null) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = activePlaylistName,
+                            style = KanaTheme.typography.caption,
+                            color = KanaTheme.colors.accent
+                        )
+                    }
+                }
 
                 IconButton(onClick = onDismissRequest) {
                     Icon(
