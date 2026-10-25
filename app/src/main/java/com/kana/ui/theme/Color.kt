@@ -14,6 +14,7 @@ data class KanaColors(
     val onSurfaceDisabled: Color,
     val outline: Color,
     val accent: Color,
+    val icon: Color = accent,
     val error: Color,
     val isLight: Boolean
 )
@@ -26,21 +27,23 @@ val DarkKanaColors = KanaColors(
     onSurfaceVariant = Color(0x99FFFFFF), // 60% alpha
     onSurfaceDisabled = Color(0x61FFFFFF), // 38% alpha
     outline = Color(0x1FFFFFFF), // 12% alpha
-    accent = Color(0xFFFA243C),
+    accent = Color(0xFFFF2D73), // Radiant Neon Pink
+    icon = Color(0xFFFF2D73),
     error = Color(0xFFFF6B6B),
     isLight = false
 )
 
 val LightKanaColors = KanaColors(
-    background = Color(0xFFFFFFFF),
-    surface = Color(0xFFF4F4F4),
-    surfaceElevated = Color(0xFFEDEDED),
-    onBackground = Color(0xFF111111),
-    onSurfaceVariant = Color(0x99111111), // 60% alpha
-    onSurfaceDisabled = Color(0x61111111), // 38% alpha
-    outline = Color(0x1F111111), // 12% alpha
-    accent = Color(0xFFFA243C),
-    error = Color(0xFFC62828),
+    background = Color(0xFFF7F8FC), // Soft, warm, soothing off-white (not stiff/harsh pure #FFFFFF)
+    surface = Color(0xFFFFFFFF),    // Clean elevated card white
+    surfaceElevated = Color(0xFFEFF1F7), // Gentle tinted elevation
+    onBackground = Color(0xFF1A1C24), // Rich deep charcoal (not harsh ink black #111111)
+    onSurfaceVariant = Color(0xFF6E7182), // Elegant readable slate
+    onSurfaceDisabled = Color(0x611A1C24), // 38% alpha
+    outline = Color(0x14000000), // Subtle hairline divider
+    accent = Color(0xFFFF2D65), // Vibrant Rose Pink
+    icon = Color(0xFFFF2D65),
+    error = Color(0xFFE53935),
     isLight = true
 )
 
