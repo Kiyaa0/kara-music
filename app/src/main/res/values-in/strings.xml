@@ -59,6 +59,9 @@
     <string name="audio_playback">Audio &amp; Pemutaran</string>
     <string name="bit_perfect_engine">Mesin Audio Bit-perfect</string>
     <string name="bit_perfect_desc">Lewati mixer sistem Android untuk resolusi bit dan sample rate yang presisi</string>
-    <string name="version">Versi</string>
-    <string name="app_description">Pemutar Musik Resolusi Tinggi Audiophile</string>
+    <string name="general">Umum</string>
+    <string name="settings_editor">Editor Pengaturan</string>
+    <string name="settings_editor_desc">Kustomisasi menu, tata letak, dan penyortiran</string>
+    <string name="developer">Pengembang</string>
+    <string name="developer_desc">Diagnostik mesin audio &amp; log sistem</string>
 </resources>

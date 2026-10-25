@@ -59,6 +59,11 @@
     <string name="audio_playback">Audio &amp; Playback</string>
     <string name="bit_perfect_engine">Bit-perfect Audio Engine</string>
     <string name="bit_perfect_desc">Bypass Android system mixer for exact bit-depth and sample rate</string>
+    <string name="general">General</string>
+    <string name="settings_editor">Settings Editor</string>
+    <string name="settings_editor_desc">Customize menus, layout, and sorting</string>
+    <string name="developer">Developer</string>
+    <string name="developer_desc">Audio engine diagnostics and system logs</string>
     <string name="version">Version</string>
     <string name="app_description">Audiophile High-Resolution Music Player</string>
 </resources>
