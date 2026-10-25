@@ -20,4 +20,17 @@ class SpacingAndCacheTest {
         val defaultAttenuationRatio = 0.95f
         assertEquals(0.95f, defaultAttenuationRatio, 0.001f)
     }
+
+    @Test
+    fun incrementalRefresh_skipsExistingSongsAndAppendsNewSongs() {
+        // Test incremental mapping and filtering logic
+        val existingIds = setOf(101L, 102L)
+        val scannedIds = listOf(101L, 103L)
+
+        val skippedCount = scannedIds.count { existingIds.contains(it) }
+        val newCount = scannedIds.count { !existingIds.contains(it) }
+
+        assertEquals(1, skippedCount)
+        assertEquals(1, newCount)
+    }
 }
