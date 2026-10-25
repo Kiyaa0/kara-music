@@ -43,7 +43,16 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.absoluteValue
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -2253,6 +2262,28 @@ private fun SongsAndSearchView(
     onAlbumClick: (Album) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var isSearchFocused by remember { mutableStateOf(false) }
+
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val listState = rememberLazyListState()
+
+    // Tutup keyboard secara otomatis ketika daftar hasil scroll digulir
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
+
+    // Tangani tombol back / gesture back HP: tutup keyboard dan bersihkan query pencarian
+    BackHandler(enabled = isSearchFocused || searchQuery.isNotEmpty()) {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        if (searchQuery.isNotEmpty()) {
+            searchQuery = ""
+        }
+    }
 
     val filteredSongs = remember(searchQuery, songs) {
         if (searchQuery.isBlank()) songs else {
@@ -2277,6 +2308,12 @@ private fun SongsAndSearchView(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                })
+            }
     ) {
         Text(
             text = stringResource(id = R.string.search),
@@ -2313,7 +2350,16 @@ private fun SongsAndSearchView(
                     singleLine = true,
                     textStyle = KanaTheme.typography.body.copy(color = KanaTheme.colors.onBackground),
                     cursorBrush = SolidColor(KanaTheme.colors.accent),
-                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { isSearchFocused = it.isFocused },
                     decorationBox = { innerTextField ->
                         if (searchQuery.isEmpty()) {
                             Text(
@@ -2325,14 +2371,41 @@ private fun SongsAndSearchView(
                         innerTextField()
                     }
                 )
+
+                // Tombol close / clear pencarian
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            searchQuery = ""
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_close),
+                            contentDescription = "Clear search",
+                            tint = KanaTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                    })
+                }
         ) {
             if (filteredAlbums.isNotEmpty()) {
                 item {
@@ -2348,7 +2421,11 @@ private fun SongsAndSearchView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onAlbumClick(album) }
+                            .clickable {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                onAlbumClick(album)
+                            }
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -2397,7 +2474,11 @@ private fun SongsAndSearchView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSongClick(song) }
+                            .clickable {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                onSongClick(song)
+                            }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
