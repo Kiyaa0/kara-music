@@ -74,7 +74,7 @@ fun QueueSheet(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
                         contentDescription = "Close",
-                        tint = KanaTheme.colors.onBackground,
+                        tint = KanaTheme.colors.accent,
                         modifier = Modifier.size(24.dp)
                     )
                 }

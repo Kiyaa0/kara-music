@@ -72,7 +72,7 @@ fun CoverArt(
             Icon(
                 painter = painterResource(id = R.drawable.ic_music_note),
                 contentDescription = "Cover Art Placeholder",
-                tint = KanaTheme.colors.onBackground.copy(alpha = 0.38f),
+                tint = KanaTheme.colors.accent.copy(alpha = 0.45f),
                 modifier = Modifier.fillMaxSize(0.4f)
             )
         }

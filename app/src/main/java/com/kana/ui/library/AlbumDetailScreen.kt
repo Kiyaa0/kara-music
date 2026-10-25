@@ -88,7 +88,7 @@ fun AlbumDetailScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_arrow_back),
                                 contentDescription = "Back",
-                                tint = KanaTheme.colors.onBackground,
+                                tint = KanaTheme.colors.accent,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -165,7 +165,7 @@ fun AlbumDetailScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_shuffle),
                                 contentDescription = "Shuffle Album",
-                                tint = KanaTheme.colors.onBackground,
+                                tint = KanaTheme.colors.accent,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(KanaTheme.spacing.s8))

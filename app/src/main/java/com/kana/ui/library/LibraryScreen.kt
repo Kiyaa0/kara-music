@@ -978,7 +978,7 @@ private fun PlaylistDetailView(
                     colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.surfaceElevated),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.ic_shuffle), contentDescription = null, tint = KanaTheme.colors.onBackground, modifier = Modifier.size(18.dp))
+                    Icon(painter = painterResource(id = R.drawable.ic_shuffle), contentDescription = null, tint = KanaTheme.colors.accent, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Shuffle", color = KanaTheme.colors.onBackground)
                 }
@@ -1402,7 +1402,7 @@ private fun GenreDetailView(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_arrow_back),
                                 contentDescription = "Back",
-                                tint = KanaTheme.colors.onBackground,
+                                tint = KanaTheme.colors.accent,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -1461,7 +1461,7 @@ private fun GenreDetailView(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_shuffle),
                                 contentDescription = "Shuffle",
-                                tint = KanaTheme.colors.onBackground,
+                                tint = KanaTheme.colors.accent,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -1950,7 +1950,7 @@ private fun SongsAndSearchView(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_search),
                     contentDescription = null,
-                    tint = KanaTheme.colors.onSurfaceVariant,
+                    tint = KanaTheme.colors.accent,
                     modifier = Modifier.size(20.dp)
                 )
 

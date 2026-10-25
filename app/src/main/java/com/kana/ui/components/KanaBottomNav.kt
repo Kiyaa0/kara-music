@@ -83,7 +83,7 @@ fun KanaBottomNav(
         ) {
             MainNavTab.entries.forEach { tab ->
                 val isSelected = tab == selectedTab
-                val tint = if (isSelected) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
+                val tint = if (isSelected) KanaTheme.colors.accent else KanaTheme.colors.accent.copy(alpha = 0.48f)
                 val interactionSource = remember { MutableInteractionSource() }
                 val isPressed by interactionSource.collectIsPressedAsState()
                 val itemScale by animateFloatAsState(

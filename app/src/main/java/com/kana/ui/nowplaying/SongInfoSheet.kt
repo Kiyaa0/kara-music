@@ -209,7 +209,7 @@ fun SongInfoSheet(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_close),
                             contentDescription = "Close",
-                            tint = KanaTheme.colors.onBackground,
+                            tint = KanaTheme.colors.accent,
                             modifier = Modifier.size(22.dp)
                         )
                     }

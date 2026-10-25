@@ -49,13 +49,13 @@ fun TransportButton(
 
     val resolvedContainerColor = containerColor ?: when {
         !hasCircularDisc -> Color.Transparent
-        isPrimary -> KanaTheme.colors.onBackground
-        else -> KanaTheme.colors.onBackground.copy(alpha = 0.12f)
+        isPrimary -> KanaTheme.colors.accent
+        else -> KanaTheme.colors.accent.copy(alpha = 0.16f)
     }
 
     val resolvedContentColor = contentColor ?: when {
-        hasCircularDisc && isPrimary -> KanaTheme.colors.background
-        else -> KanaTheme.colors.onBackground
+        hasCircularDisc && isPrimary -> Color.White
+        else -> KanaTheme.colors.accent
     }
 
     val discModifier = if (hasCircularDisc) {

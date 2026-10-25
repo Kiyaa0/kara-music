@@ -113,7 +113,7 @@ fun KanaSlider(
                 .fillMaxWidth(currentFraction)
                 .height(trackHeight)
                 .clip(shape)
-                .background(KanaTheme.colors.onBackground)
+                .background(KanaTheme.colors.accent)
         )
     }
 }
