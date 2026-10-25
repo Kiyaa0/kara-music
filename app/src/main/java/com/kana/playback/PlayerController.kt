@@ -50,6 +50,7 @@ class PlayerController(private val context: Context) {
             {
                 try {
                     val controller = controllerFuture?.get() ?: return@addListener
+                    controller.volume = 0.95f
                     mediaController = controller
                     setupPlayerListener(controller)
                     updateUiState(controller)

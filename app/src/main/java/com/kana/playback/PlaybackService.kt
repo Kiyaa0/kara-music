@@ -18,7 +18,9 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(AudioConfig.audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
-            .build()
+            .build().apply {
+                volume = 0.95f // Attenuate master audio output by 5% for IEM / sensitive earphones
+            }
 
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
