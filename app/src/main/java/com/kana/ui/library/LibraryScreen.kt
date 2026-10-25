@@ -35,8 +35,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlin.math.absoluteValue
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -482,6 +488,17 @@ private fun LibraryHomeView(
             ?: customPlaylists.find { it.id == lastPlayedPlaylistId }
     }
 
+    val genreBadgeCount = remember(songs) {
+        val set = mutableSetOf<String>()
+        for (s in songs) {
+            val splits = GenreHelper.splitGenres(s.genre)
+            for (g in splits) {
+                if (g.isNotBlank() && g != "Unknown Genre") set.add(g)
+            }
+        }
+        if (set.isEmpty() && songs.isNotEmpty()) 1 else set.size
+    }
+
     val playlistSubtitle = remember(activeOrLastPlayedPl, activePlaylistId) {
         activeOrLastPlayedPl?.let { pl ->
             if (pl.id == activePlaylistId) {
@@ -543,7 +560,7 @@ private fun LibraryHomeView(
                 LibraryCategoryRow(
                     iconRes = R.drawable.ic_genre,
                     title = stringResource(id = R.string.genres),
-                    badgeCount = songs.flatMap { GenreHelper.splitGenres(it.genre) }.filter { it.isNotBlank() && it != "Unknown Genre" }.distinct().size.let { if (it == 0 && songs.isNotEmpty()) 1 else it },
+                    badgeCount = genreBadgeCount,
                     onClick = { onOpenSubView(LibrarySubView.Genres) }
                 )
                 LibraryCategoryRow(
@@ -1515,6 +1532,13 @@ private fun ArtistDetailView(
     }
 }
 
+private data class GenreGridItem(
+    val genre: String,
+    val songCount: Int,
+    val albumCount: Int,
+    val topArtworkUri: Uri?
+)
+
 @Composable
 private fun GenresListView(
     songs: List<Song>,
@@ -1523,19 +1547,57 @@ private fun GenresListView(
     onBackClick: () -> Unit,
     onGenreClick: (String) -> Unit
 ) {
-    val genres = remember(songs) {
-        val all = songs.flatMap { GenreHelper.splitGenres(it.genre) }
-            .filter { it.isNotBlank() && it != "Unknown Genre" }
-            .distinct()
-            .sorted()
+    val genreItems = remember(songs) {
+        val map = linkedMapOf<String, MutableList<Song>>()
+        for (song in songs) {
+            val splits = GenreHelper.splitGenres(song.genre)
+            for (g in splits) {
+                if (g.isNotBlank() && g != "Unknown Genre") {
+                    map.getOrPut(g) { mutableListOf() }.add(song)
+                }
+            }
+        }
+
+        val sortedList = map.entries
+            .sortedBy { it.key }
+            .map { (genre, genreSongs) ->
+                val albumCount = genreSongs.map { it.albumId }.distinct().size
+                GenreGridItem(
+                    genre = genre,
+                    songCount = genreSongs.size,
+                    albumCount = albumCount,
+                    topArtworkUri = genreSongs.firstOrNull()?.mediaUri
+                )
+            }
             .toMutableList()
-        if (songs.any { GenreHelper.splitGenres(it.genre).contains("Unknown Genre") }) {
-            all.add("Unknown Genre")
+
+        val unknownSongs = mutableListOf<Song>()
+        for (song in songs) {
+            if (GenreHelper.splitGenres(song.genre).contains("Unknown Genre")) {
+                unknownSongs.add(song)
+            }
         }
-        if (all.isEmpty() && songs.isNotEmpty()) {
-            all.add("General")
+        if (unknownSongs.isNotEmpty()) {
+            sortedList.add(
+                GenreGridItem(
+                    genre = "Unknown Genre",
+                    songCount = unknownSongs.size,
+                    albumCount = unknownSongs.map { it.albumId }.distinct().size,
+                    topArtworkUri = unknownSongs.firstOrNull()?.mediaUri
+                )
+            )
         }
-        all
+        if (sortedList.isEmpty() && songs.isNotEmpty()) {
+            sortedList.add(
+                GenreGridItem(
+                    genre = "General",
+                    songCount = songs.size,
+                    albumCount = songs.map { it.albumId }.distinct().size,
+                    topArtworkUri = songs.firstOrNull()?.mediaUri
+                )
+            )
+        }
+        sortedList
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1551,18 +1613,14 @@ private fun GenresListView(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            items(genres) { genre ->
-                val genreSongs = songs.filter { GenreHelper.songMatchesGenre(it, genre) }
-                val topSong = genreSongs.firstOrNull()
-                val albumCount = genreSongs.map { it.albumId }.distinct().size
-
+            items(genreItems, key = { it.genre }) { item ->
                 GenreGridCard(
-                    genre = genre,
-                    songCount = genreSongs.size,
-                    albumCount = albumCount,
-                    topArtworkUri = topSong?.mediaUri,
+                    genre = item.genre,
+                    songCount = item.songCount,
+                    albumCount = item.albumCount,
+                    topArtworkUri = item.topArtworkUri,
                     thumbnailLoader = thumbnailLoader,
-                    onClick = { onGenreClick(genre) }
+                    onClick = { onGenreClick(item.genre) }
                 )
             }
         }
@@ -2387,10 +2445,16 @@ private fun HomeView(
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit
 ) {
+    val featuredSongs = remember(songs) {
+        if (songs.size <= 8) songs
+        else songs.take(8)
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
+        // 1. Header: "Home"
         item {
             Box(
                 modifier = Modifier
@@ -2408,12 +2472,184 @@ private fun HomeView(
             }
         }
 
+        // 2. Featured Horizontal Carousel (Slide Left / Right like NowPlaying)
+        if (featuredSongs.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                ) {
+                    val pagerState = rememberPagerState(pageCount = { featuredSongs.size })
+
+                    HorizontalPager(
+                        state = pagerState,
+                        contentPadding = PaddingValues(horizontal = 36.dp),
+                        pageSpacing = 14.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(230.dp)
+                    ) { page ->
+                        val song = featuredSongs[page]
+                        val isPlaying = song.mediaUri == currentPlayingUri
+                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+                        val scale = 1f - (pageOffset * 0.10f).coerceIn(0f, 0.20f)
+                        val alpha = 1f - (pageOffset * 0.35f).coerceIn(0f, 0.50f)
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                    this.alpha = alpha
+                                }
+                                .shadow(elevation = 10.dp, shape = RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(KanaTheme.colors.surfaceElevated)
+                                .clickable { onSongClick(song) }
+                        ) {
+                            // Full-bleed album/track cover artwork
+                            CoverArt(
+                                artworkUri = song.artworkUri ?: song.mediaUri,
+                                thumbnailLoader = thumbnailLoader,
+                                cornerRadius = 22.dp,
+                                sizeDp = 400,
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            // Bottom Gradient Scrim for readable title & artist
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.Transparent,
+                                            0.45f to Color.Black.copy(alpha = 0.20f),
+                                            1.0f to Color.Black.copy(alpha = 0.88f)
+                                        )
+                                    )
+                            )
+
+                            // Top Spotlight Badge
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(14.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_play),
+                                        contentDescription = null,
+                                        tint = KanaTheme.colors.accent,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (isPlaying) "NOW PLAYING" else "FEATURED",
+                                        style = KanaTheme.typography.caption.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.8.sp
+                                        ),
+                                        color = if (isPlaying) KanaTheme.colors.accent else Color.White
+                                    )
+                                }
+                            }
+
+                            // Bottom Track Info + Floating Play Button
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = song.title,
+                                        style = KanaTheme.typography.titleNowPlaying.copy(
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = if (isPlaying) KanaTheme.colors.accent else Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${song.artist} • ${song.album}",
+                                        style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
+                                        color = Color.White.copy(alpha = 0.80f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                // Play / Playing Button
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(KanaTheme.colors.accent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                                        contentDescription = "Play",
+                                        tint = if (KanaTheme.colors.isLight) Color.White else Color.Black,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Smooth animated indicator dots
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(featuredSongs.size) { index ->
+                            val isSelected = pagerState.currentPage == index
+                            val width by animateDpAsState(
+                                targetValue = if (isSelected) 22.dp else 6.dp,
+                                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                                label = "IndicatorWidth"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 3.dp)
+                                    .height(5.dp)
+                                    .width(width)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(
+                                        if (isSelected) KanaTheme.colors.accent
+                                        else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.30f)
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Quick Picks
         if (songs.isNotEmpty()) {
             item {
                 Text(
                     text = "Quick Picks",
                     style = KanaTheme.typography.titleNowPlaying.copy(
-                        fontSize = 22.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = KanaTheme.colors.onBackground,
@@ -2421,7 +2657,7 @@ private fun HomeView(
                 )
             }
 
-            items(songs.take(10)) { song ->
+            items(songs.drop(if (songs.size > 8) 4 else 0).take(10)) { song ->
                 val isPlaying = song.mediaUri == currentPlayingUri
                 Row(
                     modifier = Modifier
@@ -2465,6 +2701,37 @@ private fun HomeView(
                         style = KanaTheme.typography.caption,
                         color = KanaTheme.colors.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        // 4. Featured Albums section if albums exist
+        if (albums.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(id = R.string.albums),
+                    style = KanaTheme.typography.titleNowPlaying.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = KanaTheme.colors.onBackground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(albums.take(8)) { album ->
+                        AlbumCarouselItem(
+                            album = album,
+                            thumbnailLoader = thumbnailLoader,
+                            onClick = { onAlbumClick(album) }
+                        )
+                    }
                 }
             }
         }

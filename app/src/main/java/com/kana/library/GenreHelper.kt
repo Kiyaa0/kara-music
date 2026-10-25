@@ -56,66 +56,91 @@ object GenreHelper {
         189 to "Dubstep", 190 to "Garage Rock", 191 to "Psybient"
     )
 
+    private val DELIMITER_REGEX = Regex("""[;/|,]|\s+/\s+|\s+&\s+""")
+    private val PAREN_NUM_REGEX = Regex("""^\((\d+)\)""")
+    private val NUMERIC_REGEX = Regex("""^\d+$""")
+
+    // Predefined gradient color pairs for instant lookup without allocations
+    private val GRAD_POP = listOf(Color(0xFFE91E63), Color(0xFF880E4F))
+    private val GRAD_JPOP = listOf(Color(0xFF00BCD4), Color(0xFF006064))
+    private val GRAD_KPOP = listOf(Color(0xFFAB47BC), Color(0xFF4A148C))
+    private val GRAD_ROCK = listOf(Color(0xFFD32F2F), Color(0xFF3E2723))
+    private val GRAD_METAL = listOf(Color(0xFF455A64), Color(0xFF212121))
+    private val GRAD_ANIME = listOf(Color(0xFFFF4081), Color(0xFF7B1FA2))
+    private val GRAD_HIPHOP = listOf(Color(0xFFFF6D00), Color(0xFFBF360C))
+    private val GRAD_RNB = listOf(Color(0xFFEC407A), Color(0xFFAD1457))
+    private val GRAD_JAZZ = listOf(Color(0xFFFFB300), Color(0xFF4E342E))
+    private val GRAD_CLASSICAL = listOf(Color(0xFF5C6BC0), Color(0xFF1A237E))
+    private val GRAD_SOUNDTRACK = listOf(Color(0xFFFFB74D), Color(0xFFE65100))
+    private val GRAD_ELECTRONIC = listOf(Color(0xFF7C4DFF), Color(0xFF311B92))
+    private val GRAD_LOFI = listOf(Color(0xFF26A69A), Color(0xFF004D40))
+    private val GRAD_ACOUSTIC = listOf(Color(0xFF8D6E63), Color(0xFF3E2723))
+    private val GRAD_INDIE = listOf(Color(0xFF66BB6A), Color(0xFF1B5E20))
+
     /**
-     * Clean and normalize a raw genre string from ID3 tags or MediaStore.
+     * Clean and normalize a raw genre string from ID3 tags or MediaStore with fast paths.
      */
     fun normalizeGenre(raw: String?): String {
         if (raw.isNullOrBlank()) return "Unknown Genre"
         var trimmed = raw.trim()
+        if (trimmed.isEmpty()) return "Unknown Genre"
 
-        // 1. Check parenthesized number format e.g. "(13)", "(145)"
-        val parenMatch = Regex("""^\((\d+)\)""").find(trimmed)
-        if (parenMatch != null) {
-            val code = parenMatch.groupValues[1].toIntOrNull()
-            if (code != null && ID3_GENRES.containsKey(code)) {
-                return ID3_GENRES[code]!!
-            }
-        }
-
-        // 2. Check pure numeric format e.g. "13", "145"
-        val numericMatch = Regex("""^\d+$""").find(trimmed)
-        if (numericMatch != null) {
+        // 1. Fast path for numeric format e.g. "13", "145"
+        if (trimmed.all { it.isDigit() }) {
             val code = trimmed.toIntOrNull()
             if (code != null && ID3_GENRES.containsKey(code)) {
                 return ID3_GENRES[code]!!
             }
         }
 
-        // Remove numeric prefix if any
-        trimmed = trimmed.replace(Regex("""^\(\d+\)"""), "").trim()
-        if (trimmed.isBlank()) return "Unknown Genre"
+        // 2. Fast path for parenthesized format e.g. "(13)"
+        if (trimmed.startsWith('(') && trimmed.contains(')')) {
+            val parenMatch = PAREN_NUM_REGEX.find(trimmed)
+            if (parenMatch != null) {
+                val code = parenMatch.groupValues[1].toIntOrNull()
+                if (code != null && ID3_GENRES.containsKey(code)) {
+                    return ID3_GENRES[code]!!
+                }
+                trimmed = trimmed.substring(parenMatch.range.last + 1).trim()
+            }
+        }
 
+        if (trimmed.isBlank()) return "Unknown Genre"
         val lower = trimmed.lowercase()
 
         // Standardize known genre variations
-        return when {
-            lower == "jpop" || lower == "j-pop" || lower == "j pop" -> "J-Pop"
-            lower == "kpop" || lower == "k-pop" || lower == "k pop" -> "K-Pop"
-            lower == "cpop" || lower == "c-pop" || lower == "c pop" -> "C-Pop"
-            lower == "r&b" || lower == "rnb" || lower == "r and b" -> "R&B"
-            lower == "lofi" || lower == "lo-fi" || lower == "lo fi" -> "Lo-Fi"
-            lower == "hip hop" || lower == "hiphop" || lower == "hip-hop" -> "Hip-Hop"
-            lower == "ost" || lower.contains("soundtrack") || lower == "original soundtrack" -> "Soundtrack"
-            lower == "edm" -> "EDM"
-            lower == "pop" -> "Pop"
-            lower == "rock" -> "Rock"
-            lower == "metal" || lower == "heavy metal" -> "Metal"
-            lower == "jazz" -> "Jazz"
-            lower == "blues" -> "Blues"
-            lower == "classical" -> "Classical"
-            lower == "electronic" || lower == "electro" -> "Electronic"
-            lower == "anime" -> "Anime"
-            lower == "vocaloid" -> "Vocaloid"
-            lower == "synthpop" || lower == "synth-pop" -> "Synthpop"
-            lower == "city pop" || lower == "citypop" -> "City Pop"
-            lower == "acoustic" -> "Acoustic"
-            lower == "folk" -> "Folk"
-            lower == "indie" || lower == "indie rock" || lower == "indie pop" -> "Indie"
-            lower == "general" || lower == "all genres" || lower == "unknown" -> "Unknown Genre"
+        return when (lower) {
+            "jpop", "j-pop", "j pop" -> "J-Pop"
+            "kpop", "k-pop", "k pop" -> "K-Pop"
+            "cpop", "c-pop", "c pop" -> "C-Pop"
+            "r&b", "rnb", "r and b" -> "R&B"
+            "lofi", "lo-fi", "lo fi" -> "Lo-Fi"
+            "hip hop", "hiphop", "hip-hop" -> "Hip-Hop"
+            "ost", "original soundtrack" -> "Soundtrack"
+            "edm" -> "EDM"
+            "pop" -> "Pop"
+            "rock" -> "Rock"
+            "metal", "heavy metal" -> "Metal"
+            "jazz" -> "Jazz"
+            "blues" -> "Blues"
+            "classical" -> "Classical"
+            "electronic", "electro" -> "Electronic"
+            "anime" -> "Anime"
+            "vocaloid" -> "Vocaloid"
+            "synthpop", "synth-pop" -> "Synthpop"
+            "city pop", "citypop" -> "City Pop"
+            "acoustic" -> "Acoustic"
+            "folk" -> "Folk"
+            "indie", "indie rock", "indie pop" -> "Indie"
+            "general", "all genres", "unknown" -> "Unknown Genre"
             else -> {
-                // Title-case every word properly
-                trimmed.split(" ").filter { it.isNotBlank() }.joinToString(" ") { word ->
-                    word.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                if (lower.contains("soundtrack")) {
+                    "Soundtrack"
+                } else {
+                    // Title-case every word properly
+                    trimmed.split(" ").filter { it.isNotBlank() }.joinToString(" ") { word ->
+                        word.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                    }
                 }
             }
         }
@@ -127,8 +152,12 @@ object GenreHelper {
      */
     fun splitGenres(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return listOf("Unknown Genre")
-        val delimiterRegex = Regex("""[;/|,]|\s+/\s+|\s+&\s+""")
-        val parts = raw.split(delimiterRegex)
+        // Fast path: if no delimiter exists, normalize directly without regex splitting
+        if (!raw.contains(';') && !raw.contains('/') && !raw.contains('|') && !raw.contains(',') && !raw.contains('&')) {
+            val normalized = normalizeGenre(raw)
+            return listOf(normalized)
+        }
+        val parts = raw.split(DELIMITER_REGEX)
             .map { normalizeGenre(it) }
             .filter { it.isNotBlank() }
             .distinct()
@@ -137,13 +166,13 @@ object GenreHelper {
     }
 
     /**
-     * Check if a song matches a given target genre (supporting multi-genre tags).
+     * Check if a song matches a given target genre (supporting multi-genre tags with fast path).
      */
     fun songMatchesGenre(song: Song, targetGenre: String): Boolean {
         if (targetGenre.equals("Unknown Genre", ignoreCase = true)) {
-            val list = splitGenres(song.genre)
-            return list.contains("Unknown Genre") || list.isEmpty()
+            return song.genre.isBlank() || song.genre.equals("Unknown Genre", ignoreCase = true)
         }
+        if (song.genre.equals(targetGenre, ignoreCase = true)) return true
         val genres = splitGenres(song.genre)
         return genres.any { it.equals(targetGenre, ignoreCase = true) } ||
                 song.genre.contains(targetGenre, ignoreCase = true)
@@ -155,21 +184,21 @@ object GenreHelper {
     fun getGenreGradient(genre: String): List<Color> {
         val lower = genre.lowercase()
         return when {
-            lower.contains("pop") && !lower.contains("k-pop") && !lower.contains("j-pop") -> listOf(Color(0xFFE91E63), Color(0xFF880E4F))
-            lower.contains("j-pop") -> listOf(Color(0xFF00BCD4), Color(0xFF006064))
-            lower.contains("k-pop") -> listOf(Color(0xFFAB47BC), Color(0xFF4A148C))
-            lower.contains("rock") -> listOf(Color(0xFFD32F2F), Color(0xFF3E2723))
-            lower.contains("metal") -> listOf(Color(0xFF455A64), Color(0xFF212121))
-            lower.contains("anime") || lower.contains("vocaloid") -> listOf(Color(0xFFFF4081), Color(0xFF7B1FA2))
-            lower.contains("hip-hop") || lower.contains("rap") -> listOf(Color(0xFFFF6D00), Color(0xFFBF360C))
-            lower.contains("r&b") || lower.contains("soul") -> listOf(Color(0xFFEC407A), Color(0xFFAD1457))
-            lower.contains("jazz") || lower.contains("blues") -> listOf(Color(0xFFFFB300), Color(0xFF4E342E))
-            lower.contains("classical") -> listOf(Color(0xFF5C6BC0), Color(0xFF1A237E))
-            lower.contains("soundtrack") || lower.contains("ost") -> listOf(Color(0xFFFFB74D), Color(0xFFE65100))
-            lower.contains("electronic") || lower.contains("edm") || lower.contains("dance") -> listOf(Color(0xFF7C4DFF), Color(0xFF311B92))
-            lower.contains("lo-fi") || lower.contains("ambient") || lower.contains("chill") -> listOf(Color(0xFF26A69A), Color(0xFF004D40))
-            lower.contains("acoustic") || lower.contains("folk") -> listOf(Color(0xFF8D6E63), Color(0xFF3E2723))
-            lower.contains("indie") -> listOf(Color(0xFF66BB6A), Color(0xFF1B5E20))
+            lower.contains("pop") && !lower.contains("k-pop") && !lower.contains("j-pop") -> GRAD_POP
+            lower.contains("j-pop") -> GRAD_JPOP
+            lower.contains("k-pop") -> GRAD_KPOP
+            lower.contains("rock") -> GRAD_ROCK
+            lower.contains("metal") -> GRAD_METAL
+            lower.contains("anime") || lower.contains("vocaloid") -> GRAD_ANIME
+            lower.contains("hip-hop") || lower.contains("rap") -> GRAD_HIPHOP
+            lower.contains("r&b") || lower.contains("soul") -> GRAD_RNB
+            lower.contains("jazz") || lower.contains("blues") -> GRAD_JAZZ
+            lower.contains("classical") -> GRAD_CLASSICAL
+            lower.contains("soundtrack") || lower.contains("ost") -> GRAD_SOUNDTRACK
+            lower.contains("electronic") || lower.contains("edm") || lower.contains("dance") -> GRAD_ELECTRONIC
+            lower.contains("lo-fi") || lower.contains("ambient") || lower.contains("chill") -> GRAD_LOFI
+            lower.contains("acoustic") || lower.contains("folk") -> GRAD_ACOUSTIC
+            lower.contains("indie") -> GRAD_INDIE
             else -> {
                 // Deterministic gradient from genre name hash
                 val hash = kotlin.math.abs(genre.hashCode())
