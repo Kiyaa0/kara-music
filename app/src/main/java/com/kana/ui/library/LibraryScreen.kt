@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -172,6 +173,28 @@ fun LibraryScreen(
             }
             else -> {
                 val pullRefreshState = rememberPullToRefreshState()
+                val tabs = remember { listOf(MainNavTab.HOME, MainNavTab.LIBRARY, MainNavTab.SEARCH, MainNavTab.SETTINGS) }
+                val pagerState = rememberPagerState(initialPage = currentTab.ordinal) { tabs.size }
+
+                LaunchedEffect(currentTab) {
+                    if (pagerState.currentPage != currentTab.ordinal) {
+                        pagerState.animateScrollToPage(
+                            page = currentTab.ordinal,
+                            animationSpec = spring(
+                                dampingRatio = 0.85f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                    }
+                }
+
+                LaunchedEffect(pagerState.currentPage) {
+                    val targetTab = tabs[pagerState.currentPage]
+                    if (targetTab != currentTab) {
+                        onNavigateToTab(targetTab)
+                    }
+                }
+
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh = onRefresh,
@@ -187,52 +210,30 @@ fun LibraryScreen(
                         )
                     }
                 ) {
-                    AnimatedContent(
-                        targetState = currentTab,
-                    transitionSpec = {
-                        val slideOffset = { width: Int -> (width * 0.10f).roundToInt() }
-                        val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-                        val exitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
-
-                        if (targetState.ordinal > initialState.ordinal) {
-                            (slideInHorizontally(
-                                animationSpec = tween(durationMillis = 180, easing = enterEasing),
-                                initialOffsetX = slideOffset
-                            ) + fadeIn(animationSpec = tween(durationMillis = 140))).togetherWith(
-                                slideOutHorizontally(
-                                    animationSpec = tween(durationMillis = 150, easing = exitEasing),
-                                    targetOffsetX = { -slideOffset(it) }
-                                ) + fadeOut(animationSpec = tween(durationMillis = 110))
-                            )
-                        } else {
-                            (slideInHorizontally(
-                                animationSpec = tween(durationMillis = 180, easing = enterEasing),
-                                initialOffsetX = { -slideOffset(it) }
-                            ) + fadeIn(animationSpec = tween(durationMillis = 140))).togetherWith(
-                                slideOutHorizontally(
-                                    animationSpec = tween(durationMillis = 150, easing = exitEasing),
-                                    targetOffsetX = slideOffset
-                                ) + fadeOut(animationSpec = tween(durationMillis = 110))
-                            )
-                        }
-                    },
-                    label = "TabContentDirectionalTransition"
-                ) { tab ->
-                    when (tab) {
-                        MainNavTab.HOME -> {
-                            HomeView(
-                                songs = songs,
-                                albums = albums,
-                                currentPlayingUri = currentPlayingUri,
-                                thumbnailLoader = thumbnailLoader,
-                                onSongClick = { s ->
-                                    val idx = songs.indexOf(s).coerceAtLeast(0)
-                                    onPlaySongList(songs, idx)
-                                },
-                                onAlbumClick = onAlbumClick
-                            )
-                        }
-                        MainNavTab.LIBRARY -> {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = (librarySubView == LibrarySubView.Root),
+                        beyondViewportPageCount = 1
+                    ) { page ->
+                        when (tabs[page]) {
+                            MainNavTab.HOME -> {
+                                HomeView(
+                                    songs = songs,
+                                    albums = albums,
+                                    recentlyPlayedSongs = recentlyPlayedSongs,
+                                    mostPlayedSongs = mostPlayedSongs,
+                                    currentPlayingUri = currentPlayingUri,
+                                    thumbnailLoader = thumbnailLoader,
+                                    currentLanguage = currentLanguage,
+                                    onSongClick = { s ->
+                                        val idx = songs.indexOf(s).coerceAtLeast(0)
+                                        onPlaySongList(songs, idx)
+                                    },
+                                    onAlbumClick = onAlbumClick
+                                )
+                            }
+                            MainNavTab.LIBRARY -> {
                             AnimatedContent(
                                 targetState = librarySubView,
                                 transitionSpec = {
@@ -2437,24 +2438,149 @@ private fun SongsAndSearchView(
 }
 
 @Composable
+private fun QuickAccessCard(
+    song: Song,
+    isPlaying: Boolean,
+    thumbnailLoader: ThumbnailLoader?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardBg = if (KanaTheme.colors.isLight) {
+        Color(0xFFEFEFF2).copy(alpha = 0.92f)
+    } else {
+        Color(0xFF262628).copy(alpha = 0.75f)
+    }
+
+    Row(
+        modifier = modifier
+            .height(56.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(cardBg)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Square cover art flush to left
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp))
+        ) {
+            CoverArt(
+                artworkUri = song.artworkUri ?: song.mediaUri,
+                thumbnailLoader = thumbnailLoader,
+                cornerRadius = 0.dp,
+                sizeDp = 112,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Title in the middle
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = song.title,
+                style = KanaTheme.typography.body.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 15.sp
+                ),
+                color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Instant Play Button on the right
+        Box(
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isPlaying) KanaTheme.colors.accent
+                    else if (KanaTheme.colors.isLight) Color.Black.copy(alpha = 0.08f)
+                    else Color.White.copy(alpha = 0.12f)
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(
+                    id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+                ),
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = if (isPlaying) {
+                    if (KanaTheme.colors.isLight) Color.White else Color.Black
+                } else {
+                    KanaTheme.colors.onBackground
+                },
+                modifier = Modifier.size(13.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun HomeView(
     songs: List<Song>,
     albums: List<Album>,
+    recentlyPlayedSongs: List<Song> = emptyList(),
+    mostPlayedSongs: List<Song> = emptyList(),
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
+    currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit
 ) {
-    val featuredSongs = remember(songs) {
-        if (songs.size <= 8) songs
-        else songs.take(8)
+    // 6-Card Quick Access items (Spotify-style): prioritize most played, then recently played, fallback to songs
+    val quickSongs = remember(mostPlayedSongs, recentlyPlayedSongs, songs) {
+        val list = mutableListOf<Song>()
+        for (s in mostPlayedSongs) {
+            if (list.none { it.id == s.id }) list.add(s)
+            if (list.size == 6) break
+        }
+        if (list.size < 6) {
+            for (s in recentlyPlayedSongs) {
+                if (list.none { it.id == s.id }) list.add(s)
+                if (list.size == 6) break
+            }
+        }
+        if (list.size < 6) {
+            for (s in songs) {
+                if (list.none { it.id == s.id }) list.add(s)
+                if (list.size == 6) break
+            }
+        }
+        list.take(6)
+    }
+
+    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+    val greeting = remember(currentLanguage, hour) {
+        if (currentLanguage == AppLanguage.INDONESIAN) {
+            when (hour) {
+                in 4..11 -> "Selamat Pagi"
+                in 12..14 -> "Selamat Siang"
+                in 15..18 -> "Selamat Sore"
+                else -> "Selamat Malam"
+            }
+        } else {
+            when (hour) {
+                in 4..11 -> "Good morning"
+                in 12..17 -> "Good afternoon"
+                else -> "Good evening"
+            }
+        }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
-        // 1. Header: "Home"
+        // 1. Header: Sapaan Waktu Spotify
         item {
             Box(
                 modifier = Modifier
@@ -2462,9 +2588,9 @@ private fun HomeView(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(
-                    text = stringResource(id = R.string.home),
+                    text = greeting,
                     style = KanaTheme.typography.titleScreen.copy(
-                        fontSize = 32.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = KanaTheme.colors.onBackground
@@ -2472,174 +2598,33 @@ private fun HomeView(
             }
         }
 
-        // 2. Featured Horizontal Carousel (Slide Left / Right like NowPlaying)
-        if (featuredSongs.isNotEmpty()) {
-            item {
-                Column(
+        // 2. Grid 6 Kartu Cepat (2 Kolom x 3 Baris) — Ciri Khas Spotify!
+        if (quickSongs.isNotEmpty()) {
+            val rows = quickSongs.chunked(2)
+            items(rows) { pair ->
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val pagerState = rememberPagerState(pageCount = { featuredSongs.size })
-
-                    HorizontalPager(
-                        state = pagerState,
-                        contentPadding = PaddingValues(horizontal = 36.dp),
-                        pageSpacing = 14.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(230.dp)
-                    ) { page ->
-                        val song = featuredSongs[page]
+                    pair.forEach { song ->
                         val isPlaying = song.mediaUri == currentPlayingUri
-                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
-                        val scale = 1f - (pageOffset * 0.10f).coerceIn(0f, 0.20f)
-                        val alpha = 1f - (pageOffset * 0.35f).coerceIn(0f, 0.50f)
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                    this.alpha = alpha
-                                }
-                                .shadow(elevation = 10.dp, shape = RoundedCornerShape(22.dp))
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(KanaTheme.colors.surfaceElevated)
-                                .clickable { onSongClick(song) }
-                        ) {
-                            // Full-bleed album/track cover artwork
-                            CoverArt(
-                                artworkUri = song.artworkUri ?: song.mediaUri,
-                                thumbnailLoader = thumbnailLoader,
-                                cornerRadius = 22.dp,
-                                sizeDp = 400,
-                                modifier = Modifier.fillMaxSize()
-                            )
-
-                            // Bottom Gradient Scrim for readable title & artist
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0.0f to Color.Transparent,
-                                            0.45f to Color.Black.copy(alpha = 0.20f),
-                                            1.0f to Color.Black.copy(alpha = 0.88f)
-                                        )
-                                    )
-                            )
-
-                            // Top Spotlight Badge
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(14.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.Black.copy(alpha = 0.45f))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_play),
-                                        contentDescription = null,
-                                        tint = KanaTheme.colors.accent,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = if (isPlaying) "NOW PLAYING" else "FEATURED",
-                                        style = KanaTheme.typography.caption.copy(
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.8.sp
-                                        ),
-                                        color = if (isPlaying) KanaTheme.colors.accent else Color.White
-                                    )
-                                }
-                            }
-
-                            // Bottom Track Info + Floating Play Button
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = song.title,
-                                        style = KanaTheme.typography.titleNowPlaying.copy(
-                                            fontSize = 17.sp,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = if (isPlaying) KanaTheme.colors.accent else Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "${song.artist} • ${song.album}",
-                                        style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
-                                        color = Color.White.copy(alpha = 0.80f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                // Play / Playing Button
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(KanaTheme.colors.accent),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                                        contentDescription = "Play",
-                                        tint = if (KanaTheme.colors.isLight) Color.White else Color.Black,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
+                        QuickAccessCard(
+                            song = song,
+                            isPlaying = isPlaying,
+                            thumbnailLoader = thumbnailLoader,
+                            onClick = { onSongClick(song) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-
-                    // Smooth animated indicator dots
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(featuredSongs.size) { index ->
-                            val isSelected = pagerState.currentPage == index
-                            val width by animateDpAsState(
-                                targetValue = if (isSelected) 22.dp else 6.dp,
-                                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-                                label = "IndicatorWidth"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .height(5.dp)
-                                    .width(width)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(
-                                        if (isSelected) KanaTheme.colors.accent
-                                        else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.30f)
-                                    )
-                            )
-                        }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
+            }
+            item {
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
 
@@ -2657,7 +2642,7 @@ private fun HomeView(
                 )
             }
 
-            items(songs.drop(if (songs.size > 8) 4 else 0).take(10)) { song ->
+            items(songs.drop(if (songs.size > 8) 6 else 0).take(10)) { song ->
                 val isPlaying = song.mediaUri == currentPlayingUri
                 Row(
                     modifier = Modifier
