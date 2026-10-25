@@ -39,6 +39,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -184,25 +186,46 @@ fun LibraryScreen(
                 val pullRefreshState = rememberPullToRefreshState()
                 val tabs = remember { listOf(MainNavTab.HOME, MainNavTab.LIBRARY, MainNavTab.SEARCH, MainNavTab.SETTINGS) }
                 val pagerState = rememberPagerState(initialPage = currentTab.ordinal) { tabs.size }
+                var isProgrammaticScroll by remember { mutableStateOf(false) }
 
+                // Sinkronisasi navigasi tombol tab ke pager secara mulus tanpa terinterupsi
                 LaunchedEffect(currentTab) {
                     if (pagerState.currentPage != currentTab.ordinal) {
-                        pagerState.animateScrollToPage(
-                            page = currentTab.ordinal,
-                            animationSpec = spring(
-                                dampingRatio = 0.85f,
-                                stiffness = Spring.StiffnessMediumLow
+                        isProgrammaticScroll = true
+                        try {
+                            pagerState.animateScrollToPage(
+                                page = currentTab.ordinal,
+                                animationSpec = tween(
+                                    durationMillis = 280,
+                                    easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+                                )
                             )
-                        )
+                        } finally {
+                            isProgrammaticScroll = false
+                        }
                     }
                 }
 
-                LaunchedEffect(pagerState.currentPage) {
-                    val targetTab = tabs[pagerState.currentPage]
-                    if (targetTab != currentTab) {
-                        onNavigateToTab(targetTab)
-                    }
+                // Sinkronisasi swipe manual jari ke tombol navigasi setelah halaman berhenti (settled)
+                LaunchedEffect(pagerState) {
+                    snapshotFlow { pagerState.settledPage }
+                        .collect { settledPage ->
+                            if (!isProgrammaticScroll) {
+                                val targetTab = tabs[settledPage]
+                                if (targetTab != currentTab) {
+                                    onNavigateToTab(targetTab)
+                                }
+                            }
+                        }
                 }
+
+                val flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapAnimationSpec = spring(
+                        dampingRatio = 0.92f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
 
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
@@ -223,7 +246,8 @@ fun LibraryScreen(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = (librarySubView == LibrarySubView.Root),
-                        beyondViewportPageCount = 1
+                        beyondViewportPageCount = 3,
+                        flingBehavior = flingBehavior
                     ) { page ->
                         when (tabs[page]) {
                             MainNavTab.HOME -> {
