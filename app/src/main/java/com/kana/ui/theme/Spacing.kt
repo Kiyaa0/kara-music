@@ -21,7 +21,10 @@ data class KanaSpacing(
     val screenHorizontalSheet: Dp = 16.dp,
     
     // Touch target
-    val minTouchTarget: Dp = 48.dp
+    val minTouchTarget: Dp = 48.dp,
+
+    // Bottom padding for scrollable lists so the last item is never hidden behind floating MiniPlayer + KanaBottomNav
+    val bottomListScrollPadding: Dp = 210.dp
 )
 
 val LocalKanaSpacing = staticCompositionLocalOf { KanaSpacing() }

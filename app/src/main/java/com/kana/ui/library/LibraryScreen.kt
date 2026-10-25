@@ -42,6 +42,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -94,6 +98,7 @@ sealed class LibrarySubView {
     data class FolderDetail(val folderName: String) : LibrarySubView()
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     currentTab: MainNavTab,
@@ -103,6 +108,8 @@ fun LibraryScreen(
     recentlyPlayedSongs: List<Song> = emptyList(),
     mostPlayedSongs: List<Song> = emptyList(),
     isLoading: Boolean,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     hasPermission: Boolean,
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
@@ -149,7 +156,7 @@ fun LibraryScreen(
             !hasPermission -> {
                 PermissionRequiredView(onRequestPermission = onRequestPermission)
             }
-            isLoading -> {
+            isLoading && songs.isEmpty() -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -158,8 +165,24 @@ fun LibraryScreen(
                 }
             }
             else -> {
-                AnimatedContent(
-                    targetState = currentTab,
+                val pullRefreshState = rememberPullToRefreshState()
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
+                    state = pullRefreshState,
+                    modifier = Modifier.fillMaxSize(),
+                    indicator = {
+                        PullToRefreshDefaults.Indicator(
+                            state = pullRefreshState,
+                            isRefreshing = isRefreshing,
+                            containerColor = KanaTheme.colors.surfaceElevated,
+                            color = KanaTheme.colors.accent,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                    }
+                ) {
+                    AnimatedContent(
+                        targetState = currentTab,
                     transitionSpec = {
                         val slideOffset = { width: Int -> (width * 0.10f).roundToInt() }
                         val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
@@ -435,6 +458,7 @@ fun LibraryScreen(
         }
     }
 }
+}
 
 @Composable
 private fun LibraryHomeView(
@@ -470,7 +494,7 @@ private fun LibraryHomeView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         // 1. Header: "Library"
         item {
@@ -915,7 +939,7 @@ private fun PlaylistsView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
             SubViewHeader(
@@ -1178,7 +1202,7 @@ private fun PlaylistDetailView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
             SubViewHeader(
@@ -1338,7 +1362,7 @@ private fun ArtistsListView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
             SubViewHeader(title = stringResource(id = R.string.artists), onBackClick = onBackClick)
@@ -1411,7 +1435,7 @@ private fun ArtistDetailView(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
             SubViewHeader(title = artistName, onBackClick = onBackClick)
@@ -1522,7 +1546,7 @@ private fun GenresListView(
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = KanaTheme.spacing.bottomListScrollPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize()
@@ -1643,7 +1667,7 @@ private fun GenreDetailView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
             Box(
@@ -1907,7 +1931,7 @@ private fun FoldersListView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
             SubViewHeader(title = stringResource(id = R.string.folders), onBackClick = onBackClick)
@@ -1966,7 +1990,7 @@ private fun SimpleSongsListView(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
             SubViewHeader(title = title, onBackClick = onBackClick)
@@ -2102,7 +2126,7 @@ fun AlbumsView(
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = KanaTheme.spacing.bottomListScrollPadding),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize()
@@ -2248,7 +2272,7 @@ private fun SongsAndSearchView(
         Spacer(modifier = Modifier.height(16.dp))
 
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 120.dp),
+            contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding),
             modifier = Modifier.fillMaxSize()
         ) {
             if (filteredAlbums.isNotEmpty()) {
@@ -2365,7 +2389,7 @@ private fun HomeView(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp)
+        contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
             Box(

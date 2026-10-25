@@ -65,7 +65,7 @@ fun SettingsView(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             top = 16.dp,
-            bottom = 120.dp,
+            bottom = KanaTheme.spacing.bottomListScrollPadding,
             start = 16.dp,
             end = 16.dp
         ),

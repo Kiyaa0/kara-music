@@ -29,7 +29,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val scope = rememberCoroutineScope()
             val mode by settingsRepo.appearanceMode.collectAsStateWithLifecycle()
             val songs by mediaStoreRepo.songs.collectAsStateWithLifecycle()
             val albums by mediaStoreRepo.albums.collectAsStateWithLifecycle()
@@ -234,7 +237,13 @@ class MainActivity : ComponentActivity() {
                             recentlyPlayedSongs = recentlyPlayedSongs,
                             mostPlayedSongs = mostPlayedSongs,
                             isLoading = isLoading,
-                        hasPermission = hasPermission,
+                            isRefreshing = isLoading && songs.isNotEmpty(),
+                            onRefresh = {
+                                scope.launch {
+                                    mediaStoreRepo.loadLibrary(forceScan = true)
+                                }
+                            },
+                            hasPermission = hasPermission,
                         currentPlayingUri = playerState.mediaUri,
                         thumbnailLoader = thumbnailLoader,
                         onRequestPermission = {

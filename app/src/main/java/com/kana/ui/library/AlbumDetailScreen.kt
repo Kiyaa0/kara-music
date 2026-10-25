@@ -62,7 +62,7 @@ fun AlbumDetailScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 120.dp)
+            contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
         ) {
             // Hero Album Header
             item {

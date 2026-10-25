@@ -7,6 +7,9 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +27,102 @@ class MediaStoreRepository(private val context: Context) {
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    suspend fun loadLibrary() = withContext(Dispatchers.IO) {
+    init {
+        loadCachedLibrary()
+    }
+
+    private fun loadCachedLibrary() {
+        try {
+            val file = File(context.filesDir, "library_cache.json")
+            if (!file.exists()) return
+            val text = file.readText()
+            if (text.isBlank()) return
+            val arr = JSONArray(text)
+            val cachedSongs = ArrayList<Song>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val id = obj.getLong("id")
+                val title = obj.getString("title")
+                val artist = obj.getString("artist")
+                val album = obj.getString("album")
+                val albumId = obj.getLong("albumId")
+                val durationMs = obj.getLong("durationMs")
+                val mediaUriStr = obj.getString("mediaUri")
+                val artworkUriStr = if (obj.has("artworkUri") && !obj.isNull("artworkUri")) obj.getString("artworkUri") else null
+                val genre = obj.optString("genre", "All Genres")
+                val folder = obj.optString("folder", "Music")
+
+                val mediaUri = Uri.parse(mediaUriStr)
+                val artworkUri = if (!artworkUriStr.isNullOrEmpty()) Uri.parse(artworkUriStr) else mediaUri
+
+                cachedSongs.add(
+                    Song(
+                        id = id,
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        albumId = albumId,
+                        durationMs = durationMs,
+                        mediaUri = mediaUri,
+                        artworkUri = artworkUri,
+                        genre = genre,
+                        folder = folder
+                    )
+                )
+            }
+            if (cachedSongs.isNotEmpty()) {
+                _songs.value = cachedSongs
+                _albums.value = buildAlbums(cachedSongs)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun saveLibraryToCache(songs: List<Song>) {
+        try {
+            val file = File(context.filesDir, "library_cache.json")
+            val arr = JSONArray()
+            for (song in songs) {
+                val obj = JSONObject()
+                obj.put("id", song.id)
+                obj.put("title", song.title)
+                obj.put("artist", song.artist)
+                obj.put("album", song.album)
+                obj.put("albumId", song.albumId)
+                obj.put("durationMs", song.durationMs)
+                obj.put("mediaUri", song.mediaUri.toString())
+                song.artworkUri?.let { obj.put("artworkUri", it.toString()) }
+                obj.put("genre", song.genre)
+                obj.put("folder", song.folder)
+                arr.put(obj)
+            }
+            file.writeText(arr.toString())
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun buildAlbums(songs: List<Song>): List<Album> {
+        return songs.groupBy { it.albumId }
+            .map { (_, songList) ->
+                val sortedSongs = songList.sortedBy { it.title }
+                val topSong = sortedSongs.first()
+                Album(
+                    id = topSong.albumId,
+                    title = topSong.album,
+                    artist = topSong.artist,
+                    songs = sortedSongs,
+                    artworkUri = topSong.mediaUri
+                )
+            }
+            .sortedBy { it.title }
+    }
+
+    suspend fun loadLibrary(forceScan: Boolean = false) = withContext(Dispatchers.IO) {
+        if (!forceScan && _songs.value.isNotEmpty()) {
+            return@withContext
+        }
         _isLoading.value = true
         try {
             val loadedSongs = mutableListOf<Song>()
@@ -173,22 +271,8 @@ class MediaStoreRepository(private val context: Context) {
             }
 
             _songs.value = loadedSongs
-
-            val loadedAlbums = loadedSongs.groupBy { it.albumId }
-                .map { (_, songList) ->
-                    val sortedSongs = songList.sortedBy { it.title }
-                    val topSong = sortedSongs.first()
-                    Album(
-                        id = topSong.albumId,
-                        title = topSong.album,
-                        artist = topSong.artist,
-                        songs = sortedSongs,
-                        artworkUri = topSong.mediaUri
-                    )
-                }
-                .sortedBy { it.title }
-
-            _albums.value = loadedAlbums
+            _albums.value = buildAlbums(loadedSongs)
+            saveLibraryToCache(loadedSongs)
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
