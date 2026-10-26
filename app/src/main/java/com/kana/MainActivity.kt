@@ -194,10 +194,19 @@ class MainActivity : ComponentActivity() {
                 selectedAlbum = null
             }
 
-            fun playSongList(list: List<Song>, startIndex: Int, sourcePlaylist: CustomPlaylist? = null) {
+            fun playSongList(
+                list: List<Song>,
+                startIndex: Int,
+                sourcePlaylist: CustomPlaylist? = null,
+                startWithShuffle: Boolean = false
+            ) {
                 if (list.isEmpty()) return
                 val validIndex = startIndex.coerceIn(0, list.lastIndex)
-                val targetSong = list[validIndex]
+                val targetSong = if (startWithShuffle && startIndex == 0) {
+                    list.random()
+                } else {
+                    list[validIndex]
+                }
                 playHistoryRepo.recordPlay(targetSong.mediaUri.toString())
 
                 if (sourcePlaylist != null) {
@@ -206,7 +215,8 @@ class MainActivity : ComponentActivity() {
                 } else {
                     activePlaylistId = null
                 }
-                playerController.playSongList(list, validIndex)
+                val targetIdx = list.indexOf(targetSong).coerceAtLeast(0)
+                playerController.playSongList(list, targetIdx, startWithShuffle = startWithShuffle)
                 showNowPlaying = true
             }
 
@@ -261,11 +271,11 @@ class MainActivity : ComponentActivity() {
                             val index = songs.indexOf(song).coerceAtLeast(0)
                             playSongList(songs, index)
                         },
-                        onPlaySongList = { list, index ->
-                            playSongList(list, index)
+                        onPlaySongList = { list, index, startWithShuffle ->
+                            playSongList(list, index, startWithShuffle = startWithShuffle)
                         },
-                        onPlaySongListWithPlaylist = { list, index, sourcePl ->
-                            playSongList(list, index, sourcePlaylist = sourcePl)
+                        onPlaySongListWithPlaylist = { list, index, sourcePl, startWithShuffle ->
+                            playSongList(list, index, sourcePlaylist = sourcePl, startWithShuffle = startWithShuffle)
                         },
                         onAlbumClick = { album ->
                             selectedAlbum = album
@@ -340,7 +350,7 @@ class MainActivity : ComponentActivity() {
                                     playSongList(album.songs, 0)
                                 },
                                 onShuffleAll = {
-                                    playSongList(album.songs.shuffled(), 0)
+                                    playSongList(album.songs, 0, startWithShuffle = true)
                                 },
                                 onBackClick = { selectedAlbum = null },
                                 onSongOptions = { song ->
@@ -513,8 +523,7 @@ class MainActivity : ComponentActivity() {
                             thumbnailLoader = thumbnailLoader,
                             activePlaylistName = activePlaylist?.name,
                             onSongClick = { idx: Int, _: Song ->
-                                val list = if (currentQueue.isNotEmpty()) currentQueue else songs
-                                playSongList(list, idx, sourcePlaylist = activePlaylist)
+                                playerController.seekToQueueIndex(idx)
                             },
                             onSongOptions = { song ->
                                 songForActionSheet = song

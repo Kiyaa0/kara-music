@@ -51,6 +51,7 @@ import com.kana.library.ThumbnailLoader
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -72,7 +73,7 @@ fun SongRowItem(
     val density = LocalDensity.current
     val view = LocalView.current
     val swipeThresholdPx = with(density) { 76.dp.toPx() }
-    val maxDragPx = with(density) { 130.dp.toPx() }
+    val maxDragPx = with(density) { 140.dp.toPx() }
     var hasHapticTriggered by remember { mutableStateOf(false) }
 
     Box(
@@ -81,34 +82,28 @@ fun SongRowItem(
             .height(64.dp)
             .clip(RoundedCornerShape(12.dp))
     ) {
-        // --- Layer 1: Swipe Action Background (Vibrant Green with Queue Icon) ---
+        // --- Layer 1: Swipe Action Background (Vibrant Green on the right side) ---
         val currentOffset = dragOffsetX.value
-        val progress = (currentOffset / swipeThresholdPx).coerceIn(0f, 1f)
+        val isSwipingLeft = currentOffset < -2f
+        val absOffset = abs(currentOffset)
+        val progress = (absOffset / swipeThresholdPx).coerceIn(0f, 1f)
 
-        if (currentOffset > 2f) {
+        if (isSwipingLeft) {
             val greenBg = Color(0xFF10B981) // Modern Vibrant Emerald Green
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(greenBg)
-                    .padding(start = 20.dp),
-                contentAlignment = Alignment.CenterStart
+                    .padding(end = 20.dp),
+                contentAlignment = Alignment.CenterEnd
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.graphicsLayer {
                         alpha = progress
-                        scaleX = 0.8f + (progress * 0.2f)
-                        scaleY = 0.8f + (progress * 0.2f)
                     }
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_queue),
-                        contentDescription = "Tambahkan ke Antrian",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                    )
                     Text(
                         text = "Antrian",
                         style = KanaTheme.typography.titleItem.copy(
@@ -116,6 +111,12 @@ fun SongRowItem(
                             fontSize = 13.sp
                         ),
                         color = Color.White
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_queue),
+                        contentDescription = "Tambahkan ke Antrian",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -134,38 +135,47 @@ fun SongRowItem(
                         },
                         onDragEnd = {
                             val finalOffset = dragOffsetX.value
+                            val absFinal = abs(finalOffset)
                             coroutineScope.launch {
-                                if (finalOffset >= swipeThresholdPx) {
+                                if (absFinal >= swipeThresholdPx) {
                                     onSwipeToQueue()
                                     try {
                                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                     } catch (_: Exception) {}
                                 }
+                                // Smooth return with NO bounce
                                 dragOffsetX.animateTo(
                                     targetValue = 0f,
                                     animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium
                                     )
                                 )
                             }
                         },
                         onDragCancel = {
                             coroutineScope.launch {
-                                dragOffsetX.animateTo(0f)
+                                dragOffsetX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                )
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
-                            // Allow dragging only to the right (positive offset)
-                            if (dragAmount > 0f || dragOffsetX.value > 0f) {
+                            // Allow dragging to the left (negative offset)
+                            if (dragAmount < 0f || dragOffsetX.value < 0f) {
                                 change.consume()
-                                val nextOffset = (dragOffsetX.value + dragAmount).coerceIn(0f, maxDragPx)
-                                if (nextOffset >= swipeThresholdPx && !hasHapticTriggered) {
+                                val nextOffset = (dragOffsetX.value + dragAmount).coerceIn(-maxDragPx, 0f)
+                                val currentAbs = abs(nextOffset)
+                                if (currentAbs >= swipeThresholdPx && !hasHapticTriggered) {
                                     hasHapticTriggered = true
                                     try {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     } catch (_: Exception) {}
-                                } else if (nextOffset < swipeThresholdPx) {
+                                } else if (currentAbs < swipeThresholdPx) {
                                     hasHapticTriggered = false
                                 }
                                 coroutineScope.launch {

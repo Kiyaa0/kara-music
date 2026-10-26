@@ -138,8 +138,8 @@ fun LibraryScreen(
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit,
     onNavigateToTab: (MainNavTab) -> Unit,
-    onPlaySongList: (List<Song>, Int) -> Unit = { list, idx -> onSongClick(list[idx]) },
-    onPlaySongListWithPlaylist: (List<Song>, Int, CustomPlaylist?) -> Unit = { list, idx, _ -> onPlaySongList(list, idx) },
+    onPlaySongList: (List<Song>, Int, Boolean) -> Unit = { list, idx, _ -> onSongClick(list[idx]) },
+    onPlaySongListWithPlaylist: (List<Song>, Int, CustomPlaylist?, Boolean) -> Unit = { list, idx, _, shuffle -> onPlaySongList(list, idx, shuffle) },
     onCreatePlaylist: (String) -> Unit = {},
     onDeletePlaylist: (String) -> Unit = {},
     onAddSongToPlaylist: (String, String) -> Unit = { _, _ -> },
@@ -158,6 +158,13 @@ fun LibraryScreen(
     onToggleDirectOutput: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    fun playSongs(list: List<Song>, idx: Int, shuffle: Boolean = false) {
+        onPlaySongList(list, idx, shuffle)
+    }
+    fun playSongsWithPlaylist(list: List<Song>, idx: Int, pl: CustomPlaylist?, shuffle: Boolean = false) {
+        onPlaySongListWithPlaylist(list, idx, pl, shuffle)
+    }
+
     // Intercept back navigation when browsing inside Library sub-views
     BackHandler(enabled = currentTab == MainNavTab.LIBRARY && librarySubView != LibrarySubView.Root) {
         onSubViewChange(
@@ -271,7 +278,7 @@ fun LibraryScreen(
                                     currentLanguage = currentLanguage,
                                     onSongClick = { s ->
                                         val idx = songs.indexOf(s).coerceAtLeast(0)
-                                        onPlaySongList(songs, idx)
+                                        playSongs(songs, idx)
                                     },
                                     onAlbumClick = onAlbumClick
                                 )
@@ -331,15 +338,15 @@ fun LibraryScreen(
                                                 genreSummaries = genreSummaries,
                                                 onSongClick = { s ->
                                                     val idx = songs.indexOf(s).coerceAtLeast(0)
-                                                    onPlaySongList(songs, idx)
+                                                    playSongs(songs, idx)
                                                 },
                                                 onRecentlyPlayedClick = { s ->
                                                     val idx = recentlyPlayedSongs.indexOf(s).coerceAtLeast(0)
-                                                    onPlaySongList(recentlyPlayedSongs, idx)
+                                                    playSongs(recentlyPlayedSongs, idx)
                                                 },
                                                 onMostPlayedClick = { s ->
                                                     val idx = mostPlayedSongs.indexOf(s).coerceAtLeast(0)
-                                                    onPlaySongList(mostPlayedSongs, idx)
+                                                    playSongs(mostPlayedSongs, idx)
                                                 },
                                                 onAlbumClick = onAlbumClick,
                                                 onOpenSubView = { onSubViewChange(it) }
@@ -373,10 +380,13 @@ fun LibraryScreen(
                                             onBackClick = { onSubViewChange(LibrarySubView.Playlists) },
                                             onSongClick = { s ->
                                                 val idx = plSongs.indexOf(s).coerceAtLeast(0)
-                                                onPlaySongListWithPlaylist(plSongs, idx, currentPl)
+                                                playSongsWithPlaylist(plSongs, idx, currentPl)
                                             },
                                             onPlayAll = { plList ->
-                                                if (plList.isNotEmpty()) onPlaySongListWithPlaylist(plList, 0, currentPl)
+                                                if (plList.isNotEmpty()) playSongsWithPlaylist(plList, 0, currentPl, false)
+                                            },
+                                            onShuffleAll = { plList ->
+                                                if (plList.isNotEmpty()) playSongsWithPlaylist(plList, 0, currentPl, true)
                                             },
                                             onAddSong = { uri -> onAddSongToPlaylist(currentPl.id, uri) },
                                             onRemoveSong = { uri -> onRemoveSongFromPlaylist(currentPl.id, uri) },
@@ -405,7 +415,7 @@ fun LibraryScreen(
                                             onBackClick = { onSubViewChange(LibrarySubView.Artists) },
                                             onSongClick = { s ->
                                                 val idx = artistSongs.indexOf(s).coerceAtLeast(0)
-                                                onPlaySongList(artistSongs, idx)
+                                                playSongs(artistSongs, idx)
                                             },
                                             onAlbumClick = onAlbumClick,
                                             onSongOptions = { s -> onSongOptions(s, null) },
@@ -453,13 +463,13 @@ fun LibraryScreen(
                                             onBackClick = { onSubViewChange(LibrarySubView.Genres) },
                                             onSongClick = { s ->
                                                 val idx = genreSongs.indexOf(s).coerceAtLeast(0)
-                                                onPlaySongList(genreSongs, idx)
+                                                playSongs(genreSongs, idx)
                                             },
                                             onPlayAll = {
-                                                if (genreSongs.isNotEmpty()) onPlaySongList(genreSongs, 0)
+                                                if (genreSongs.isNotEmpty()) playSongs(genreSongs, 0, false)
                                             },
                                             onShuffleAll = {
-                                                if (genreSongs.isNotEmpty()) onPlaySongList(genreSongs.shuffled(), 0)
+                                                if (genreSongs.isNotEmpty()) playSongs(genreSongs, 0, true)
                                             },
                                             onAlbumClick = onAlbumClick,
                                             onArtistClick = { artistName ->
@@ -488,7 +498,7 @@ fun LibraryScreen(
                                             onBackClick = { onSubViewChange(LibrarySubView.Folders) },
                                             onSongClick = { s ->
                                                 val idx = folderSongs.indexOf(s).coerceAtLeast(0)
-                                                onPlaySongList(folderSongs, idx)
+                                                playSongs(folderSongs, idx)
                                             },
                                             onSongOptions = { s -> onSongOptions(s, null) },
                                             onSwipeToQueue = onSwipeToQueue
@@ -505,7 +515,7 @@ fun LibraryScreen(
                                 thumbnailLoader = thumbnailLoader,
                                 onSongClick = { s ->
                                     val idx = songs.indexOf(s).coerceAtLeast(0)
-                                    onPlaySongList(songs, idx)
+                                    playSongs(songs, idx)
                                 },
                                 onAlbumClick = onAlbumClick,
                                 onSongOptions = { s -> onSongOptions(s, null) },
@@ -1206,6 +1216,7 @@ private fun PlaylistDetailView(
     onBackClick: () -> Unit,
     onSongClick: (Song) -> Unit,
     onPlayAll: (List<Song>) -> Unit,
+    onShuffleAll: (List<Song>) -> Unit = {},
     onAddSong: (String) -> Unit,
     onRemoveSong: (String) -> Unit,
     onSongOptions: (Song) -> Unit = {},
@@ -1351,7 +1362,7 @@ private fun PlaylistDetailView(
                 }
 
                 Button(
-                    onClick = { onPlayAll(playlistSongs.shuffled()) },
+                    onClick = { onShuffleAll(playlistSongs) },
                     enabled = playlistSongs.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.surfaceElevated),
                     modifier = Modifier.weight(1f)
