@@ -565,6 +565,41 @@ object DacChipDetector {
                 dacType = DacType.USB_DONGLE
             )
 
+            // ==================== KINERA / CELEST ====================
+            upper.contains("CD-1") || upper.contains("CD1") || upper.contains("CD 1") -> DacChipInfo(
+                chipName = "Realtek ALC5686",
+                architecture = "32-bit / 384 kHz Ultra-Low Power DAC",
+                brand = "Kinera Celest / Realtek",
+                maxSamplingRate = "384 kHz",
+                maxBitDepth = "32-bit",
+                snr = "125 dB",
+                thdPlusN = "< 0.003% (-95 dB)",
+                outputPower = "30mW @ 32Ω",
+                dacType = DacType.USB_DONGLE
+            )
+            upper.contains("CD-2") || upper.contains("CD2") || upper.contains("CD 2") ||
+                upper.contains("CELEST") || upper.contains("KINERA") -> DacChipInfo(
+                chipName = "Conexant CX31993 + Maxim MAX97220 AMP",
+                architecture = "32-bit / 384 kHz Dual Output (3.5mm SE & 4.4mm BAL)",
+                brand = "Kinera Celest / Conexant",
+                maxSamplingRate = "384 kHz",
+                maxBitDepth = "32-bit",
+                snr = "124 dB",
+                thdPlusN = "< 0.0018% (-95 dB)",
+                outputPower = "140mW @ 16Ω / 60mW @ 32Ω",
+                dsdSupport = "DSD128 (DoP)",
+                dacType = DacType.USB_DONGLE
+            )
+            upper.contains("RUYI") -> DacChipInfo(
+                chipName = "Conexant CX31993 Hi-Fi Audio DSP",
+                architecture = "32-bit / 384 kHz Hi-Res Lossless Codec",
+                brand = "Kinera Celest",
+                maxSamplingRate = "384 kHz",
+                maxBitDepth = "32-bit",
+                snr = "120 dB",
+                dacType = DacType.USB_DONGLE
+            )
+
             // ==================== VENTURE ELECTRONICS ====================
             upper.contains("ABIGAIL PRO") || upper.contains("ABIGAIL") -> DacChipInfo(
                 chipName = "Conexant CX31993",
@@ -994,14 +1029,16 @@ object DacChipDetector {
                 dacType = DacType.USB_DONGLE
             )
 
-            upper.contains("CX31993") -> DacChipInfo(
-                chipName = "Conexant CX31993" + (if (upper.contains("MAX97220") || upper.contains("PRO")) " + MAX97220 AMP" else ""),
-                architecture = "32-bit / 384 kHz Hi-Res Audio Codec",
-                brand = "Conexant / Synaptics",
+            upper.contains("CX31993") || upper.contains("CX 31993") || upper.contains("CX-PRO") || upper.contains("CXPRO") -> DacChipInfo(
+                chipName = "Conexant CX31993 + Maxim MAX97220 AMP",
+                architecture = "32-bit / 384 kHz Hi-Res Lossless Codec",
+                brand = "Conexant / Kinera Celest",
                 maxSamplingRate = "384 kHz",
+                maxBitDepth = "32-bit",
                 snr = "124 dB",
-                thdPlusN = "-95 dB",
-                outputPower = "65mW @ 32Ω",
+                thdPlusN = "< 0.0018% (-95 dB)",
+                outputPower = "140mW @ 16Ω / 60mW @ 32Ω",
+                dsdSupport = "DSD128 (DoP)",
                 dacType = DacType.USB_DONGLE
             )
             upper.contains("CX21988") -> DacChipInfo(
@@ -1172,15 +1209,38 @@ object DacChipDetector {
                 else -> null
             }
             // Conexant / Synaptics (e.g. CX31993 dongles)
-            0x1b7f -> DacChipInfo(
-                chipName = "Conexant CX31993" + (if (upper.contains("MAX97220") || upper.contains("PRO")) " + MAX97220 AMP" else ""),
-                architecture = "32-bit / 384 kHz Hi-Res Audio Codec",
-                brand = "Conexant / Synaptics",
-                maxSamplingRate = "384 kHz",
-                snr = "124 dB",
-                outputPower = "65mW @ 32Ω",
-                dacType = DacType.USB_DONGLE
-            )
+            0x1b7f -> when {
+                upper.contains("ABIGAIL") -> DacChipInfo(
+                    chipName = "Conexant CX31993",
+                    architecture = "32-bit / 384 kHz Hi-Res Audio Codec",
+                    brand = "Venture Electronics / Conexant",
+                    maxSamplingRate = "384 kHz",
+                    snr = "120 dB",
+                    outputPower = "65mW @ 32Ω",
+                    dacType = DacType.USB_DONGLE
+                )
+                upper.contains("JM6") -> DacChipInfo(
+                    chipName = "Conexant CX31993 + MAX97220 Amplifier",
+                    architecture = "32-bit / 384 kHz Hi-Res Codec",
+                    brand = "JCALLY / Conexant",
+                    maxSamplingRate = "384 kHz",
+                    snr = "124 dB",
+                    outputPower = "60mW @ 32Ω",
+                    dacType = DacType.USB_DONGLE
+                )
+                else -> DacChipInfo(
+                    chipName = "Conexant CX31993 + Maxim MAX97220 AMP",
+                    architecture = "32-bit / 384 kHz Dual Output (3.5mm SE & 4.4mm BAL)",
+                    brand = "Kinera Celest / Conexant",
+                    maxSamplingRate = "384 kHz",
+                    maxBitDepth = "32-bit",
+                    snr = "124 dB",
+                    thdPlusN = "< 0.0018% (-95 dB)",
+                    outputPower = "140mW @ 16Ω / 60mW @ 32Ω",
+                    dsdSupport = "DSD128 (DoP)",
+                    dacType = DacType.USB_DONGLE
+                )
+            }
             // Realtek (ALC5686 / ALC4042)
             0x0bda -> when (productId) {
                 0x4c56 -> DacChipInfo(

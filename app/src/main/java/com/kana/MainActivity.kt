@@ -573,6 +573,7 @@ class MainActivity : ComponentActivity() {
                             playerUiState = playerState,
                             safeVolumeEnabled = safeVolumeEnabled,
                             onToggleSafeVolume = { settingsRepo.setSafeVolumeEnabled(it) },
+                            onRefreshDac = { usbDacMonitor.refreshConnectedDac() },
                             onDismissRequest = { showOutput = false }
                         )
                     }

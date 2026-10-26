@@ -14,7 +14,7 @@ data class DacInfo(
     val vendorId: Int? = null,
     val productId: Int? = null,
     val dacChip: DacChipInfo? = null,
-    val audioDeviceInfo: AudioDeviceInfo,
+    val audioDeviceInfo: AudioDeviceInfo? = null,
     val supportedMixerAttributes: List<AudioMixerAttributes> = emptyList(),
     val isBitPerfectCapable: Boolean = false
 ) {

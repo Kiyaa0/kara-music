@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,7 +54,6 @@ import com.kana.R
 import com.kana.audio.DacChipDetector
 import com.kana.audio.DacChipInfo
 import com.kana.audio.DacInfo
-import com.kana.audio.DacType
 import com.kana.audio.OutputState
 import com.kana.audio.StandardDacReason
 import com.kana.library.Song
@@ -68,6 +69,7 @@ fun OutputSheet(
     playerUiState: PlayerUiState? = null,
     safeVolumeEnabled: Boolean = true,
     onToggleSafeVolume: (Boolean) -> Unit = {},
+    onRefreshDac: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -79,6 +81,29 @@ fun OutputSheet(
     LaunchedEffect(currentSong?.mediaUri) {
         audioSpecs = extractAudioSpecs(context, currentSong?.mediaUri)
     }
+
+    // Auto-refresh connected DAC on sheet open
+    LaunchedEffect(Unit) {
+        onRefreshDac()
+    }
+
+    val dacInfo: DacInfo? = when (outputState) {
+        is OutputState.BitPerfectActive -> outputState.dacInfo
+        is OutputState.DacStandard -> outputState.dacInfo
+        is OutputState.NoDac -> null
+    }
+
+    val isUsbDac = outputState !is OutputState.NoDac
+    val internalDac = remember { DacChipDetector.detectInternalDac() }
+    val activeDacChip: DacChipInfo = dacInfo?.dacChip ?: internalDac
+
+    val deviceTitle = when (outputState) {
+        is OutputState.BitPerfectActive -> outputState.dacName
+        is OutputState.DacStandard -> outputState.dacName
+        is OutputState.NoDac -> stringResource(id = R.string.device_output)
+    }
+
+    var isDiagnostikExpanded by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -93,7 +118,7 @@ fun OutputSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 36.dp)
         ) {
-            // Header
+            // Header: Title, Refresh Button, Close Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -101,173 +126,72 @@ fun OutputSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(id = R.string.output),
-                    style = KanaTheme.typography.titleScreen,
-                    color = KanaTheme.colors.onBackground
-                )
-
-                IconButton(onClick = onDismissRequest) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
-                        contentDescription = "Close",
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(24.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Output Audio",
+                        style = KanaTheme.typography.titleScreen,
+                        color = KanaTheme.colors.onBackground
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (isUsbDac) Color(0xFF10B981) else KanaTheme.colors.accent.copy(alpha = 0.5f))
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        onRefreshDac()
+                        Toast.makeText(context, "Memindai perangkat USB DAC...", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_sync),
+                            contentDescription = "Pindai Ulang DAC",
+                            tint = KanaTheme.colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    IconButton(onClick = onDismissRequest) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
+                            contentDescription = "Close",
+                            tint = KanaTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            val dacInfo: DacInfo? = when (outputState) {
-                is OutputState.BitPerfectActive -> outputState.dacInfo
-                is OutputState.DacStandard -> outputState.dacInfo
-                is OutputState.NoDac -> null
-            }
-
-            val internalDac = remember { DacChipDetector.detectInternalDac() }
-            val activeDacChip: DacChipInfo = dacInfo?.dacChip ?: internalDac
-
-            val deviceText = when (outputState) {
-                is OutputState.BitPerfectActive -> outputState.dacName
-                is OutputState.DacStandard -> outputState.dacName
-                is OutputState.NoDac -> stringResource(id = R.string.device_output)
-            }
-
-            // 1. Ringkasan Perangkat Aktif
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(KanaTheme.colors.surfaceElevated)
-                    .padding(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(KanaTheme.colors.accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                id = if (outputState is OutputState.NoDac) R.drawable.ic_speaker else R.drawable.ic_usb
-                            ),
-                            contentDescription = null,
-                            tint = KanaTheme.colors.accent,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = deviceText,
-                            style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.Bold),
-                            color = KanaTheme.colors.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = activeDacChip.chipName,
-                            style = KanaTheme.typography.caption,
-                            color = KanaTheme.colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    // Status Tag
-                    val (badgeText, isHighlight) = when (outputState) {
-                        is OutputState.BitPerfectActive -> "BIT-PERFECT" to true
-                        is OutputState.DacStandard -> (if (outputState.reason == StandardDacReason.DISCOVERY_MODE) "USB DAC" else "STANDARD") to true
-                        is OutputState.NoDac -> (activeDacChip.brand?.uppercase() ?: "INTERNAL SoC") to false
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (isHighlight) KanaTheme.colors.accent.copy(alpha = 0.18f)
-                                else KanaTheme.colors.onBackground.copy(alpha = 0.08f)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = KanaTheme.typography.caption.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
-                            ),
-                            color = if (isHighlight) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 2. Kartu Detail Spesifikasi Hardware DAC / Audio Processor
-            DacHardwareCard(
-                chip = activeDacChip,
+            // 1. HERO CARD: Perangkat Output Aktif (Clean, Unified & Modern)
+            CleanOutputHeroCard(
+                isUsbDac = isUsbDac,
+                deviceTitle = deviceTitle,
+                activeChip = activeDacChip,
                 dacInfo = dacInfo,
-                isUsbDac = outputState !is OutputState.NoDac
+                outputState = outputState
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 2. Alur Suara Real-time (Ringkas secara default, menampilkan detail teknis & log [BP] jika diklik)
-            var isAlurExpanded by remember { mutableStateOf(false) }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { isAlurExpanded = !isAlurExpanded }
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Alur Sinyal Audio",
-                    style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                    color = KanaTheme.colors.onBackground
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (isAlurExpanded) "Tutup Detail" else "Ketuk untuk Detail & Log",
-                        style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            color = KanaTheme.colors.accent
-                        )
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        painter = painterResource(
-                            id = if (isAlurExpanded) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_chevron_right
-                        ),
-                        contentDescription = null,
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
+            // 2. ALUR SINYAL AUDIO (Visual, Clean Pipeline)
+            Text(
+                text = "Alur Sinyal Audio",
+                style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                color = KanaTheme.colors.onSurfaceVariant
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(KanaTheme.colors.surfaceElevated)
-                    .clickable { isAlurExpanded = !isAlurExpanded }
                     .padding(14.dp)
             ) {
                 Column {
@@ -278,255 +202,94 @@ fun OutputSheet(
                     val bitDepthStr = audioSpecs.bitDepth ?: (if (audioSpecs.isLossless) "16-bit Lossless" else "16-bit")
                     val formatStr = if (audioSpecs.format != "Unknown") audioSpecs.format else "FLAC / PCM"
 
-                    SimplePipelineRow(
+                    CleanPipelineRow(
                         nodeIndex = "1",
                         nodeLabel = "SUMBER",
                         mainText = "$formatStr · $sampleRateStr · $bitDepthStr",
-                        subText = currentSong?.title?.let { "\"$it\"" } ?: "File audio lokal (${audioSpecs.channels})",
+                        subText = currentSong?.title?.let { "\"$it\"" } ?: "Audio lokal (${audioSpecs.channels})",
                         isHighlighted = audioSpecs.isLossless,
                         iconRes = R.drawable.ic_music_note
                     )
 
-                    PipelineDotDivider(label = "Linear PCM")
+                    CleanPipelineConnector(label = "Linear PCM")
 
                     // Step 2: Decoder PCM
-                    SimplePipelineRow(
+                    CleanPipelineRow(
                         nodeIndex = "2",
                         nodeLabel = "DECODER",
-                        mainText = "MediaCodec PCM (Passthrough 1:1)",
-                        subText = "Didekode tanpa DSP, tanpa EQ, gain murni 100%",
+                        mainText = "MediaCodec PCM (Bit-for-Bit)",
+                        subText = "Passthrough murni tanpa manipulasi EQ/DSP",
                         isHighlighted = true,
                         iconRes = R.drawable.ic_sync
                     )
 
-                    val mixerLabel = when (outputState) {
-                        is OutputState.BitPerfectActive -> "Direct Bypass"
-                        is OutputState.DacStandard -> "Routing USB Driver"
-                        is OutputState.NoDac -> "System Mixer"
-                    }
-                    PipelineDotDivider(label = mixerLabel)
-
-                    // Step 3: Mixer Android
-                    val (mixerTitle, mixerSub, isMixerBypassed) = when (outputState) {
-                        is OutputState.BitPerfectActive -> Triple(
+                    val (mixerLabel, mixerTitle, mixerSub, isMixerBypassed) = when (outputState) {
+                        is OutputState.BitPerfectActive -> Quadruple(
+                            "Direct Bypass",
                             "Bypass Android AudioMixer",
-                            "Bit-Perfect: Langsung ke USB tanpa resampling AudioFlinger",
+                            "Bit-Perfect: Langsung ke hardware USB DAC",
                             true
                         )
-                        is OutputState.DacStandard -> Triple(
-                            "USB Audio Driver (API 34)",
-                            "Audio dialirkan langsung ke DAC hardware",
+                        is OutputState.DacStandard -> Quadruple(
+                            "Direct AudioTrack",
+                            "USB Audio Driver Passthrough",
+                            "Audio dialirkan langsung ke hardware DAC",
                             true
                         )
-                        is OutputState.NoDac -> Triple(
-                            "AudioFlinger System Mixer",
-                            "Di-resample ke 48 kHz & di-mix dengan suara sistem HP",
+                        is OutputState.NoDac -> Quadruple(
+                            "System Mixer",
+                            "AudioFlinger Android Mixer",
+                            "Di-resample ke 48 kHz oleh sistem HP",
                             false
                         )
                     }
 
-                    SimplePipelineRow(
+                    CleanPipelineConnector(label = mixerLabel)
+
+                    // Step 3: Mixer
+                    CleanPipelineRow(
                         nodeIndex = "3",
-                        nodeLabel = "MIXER",
+                        nodeLabel = "ROUTING",
                         mainText = mixerTitle,
                         subText = mixerSub,
                         isHighlighted = isMixerBypassed,
                         iconRes = R.drawable.ic_settings
                     )
 
-                    PipelineDotDivider(label = "D/A Conversion")
+                    CleanPipelineConnector(label = "D/A Conversion")
 
                     // Step 4: DAC Output
-                    val dacTitle = activeDacChip.chipName
-                    val dacSub = if (outputState !is OutputState.NoDac) {
-                        "${activeDacChip.architecture} · 3.5mm/4.4mm Audio Out"
+                    val dacOutputTitle = if (isUsbDac) {
+                        activeDacChip.chipName
                     } else {
-                        "${activeDacChip.architecture} · Speaker / Earphone Internal"
+                        deviceTitle
+                    }
+                    val dacOutputSub = if (isUsbDac) {
+                        "${activeDacChip.architecture} · 3.5mm/4.4mm Output"
+                    } else {
+                        "Speaker Internal HP"
                     }
 
-                    SimplePipelineRow(
+                    CleanPipelineRow(
                         nodeIndex = "4",
                         nodeLabel = "OUTPUT",
-                        mainText = dacTitle,
-                        subText = dacSub,
-                        isHighlighted = outputState !is OutputState.NoDac,
-                        iconRes = if (outputState !is OutputState.NoDac) R.drawable.ic_usb else R.drawable.ic_speaker
+                        mainText = dacOutputTitle,
+                        subText = dacOutputSub,
+                        isHighlighted = isUsbDac,
+                        iconRes = if (isUsbDac) R.drawable.ic_usb else R.drawable.ic_speaker
                     )
-
-                    // DETAIL TEKNIS & LOG [BP] YANG MUNCUL KETIKA ALUR DIKLIK
-                    AnimatedVisibility(
-                        visible = isAlurExpanded,
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 14.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(KanaTheme.colors.onBackground.copy(alpha = 0.08f))
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Text(
-                                text = "Rincian Teknis Sinyal (Real-Time)",
-                                style = KanaTheme.typography.caption.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 0.5.sp
-                                ),
-                                color = KanaTheme.colors.accent
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            // Kartu Detail Teknis Hardware & File
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(KanaTheme.colors.surface)
-                                    .padding(12.dp)
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    TechSpecRow(label = "Format & MIME", value = audioSpecs.format)
-                                    TechSpecRow(
-                                        label = "Sample Rate Asli",
-                                        value = audioSpecs.sampleRateHz?.let { "$it Hz" } ?: "44100 Hz"
-                                    )
-                                    TechSpecRow(label = "Bit Depth", value = bitDepthStr)
-                                    TechSpecRow(label = "Saluran Kanal", value = audioSpecs.channels)
-                                    TechSpecRow(
-                                        label = "Mode Routing",
-                                        value = if (outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard) {
-                                            "Direct AudioTrack / Bypass Mixer"
-                                        } else {
-                                            "AudioFlinger Android Mixer"
-                                        }
-                                    )
-                                    TechSpecRow(label = "Model Chip DAC", value = activeDacChip.chipName)
-                                    TechSpecRow(label = "Tipe Hardware", value = activeDacChip.dacType.label)
-                                    activeDacChip.brand?.let { TechSpecRow(label = "Brand / Vendor", value = it) }
-                                    TechSpecRow(label = "Arsitektur Audio", value = activeDacChip.architecture)
-                                    TechSpecRow(label = "Maksimum Resolusi", value = "${activeDacChip.maxBitDepth} / ${activeDacChip.maxSamplingRate}")
-                                    activeDacChip.snr?.let { TechSpecRow(label = "SNR / Dynamic Range", value = it) }
-                                    activeDacChip.thdPlusN?.let { TechSpecRow(label = "THD+N (Distorsi)", value = it) }
-                                    activeDacChip.outputPower?.let { TechSpecRow(label = "Daya Keluaran (Power)", value = it) }
-                                    activeDacChip.dsdSupport?.let { TechSpecRow(label = "Dukungan DSD", value = it) }
-                                    if (dacInfo?.vendorId != null) {
-                                        TechSpecRow(
-                                            label = "USB VID : PID",
-                                            value = "0x%04X : 0x%04X".format(dacInfo.vendorId, dacInfo.productId ?: 0)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Terminal Mini Log [BP]
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Log Diagnostik",
-                                    style = KanaTheme.typography.caption.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        letterSpacing = 0.5.sp
-                                    ),
-                                    color = KanaTheme.colors.accent
-                                )
-
-                                if (bpLogs.isNotEmpty()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(KanaTheme.colors.accent.copy(alpha = 0.16f))
-                                            .clickable {
-                                                val logText = bpLogs.joinToString("\n")
-                                                clipboardManager.setText(AnnotatedString(logText))
-                                                Toast
-                                                    .makeText(context, "Log disalin!", Toast.LENGTH_SHORT)
-                                                    .show()
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = "SALIN LOG",
-                                            style = KanaTheme.typography.caption.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp
-                                            ),
-                                            color = KanaTheme.colors.accent
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF0C1017))
-                                    .border(1.dp, KanaTheme.colors.accent.copy(alpha = 0.20f), RoundedCornerShape(10.dp))
-                                    .padding(10.dp)
-                            ) {
-                                if (bpLogs.isEmpty()) {
-                                    Text(
-                                        text = "[BP] Menunggu event inisialisasi audio routing atau koneksi DAC...",
-                                        fontSize = 10.sp,
-                                        color = Color(0xFF8B949E),
-                                        lineHeight = 14.sp
-                                    )
-                                } else {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        bpLogs.takeLast(15).forEach { logLine ->
-                                            Text(
-                                                text = logLine,
-                                                fontSize = 10.sp,
-                                                color = if (logLine.contains("DISCOVERY") || logLine.contains("Bit-Perfect Capable: true")) {
-                                                    Color(0xFF58A6FF)
-                                                } else if (logLine.contains("DAC Chip Detected")) {
-                                                    Color(0xFF7EE787)
-                                                } else {
-                                                    Color(0xFFC9D1D9)
-                                                },
-                                                lineHeight = 14.sp
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3. FITUR SAFE GUARD: Proteksi Telinga / Anti-Jail
+            // 3. SAFE GUARD: Proteksi Volume Aman
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(KanaTheme.colors.surfaceElevated)
-                    .border(
-                        1.dp,
-                        if (safeVolumeEnabled) KanaTheme.colors.accent.copy(alpha = 0.35f)
-                        else KanaTheme.colors.onBackground.copy(alpha = 0.08f),
-                        RoundedCornerShape(18.dp)
-                    )
-                    .padding(14.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -534,7 +297,7 @@ fun OutputSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
                             .background(
                                 if (safeVolumeEnabled) KanaTheme.colors.accent.copy(alpha = 0.16f)
@@ -546,7 +309,7 @@ fun OutputSheet(
                             painter = painterResource(id = R.drawable.ic_volume_up),
                             contentDescription = null,
                             tint = if (safeVolumeEnabled) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
@@ -554,14 +317,13 @@ fun OutputSheet(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Proteksi Volume Aman (Safe Guard)",
-                            style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                            text = "Proteksi Volume Aman",
+                            style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
                             color = KanaTheme.colors.onBackground
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Kunci volume maksimal di 75%.",
-                            style = KanaTheme.typography.caption.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                            text = "Kunci volume maksimal di 75% saat output aktif.",
+                            style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
                             color = KanaTheme.colors.onSurfaceVariant
                         )
                     }
@@ -580,15 +342,332 @@ fun OutputSheet(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 4. DIAGNOSTIK & LOG (Minimalist Collapsible Dropdown)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { isDiagnostikExpanded = !isDiagnostikExpanded }
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Diagnostik & Detail Teknis",
+                    style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isDiagnostikExpanded) "Tutup" else "Lihat Detail",
+                        style = KanaTheme.typography.caption.copy(fontSize = 11.sp, color = KanaTheme.colors.accent)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        painter = painterResource(
+                            id = if (isDiagnostikExpanded) R.drawable.ic_keyboard_arrow_down else R.drawable.ic_chevron_right
+                        ),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = isDiagnostikExpanded,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    // Rincian Teknis Box
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(KanaTheme.colors.surfaceElevated)
+                            .padding(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TechSpecRow(label = "Format & MIME", value = audioSpecs.format)
+                            TechSpecRow(
+                                label = "Sample Rate Asli",
+                                value = audioSpecs.sampleRateHz?.let { "$it Hz" } ?: "44100 Hz"
+                            )
+                            TechSpecRow(label = "Saluran Kanal", value = audioSpecs.channels)
+                            TechSpecRow(
+                                label = "Mode Routing",
+                                value = if (isUsbDac) "Direct AudioTrack / Bypass Mixer" else "AudioFlinger System Mixer"
+                            )
+                            TechSpecRow(label = "Model Chip DAC", value = activeDacChip.chipName)
+                            TechSpecRow(label = "Arsitektur Audio", value = activeDacChip.architecture)
+                            activeDacChip.brand?.let { TechSpecRow(label = "Brand / Vendor", value = it) }
+                            TechSpecRow(label = "Max Resolusi", value = "${activeDacChip.maxBitDepth} / ${activeDacChip.maxSamplingRate}")
+                            activeDacChip.snr?.let { TechSpecRow(label = "SNR / Dynamic Range", value = it) }
+                            activeDacChip.thdPlusN?.let { TechSpecRow(label = "THD+N (Distorsi)", value = it) }
+                            activeDacChip.outputPower?.let { TechSpecRow(label = "Daya Output", value = it) }
+                            if (dacInfo?.vendorId != null) {
+                                TechSpecRow(
+                                    label = "USB VID : PID",
+                                    value = "0x%04X : 0x%04X".format(dacInfo.vendorId, dacInfo.productId ?: 0)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Log Diagnostik Terminal
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Log [BP] Routing",
+                            style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                            color = KanaTheme.colors.onSurfaceVariant
+                        )
+
+                        if (bpLogs.isNotEmpty()) {
+                            Text(
+                                text = "SALIN LOG",
+                                style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                                color = KanaTheme.colors.accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable {
+                                        clipboardManager.setText(AnnotatedString(bpLogs.joinToString("\n")))
+                                        Toast.makeText(context, "Log disalin!", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0C1017))
+                            .border(1.dp, KanaTheme.colors.accent.copy(alpha = 0.20f), RoundedCornerShape(10.dp))
+                            .padding(10.dp)
+                    ) {
+                        if (bpLogs.isEmpty()) {
+                            Text(
+                                text = "[BP] Menunggu event inisialisasi koneksi DAC...",
+                                fontSize = 10.sp,
+                                color = Color(0xFF8B949E),
+                                lineHeight = 14.sp
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                bpLogs.takeLast(12).forEach { logLine ->
+                                    Text(
+                                        text = logLine,
+                                        fontSize = 10.sp,
+                                        color = if (logLine.contains("DISCOVERY") || logLine.contains("Bit-Perfect Capable: true")) {
+                                            Color(0xFF58A6FF)
+                                        } else if (logLine.contains("DAC Chip Detected")) {
+                                            Color(0xFF7EE787)
+                                        } else {
+                                            Color(0xFFC9D1D9)
+                                        },
+                                        lineHeight = 14.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * Baris alur sinyal yang ringkas dan informatif.
+ * Single Unified Clean Hero Card for Audio Output.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SimplePipelineRow(
+private fun CleanOutputHeroCard(
+    isUsbDac: Boolean,
+    deviceTitle: String,
+    activeChip: DacChipInfo,
+    dacInfo: DacInfo?,
+    outputState: OutputState
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(KanaTheme.colors.surfaceElevated)
+            .border(
+                1.dp,
+                if (isUsbDac) Color(0xFF10B981).copy(alpha = 0.40f)
+                else KanaTheme.colors.accent.copy(alpha = 0.18f),
+                RoundedCornerShape(20.dp)
+            )
+            .padding(16.dp)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Icon
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isUsbDac) Color(0xFF10B981).copy(alpha = 0.16f)
+                            else KanaTheme.colors.accent.copy(alpha = 0.14f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = if (isUsbDac) R.drawable.ic_usb else R.drawable.ic_speaker),
+                        contentDescription = null,
+                        tint = if (isUsbDac) Color(0xFF10B981) else KanaTheme.colors.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isUsbDac) deviceTitle else "Speaker Perangkat",
+                        style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                        color = KanaTheme.colors.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = if (isUsbDac) activeChip.chipName else "AudioFlinger System Output",
+                        style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
+                        color = if (isUsbDac) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Badge
+                val (badgeText, badgeColor) = when {
+                    outputState is OutputState.BitPerfectActive -> "BIT-PERFECT" to Color(0xFF10B981)
+                    isUsbDac -> "USB DAC" to KanaTheme.colors.accent
+                    else -> "INTERNAL" to KanaTheme.colors.onSurfaceVariant
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(badgeColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = KanaTheme.typography.caption.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp
+                        ),
+                        color = badgeColor
+                    )
+                }
+            }
+
+            if (isUsbDac) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Architecture description
+                Text(
+                    text = listOfNotNull(activeChip.brand, activeChip.architecture).joinToString(" · "),
+                    style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Clean Specs Chips Row
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SpecPill(text = "${activeChip.maxBitDepth} / ${activeChip.maxSamplingRate}")
+                    activeChip.snr?.let { SpecPill(text = "SNR $it") }
+                    activeChip.thdPlusN?.let { SpecPill(text = "THD $it") }
+                    activeChip.outputPower?.let { SpecPill(text = it) }
+                    activeChip.dsdSupport?.let { SpecPill(text = it) }
+                    SpecPill(text = activeChip.dacType.label)
+                }
+
+                if (dacInfo?.isBitPerfectCapable == true) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF10B981).copy(alpha = 0.10f))
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_flash),
+                            contentDescription = null,
+                            tint = Color(0xFF10B981),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Bit-Perfect Passthrough Ready (Bypass Android Audio Mixer)",
+                            style = KanaTheme.typography.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                            color = Color(0xFF10B981)
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Di-mix ke 48 kHz oleh Android. Sambungkan USB DAC.",
+                    style = KanaTheme.typography.caption.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecPill(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(KanaTheme.colors.surface)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            style = KanaTheme.typography.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+            color = KanaTheme.colors.onBackground
+        )
+    }
+}
+
+@Composable
+private fun CleanPipelineRow(
     nodeIndex: String,
     nodeLabel: String,
     mainText: String,
@@ -599,13 +678,12 @@ private fun SimplePipelineRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Icon Circle
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(30.dp)
                 .clip(CircleShape)
                 .background(
                     if (isHighlighted) KanaTheme.colors.accent.copy(alpha = 0.16f)
@@ -617,37 +695,32 @@ private fun SimplePipelineRow(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
                 tint = if (isHighlighted) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
         }
 
         Spacer(modifier = Modifier.width(10.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "$nodeIndex. $nodeLabel",
-                    style = KanaTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        letterSpacing = 0.5.sp
-                    ),
-                    color = if (isHighlighted) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "$nodeIndex. $nodeLabel",
+                style = KanaTheme.typography.caption.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.5.sp
+                ),
+                color = if (isHighlighted) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
+            )
             Text(
                 text = mainText,
-                style = KanaTheme.typography.body.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                ),
+                style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
                 color = KanaTheme.colors.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subText,
-                style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                style = KanaTheme.typography.caption.copy(fontSize = 10.sp),
                 color = KanaTheme.colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -656,29 +729,26 @@ private fun SimplePipelineRow(
     }
 }
 
-/**
- * Pemisah alur sinyal yang minimalis.
- */
 @Composable
-private fun PipelineDotDivider(label: String) {
+private fun CleanPipelineConnector(label: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, top = 1.dp, bottom = 1.dp),
+            .padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .width(2.dp)
-                .height(14.dp)
-                .background(KanaTheme.colors.accent.copy(alpha = 0.30f))
+                .height(10.dp)
+                .background(KanaTheme.colors.accent.copy(alpha = 0.25f))
         )
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Text(
             text = "↓ $label",
             style = KanaTheme.typography.caption.copy(
-                fontSize = 10.sp,
-                color = KanaTheme.colors.accent.copy(alpha = 0.70f)
+                fontSize = 9.sp,
+                color = KanaTheme.colors.accent.copy(alpha = 0.65f)
             )
         )
     }
@@ -709,189 +779,9 @@ private fun TechSpecRow(label: String, value: String) {
     }
 }
 
-@Composable
-private fun DacHardwareCard(
-    chip: DacChipInfo,
-    dacInfo: DacInfo?,
-    isUsbDac: Boolean
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(KanaTheme.colors.surfaceElevated)
-            .border(
-                1.dp,
-                KanaTheme.colors.accent.copy(alpha = 0.25f),
-                RoundedCornerShape(18.dp)
-            )
-            .padding(14.dp)
-    ) {
-        Column {
-            // Header: Category label & DAC Type Badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(KanaTheme.colors.accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_equalizer),
-                            contentDescription = null,
-                            tint = KanaTheme.colors.accent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                    Text(
-                        text = "HARDWARE DAC & CHIPSET",
-                        style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.6.sp
-                        ),
-                        color = KanaTheme.colors.accent
-                    )
-                }
-
-                // Type badge
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = chip.dacType.label,
-                        style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp
-                        ),
-                        color = KanaTheme.colors.accent
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Chip Name
-            Text(
-                text = chip.chipName,
-                style = KanaTheme.typography.titleItem.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                ),
-                color = KanaTheme.colors.onBackground
-            )
-
-            Spacer(modifier = Modifier.height(3.dp))
-
-            // Architecture & Brand
-            val archText = listOfNotNull(chip.brand, chip.architecture).joinToString(" · ")
-            Text(
-                text = archText,
-                style = KanaTheme.typography.caption.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                color = KanaTheme.colors.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Specs Grid
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(KanaTheme.colors.surface)
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SpecItemRow(
-                    label = "Resolusi Maksimum",
-                    value = "${chip.maxBitDepth} / ${chip.maxSamplingRate}"
-                )
-                chip.snr?.let {
-                    SpecItemRow(label = "SNR / Dynamic Range", value = it)
-                }
-                chip.thdPlusN?.let {
-                    SpecItemRow(label = "THD+N (Distorsi)", value = it)
-                }
-                chip.outputPower?.let {
-                    SpecItemRow(label = "Daya Output", value = it)
-                }
-                chip.dsdSupport?.let {
-                    SpecItemRow(label = "Dukungan DSD", value = it)
-                }
-                if (isUsbDac && dacInfo != null) {
-                    val vidPid = if (dacInfo.vendorId != null) {
-                        "VID 0x%04X · PID 0x%04X".format(dacInfo.vendorId, dacInfo.productId ?: 0)
-                    } else "USB Audio Class Device"
-                    SpecItemRow(label = "Koneksi USB", value = vidPid)
-                }
-            }
-
-            // Bit-Perfect capability badge if applicable
-            if (dacInfo?.isBitPerfectCapable == true) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(KanaTheme.colors.accent.copy(alpha = 0.10f))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_flash),
-                        contentDescription = null,
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Hardware mendukung Bit-Perfect Direct Playback (Bypass Mixer)",
-                        style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 10.sp
-                        ),
-                        color = KanaTheme.colors.accent
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SpecItemRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
-            color = KanaTheme.colors.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = KanaTheme.typography.caption.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp
-            ),
-            color = KanaTheme.colors.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
+private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D
+)
