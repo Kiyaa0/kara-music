@@ -631,9 +631,9 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.weight(2f))
 
-            // 3. Middle Controls Group (Lifted up directly around the red line)
+            // 3. Middle Controls Group (Centered with balanced breathing room towards the red line)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)

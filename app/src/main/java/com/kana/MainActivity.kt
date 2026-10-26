@@ -46,6 +46,7 @@ import com.kana.library.Song
 import com.kana.ui.components.KanaBottomNav
 import com.kana.ui.components.MainNavTab
 import com.kana.ui.components.MiniPlayer
+import com.kana.ui.components.SongActionSheet
 import com.kana.ui.library.AlbumDetailScreen
 import com.kana.ui.library.LibraryScreen
 import com.kana.ui.library.LibrarySubView
@@ -148,11 +149,17 @@ class MainActivity : ComponentActivity() {
             var showQueue by remember { mutableStateOf(false) }
             var showOutput by remember { mutableStateOf(false) }
             var selectedAlbum by remember { mutableStateOf<Album?>(null) }
-            var currentQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
+            val currentQueue by playerController.currentQueue.collectAsStateWithLifecycle()
+            var songForActionSheet by remember { mutableStateOf<Song?>(null) }
+            var actionSheetPlaylistContext by remember { mutableStateOf<String?>(null) }
 
             // Intercept Back button gesture so overlays/sheets close without exiting the app
-            BackHandler(enabled = showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || selectedAlbum != null) {
+            BackHandler(enabled = songForActionSheet != null || showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || selectedAlbum != null) {
                 when {
+                    songForActionSheet != null -> {
+                        songForActionSheet = null
+                        actionSheetPlaylistContext = null
+                    }
                     showLyrics -> showLyrics = false
                     showSongInfo -> showSongInfo = false
                     showQueue -> showQueue = false
@@ -193,25 +200,13 @@ class MainActivity : ComponentActivity() {
                 val targetSong = list[validIndex]
                 playHistoryRepo.recordPlay(targetSong.mediaUri.toString())
 
-                currentQueue = list
                 if (sourcePlaylist != null) {
                     activePlaylistId = sourcePlaylist.id
                     playlistRepo.setLastPlayedPlaylistId(sourcePlaylist.id)
+                } else {
+                    activePlaylistId = null
                 }
-                val mediaItems = list.map { song ->
-                    MediaItem.Builder()
-                        .setMediaId(song.id.toString())
-                        .setUri(song.mediaUri)
-                        .setMediaMetadata(
-                            MediaMetadata.Builder()
-                                .setTitle(song.title)
-                                .setArtist(song.artist)
-                                .setAlbumTitle(song.album)
-                                .build()
-                        )
-                        .build()
-                }
-                playerController.playQueue(mediaItems, validIndex)
+                playerController.playSongList(list, validIndex)
                 showNowPlaying = true
             }
 
@@ -306,6 +301,18 @@ class MainActivity : ComponentActivity() {
                         directOutputEnabled = directOutputEnabled,
                         onToggleDirectOutput = { enabled ->
                             settingsRepo.setDirectOutputEnabled(enabled)
+                        },
+                        onSongOptions = { song, playlistId ->
+                            songForActionSheet = song
+                            actionSheetPlaylistContext = playlistId
+                        },
+                        onSwipeToQueue = { song ->
+                            playerController.addToQueue(song)
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.added_to_queue, song.title),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
                         }
                     )
 
@@ -335,7 +342,19 @@ class MainActivity : ComponentActivity() {
                                 onShuffleAll = {
                                     playSongList(album.songs.shuffled(), 0)
                                 },
-                                onBackClick = { selectedAlbum = null }
+                                onBackClick = { selectedAlbum = null },
+                                onSongOptions = { song ->
+                                    songForActionSheet = song
+                                    actionSheetPlaylistContext = null
+                                },
+                                onSwipeToQueue = { song ->
+                                    playerController.addToQueue(song)
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        getString(R.string.added_to_queue, song.title),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             )
                         }
                     }
@@ -497,7 +516,40 @@ class MainActivity : ComponentActivity() {
                                 val list = if (currentQueue.isNotEmpty()) currentQueue else songs
                                 playSongList(list, idx, sourcePlaylist = activePlaylist)
                             },
+                            onSongOptions = { song ->
+                                songForActionSheet = song
+                                actionSheetPlaylistContext = null
+                            },
                             onDismissRequest = { showQueue = false }
+                        )
+                    }
+
+                    // Song Action Options Modal Bottom Sheet
+                    if (songForActionSheet != null) {
+                        SongActionSheet(
+                            song = songForActionSheet,
+                            customPlaylists = customPlaylists,
+                            currentPlaylistId = actionSheetPlaylistContext,
+                            thumbnailLoader = thumbnailLoader,
+                            onDismissRequest = {
+                                songForActionSheet = null
+                                actionSheetPlaylistContext = null
+                            },
+                            onAddToQueue = { song ->
+                                playerController.addToQueue(song)
+                            },
+                            onPlayNext = { song ->
+                                playerController.playNext(song)
+                            },
+                            onAddSongToPlaylist = { plId, uri ->
+                                playlistRepo.addSongToPlaylist(plId, uri)
+                            },
+                            onRemoveSongFromPlaylist = { plId, uri ->
+                                playlistRepo.removeSongFromPlaylist(plId, uri)
+                            },
+                            onCreatePlaylist = { name ->
+                                playlistRepo.createPlaylist(name)
+                            }
                         )
                     }
 

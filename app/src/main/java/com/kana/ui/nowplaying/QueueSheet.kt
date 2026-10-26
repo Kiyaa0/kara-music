@@ -42,6 +42,7 @@ fun QueueSheet(
     thumbnailLoader: ThumbnailLoader?,
     activePlaylistName: String? = null,
     onSongClick: (Int, Song) -> Unit,
+    onSongOptions: (Song) -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -139,6 +140,18 @@ fun QueueSheet(
                             style = KanaTheme.typography.caption,
                             color = KanaTheme.colors.onSurfaceVariant
                         )
+
+                        IconButton(
+                            onClick = { onSongOptions(song) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_more_vert),
+                                contentDescription = "Opsi Lagu",
+                                tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.8f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

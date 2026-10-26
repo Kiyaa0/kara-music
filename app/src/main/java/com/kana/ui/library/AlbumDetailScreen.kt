@@ -39,6 +39,7 @@ import com.kana.library.Album
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.ui.components.CoverArt
+import com.kana.ui.components.SongRowItem
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 
@@ -51,6 +52,8 @@ fun AlbumDetailScreen(
     onPlayAll: () -> Unit,
     onShuffleAll: () -> Unit,
     onBackClick: () -> Unit,
+    onSongOptions: (Song) -> Unit = {},
+    onSwipeToQueue: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackClick)
@@ -192,48 +195,18 @@ fun AlbumDetailScreen(
             itemsIndexed(album.songs) { index, song ->
                 val isPlayingThis = song.mediaUri == currentPlayingUri
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .clickable { onSongClick(index, song) }
-                        .padding(horizontal = KanaTheme.spacing.screenHorizontalLibrary),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${index + 1}",
-                        style = KanaTheme.typography.body,
-                        color = if (isPlayingThis) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.width(32.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(KanaTheme.spacing.s8))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = song.title,
-                            style = KanaTheme.typography.titleItem,
-                            color = if (isPlayingThis) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = song.artist,
-                            style = KanaTheme.typography.caption,
-                            color = KanaTheme.colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(KanaTheme.spacing.s8))
-
-                    Text(
-                        text = TimeFormat.formatMs(song.durationMs),
-                        style = KanaTheme.typography.caption,
-                        color = KanaTheme.colors.onSurfaceVariant
-                    )
-                }
+                SongRowItem(
+                    song = song,
+                    isPlaying = isPlayingThis,
+                    thumbnailLoader = thumbnailLoader,
+                    trackNumber = index + 1,
+                    showCover = false,
+                    onClick = { onSongClick(index, song) },
+                    onLongClick = { onSongOptions(song) },
+                    onOptionsClick = { onSongOptions(song) },
+                    onSwipeToQueue = { onSwipeToQueue(song) },
+                    modifier = Modifier.padding(horizontal = KanaTheme.spacing.screenHorizontalLibrary)
+                )
             }
         }
     }

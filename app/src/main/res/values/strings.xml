@@ -86,4 +86,15 @@
     <string name="last_played_prefix">Last: %1$s</string>
     <string name="tracks_count">%1$d tracks</string>
     <string name="albums_count">%1$d albums</string>
+    <string name="share">Share</string>
+    <string name="share_mockup_msg">Sharing \"%1$s\" by %2$s</string>
+    <string name="add_to_queue">Add to Queue</string>
+    <string name="play_next">Play Next</string>
+    <string name="added_to_queue">Added to queue: %1$s</string>
+    <string name="played_next">Will play next: %1$s</string>
+    <string name="remove_from_playlist">Remove from Playlist</string>
+    <string name="removed_from_playlist">Removed from playlist</string>
+    <string name="added_to_playlist">Added to %1$s</string>
+    <string name="song_options">Song Options</string>
+    <string name="select_playlist">Select Playlist</string>
 </resources>

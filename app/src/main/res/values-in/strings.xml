@@ -86,4 +86,15 @@
     <string name="last_played_prefix">Terakhir: %1$s</string>
     <string name="tracks_count">%1$d lagu</string>
     <string name="albums_count">%1$d album</string>
+    <string name="share">Bagikan</string>
+    <string name="share_mockup_msg">Membagikan \"%1$s\" oleh %2$s</string>
+    <string name="add_to_queue">Tambahkan ke Antrian</string>
+    <string name="play_next">Putar Berikutnya</string>
+    <string name="added_to_queue">Ditambahkan ke antrian: %1$s</string>
+    <string name="played_next">Akan diputar berikutnya: %1$s</string>
+    <string name="remove_from_playlist">Hapus dari Playlist</string>
+    <string name="removed_from_playlist">Dihapus dari playlist</string>
+    <string name="added_to_playlist">Ditambahkan ke %1$s</string>
+    <string name="song_options">Opsi Lagu</string>
+    <string name="select_playlist">Pilih Daftar Putar</string>
 </resources>

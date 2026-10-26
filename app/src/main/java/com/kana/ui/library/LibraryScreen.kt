@@ -98,6 +98,7 @@ import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.ui.components.CoverArt
 import com.kana.ui.components.MainNavTab
+import com.kana.ui.components.SongRowItem
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 import com.kana.settings.AppearanceMode
@@ -143,6 +144,8 @@ fun LibraryScreen(
     onDeletePlaylist: (String) -> Unit = {},
     onAddSongToPlaylist: (String, String) -> Unit = { _, _ -> },
     onRemoveSongFromPlaylist: (String, String) -> Unit = { _, _ -> },
+    onSongOptions: (Song, String?) -> Unit = { _, _ -> },
+    onSwipeToQueue: (Song) -> Unit = {},
     currentMode: AppearanceMode = AppearanceMode.DARK,
     onModeSelected: (AppearanceMode) -> Unit = {},
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
@@ -376,7 +379,9 @@ fun LibraryScreen(
                                                 if (plList.isNotEmpty()) onPlaySongListWithPlaylist(plList, 0, currentPl)
                                             },
                                             onAddSong = { uri -> onAddSongToPlaylist(currentPl.id, uri) },
-                                            onRemoveSong = { uri -> onRemoveSongFromPlaylist(currentPl.id, uri) }
+                                            onRemoveSong = { uri -> onRemoveSongFromPlaylist(currentPl.id, uri) },
+                                            onSongOptions = { s -> onSongOptions(s, currentPl.id) },
+                                            onSwipeToQueue = onSwipeToQueue
                                         )
                                     }
                                     LibrarySubView.Artists -> {
@@ -402,7 +407,9 @@ fun LibraryScreen(
                                                 val idx = artistSongs.indexOf(s).coerceAtLeast(0)
                                                 onPlaySongList(artistSongs, idx)
                                             },
-                                            onAlbumClick = onAlbumClick
+                                            onAlbumClick = onAlbumClick,
+                                            onSongOptions = { s -> onSongOptions(s, null) },
+                                            onSwipeToQueue = onSwipeToQueue
                                         )
                                     }
                                     LibrarySubView.Albums -> {
@@ -457,7 +464,9 @@ fun LibraryScreen(
                                             onAlbumClick = onAlbumClick,
                                             onArtistClick = { artistName ->
                                                 onSubViewChange(LibrarySubView.ArtistDetail(artistName))
-                                            }
+                                            },
+                                            onSongOptions = { s -> onSongOptions(s, null) },
+                                            onSwipeToQueue = onSwipeToQueue
                                         )
                                     }
                                     LibrarySubView.Folders -> {
@@ -480,7 +489,9 @@ fun LibraryScreen(
                                             onSongClick = { s ->
                                                 val idx = folderSongs.indexOf(s).coerceAtLeast(0)
                                                 onPlaySongList(folderSongs, idx)
-                                            }
+                                            },
+                                            onSongOptions = { s -> onSongOptions(s, null) },
+                                            onSwipeToQueue = onSwipeToQueue
                                         )
                                     }
                                 }
@@ -496,7 +507,9 @@ fun LibraryScreen(
                                     val idx = songs.indexOf(s).coerceAtLeast(0)
                                     onPlaySongList(songs, idx)
                                 },
-                                onAlbumClick = onAlbumClick
+                                onAlbumClick = onAlbumClick,
+                                onSongOptions = { s -> onSongOptions(s, null) },
+                                onSwipeToQueue = onSwipeToQueue
                             )
                         }
                         MainNavTab.EQUALIZER -> {
@@ -1194,7 +1207,9 @@ private fun PlaylistDetailView(
     onSongClick: (Song) -> Unit,
     onPlayAll: (List<Song>) -> Unit,
     onAddSong: (String) -> Unit,
-    onRemoveSong: (String) -> Unit
+    onRemoveSong: (String) -> Unit,
+    onSongOptions: (Song) -> Unit = {},
+    onSwipeToQueue: (Song) -> Unit = {}
 ) {
     val isActive = playlist.id == activePlaylistId
     var showAddSongsDialog by remember { mutableStateOf(false) }
@@ -1372,49 +1387,16 @@ private fun PlaylistDetailView(
         } else {
             items(playlistSongs) { song ->
                 val isPlaying = song.mediaUri == currentPlayingUri
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSongClick(song) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CoverArt(
-                        artworkUri = song.artworkUri ?: song.mediaUri,
-                        thumbnailLoader = thumbnailLoader,
-                        cornerRadius = 8.dp,
-                        sizeDp = 48,
-                        modifier = Modifier.size(46.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = song.title,
-                            style = KanaTheme.typography.titleItem,
-                            color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${song.artist} · ${song.album}",
-                            style = KanaTheme.typography.body,
-                            color = KanaTheme.colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    IconButton(onClick = { onRemoveSong(song.mediaUri.toString()) }) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_close),
-                            contentDescription = "Remove from playlist",
-                            tint = KanaTheme.colors.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                SongRowItem(
+                    song = song,
+                    isPlaying = isPlaying,
+                    thumbnailLoader = thumbnailLoader,
+                    onClick = { onSongClick(song) },
+                    onLongClick = { onSongOptions(song) },
+                    onOptionsClick = { onSongOptions(song) },
+                    onSwipeToQueue = { onSwipeToQueue(song) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                )
             }
         }
     }
@@ -1502,7 +1484,9 @@ private fun ArtistDetailView(
     thumbnailLoader: ThumbnailLoader?,
     onBackClick: () -> Unit,
     onSongClick: (Song) -> Unit,
-    onAlbumClick: (Album) -> Unit
+    onAlbumClick: (Album) -> Unit,
+    onSongOptions: (Song) -> Unit = {},
+    onSwipeToQueue: (Song) -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1544,44 +1528,16 @@ private fun ArtistDetailView(
 
         items(songs) { song ->
             val isPlaying = song.mediaUri == currentPlayingUri
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSongClick(song) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CoverArt(
-                    artworkUri = song.mediaUri,
-                    thumbnailLoader = thumbnailLoader,
-                    cornerRadius = 8.dp,
-                    sizeDp = 48,
-                    modifier = Modifier.size(44.dp)
-                )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        style = KanaTheme.typography.titleItem,
-                        color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = song.album,
-                        style = KanaTheme.typography.body,
-                        color = KanaTheme.colors.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-
-                Text(
-                    text = TimeFormat.formatMs(song.durationMs),
-                    style = KanaTheme.typography.caption,
-                    color = KanaTheme.colors.onSurfaceVariant
-                )
-            }
+            SongRowItem(
+                song = song,
+                isPlaying = isPlaying,
+                thumbnailLoader = thumbnailLoader,
+                onClick = { onSongClick(song) },
+                onLongClick = { onSongOptions(song) },
+                onOptionsClick = { onSongOptions(song) },
+                onSwipeToQueue = { onSwipeToQueue(song) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -1715,7 +1671,9 @@ private fun GenreDetailView(
     onPlayAll: () -> Unit,
     onShuffleAll: () -> Unit,
     onAlbumClick: (Album) -> Unit,
-    onArtistClick: (String) -> Unit
+    onArtistClick: (String) -> Unit,
+    onSongOptions: (Song) -> Unit = {},
+    onSwipeToQueue: (Song) -> Unit = {}
 ) {
     val gradientColors = remember(genreName) { GenreHelper.getGenreGradient(genreName) }
 
@@ -1885,53 +1843,18 @@ private fun GenreDetailView(
 
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
             val isPlaying = song.mediaUri == currentPlayingUri
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSongClick(song) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${index + 1}",
-                    style = KanaTheme.typography.body,
-                    color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
-                    modifier = Modifier.width(32.dp)
-                )
-
-                CoverArt(
-                    artworkUri = song.mediaUri,
-                    thumbnailLoader = thumbnailLoader,
-                    cornerRadius = 8.dp,
-                    sizeDp = 48,
-                    modifier = Modifier.size(44.dp)
-                )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        style = KanaTheme.typography.titleItem,
-                        color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${song.artist} · ${song.album}",
-                        style = KanaTheme.typography.caption,
-                        color = KanaTheme.colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Text(
-                    text = TimeFormat.formatMs(song.durationMs),
-                    style = KanaTheme.typography.caption,
-                    color = KanaTheme.colors.onSurfaceVariant
-                )
-            }
+            SongRowItem(
+                song = song,
+                isPlaying = isPlaying,
+                thumbnailLoader = thumbnailLoader,
+                trackNumber = index + 1,
+                showCover = true,
+                onClick = { onSongClick(song) },
+                onLongClick = { onSongOptions(song) },
+                onOptionsClick = { onSongOptions(song) },
+                onSwipeToQueue = { onSwipeToQueue(song) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -2040,7 +1963,9 @@ private fun SimpleSongsListView(
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     onBackClick: () -> Unit,
-    onSongClick: (Song) -> Unit
+    onSongClick: (Song) -> Unit,
+    onSongOptions: (Song) -> Unit = {},
+    onSwipeToQueue: (Song) -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -2052,48 +1977,16 @@ private fun SimpleSongsListView(
 
         items(songs) { song ->
             val isPlaying = song.mediaUri == currentPlayingUri
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSongClick(song) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CoverArt(
-                    artworkUri = song.mediaUri,
-                    thumbnailLoader = thumbnailLoader,
-                    cornerRadius = 8.dp,
-                    sizeDp = 48,
-                    modifier = Modifier.size(44.dp)
-                )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        style = KanaTheme.typography.titleItem,
-                        color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${song.artist} · ${song.album}",
-                        style = KanaTheme.typography.body,
-                        color = KanaTheme.colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Text(
-                    text = TimeFormat.formatMs(song.durationMs),
-                    style = KanaTheme.typography.caption,
-                    color = KanaTheme.colors.onSurfaceVariant
-                )
-            }
+            SongRowItem(
+                song = song,
+                isPlaying = isPlaying,
+                thumbnailLoader = thumbnailLoader,
+                onClick = { onSongClick(song) },
+                onLongClick = { onSongOptions(song) },
+                onOptionsClick = { onSongOptions(song) },
+                onSwipeToQueue = { onSwipeToQueue(song) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -2245,7 +2138,9 @@ private fun SongsAndSearchView(
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     onSongClick: (Song) -> Unit,
-    onAlbumClick: (Album) -> Unit
+    onAlbumClick: (Album) -> Unit,
+    onSongOptions: (Song) -> Unit = {},
+    onSwipeToQueue: (Song) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
@@ -2457,43 +2352,20 @@ private fun SongsAndSearchView(
 
                 items(filteredSongs) { song ->
                     val isPlaying = song.mediaUri == currentPlayingUri
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                keyboardController?.hide()
-                                focusManager.clearFocus()
-                                onSongClick(song)
-                            }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CoverArt(
-                            artworkUri = song.mediaUri,
-                            thumbnailLoader = thumbnailLoader,
-                            cornerRadius = 8.dp,
-                            sizeDp = 48,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = song.title,
-                                style = KanaTheme.typography.titleItem,
-                                color = if (isPlaying) KanaTheme.colors.accent else KanaTheme.colors.onBackground
-                            )
-                            Text(
-                                text = "${song.artist} · ${song.album}",
-                                style = KanaTheme.typography.body,
-                                color = KanaTheme.colors.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            text = TimeFormat.formatMs(song.durationMs),
-                            style = KanaTheme.typography.caption,
-                            color = KanaTheme.colors.onSurfaceVariant
-                        )
-                    }
+                    SongRowItem(
+                        song = song,
+                        isPlaying = isPlaying,
+                        thumbnailLoader = thumbnailLoader,
+                        onClick = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            onSongClick(song)
+                        },
+                        onLongClick = { onSongOptions(song) },
+                        onOptionsClick = { onSongOptions(song) },
+                        onSwipeToQueue = { onSwipeToQueue(song) },
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    )
                 }
             } else if (searchQuery.isNotBlank()) {
                 item {

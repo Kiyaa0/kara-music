@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.kana.library.Song
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -29,6 +30,11 @@ class PlayerController(private val context: Context) {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private val _currentQueue = MutableStateFlow<List<Song>>(emptyList())
+    val currentQueue: StateFlow<List<Song>> = _currentQueue.asStateFlow()
+
+    private var originalSongs: List<Song> = emptyList()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
@@ -93,7 +99,14 @@ class PlayerController(private val context: Context) {
                         controller.prepare()
                         controller.play()
                     } else if (repeatMode == Player.REPEAT_MODE_ALL || shuffleOn) {
-                        if (shuffleOn && originalQueue.isNotEmpty()) {
+                        if (shuffleOn && originalSongs.isNotEmpty()) {
+                            val currentMediaUri = controller.currentMediaItem?.localConfiguration?.uri
+                            val reshuffled = originalSongs.filter { it.mediaUri != currentMediaUri }.shuffled()
+                            val currentSong = originalSongs.find { it.mediaUri == currentMediaUri }
+                            val newQueue = if (currentSong != null) listOf(currentSong) + reshuffled else originalSongs.shuffled()
+                            _currentQueue.value = newQueue
+                            controller.setMediaItems(newQueue.map { toMediaItem(it) }, 0, 0L)
+                        } else if (shuffleOn && originalQueue.isNotEmpty()) {
                             val currentMediaId = controller.currentMediaItem?.mediaId
                             val reshuffled = originalQueue.filter { it.mediaId != currentMediaId }.shuffled()
                             val newQueue = if (controller.currentMediaItem != null) {
@@ -189,9 +202,125 @@ class PlayerController(private val context: Context) {
             )
             .build()
         originalQueue = listOf(mediaItem)
+        _currentQueue.value = emptyList()
+        originalSongs = emptyList()
         controller.setMediaItem(mediaItem)
         controller.prepare()
         controller.play()
+    }
+
+    private fun toMediaItem(song: Song): MediaItem {
+        return MediaItem.Builder()
+            .setMediaId(song.id.toString())
+            .setUri(song.mediaUri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(song.title)
+                    .setArtist(song.artist)
+                    .setAlbumTitle(song.album)
+                    .build()
+            )
+            .build()
+    }
+
+    fun playSongList(songs: List<Song>, startIndex: Int = 0) {
+        val controller = mediaController ?: return
+        if (songs.isEmpty()) return
+        val validIndex = startIndex.coerceIn(0, songs.lastIndex)
+        originalSongs = songs
+        val currentShuffle = _uiState.value.shuffleModeEnabled
+        val currentRepeat = _uiState.value.repeatMode
+
+        val activeSongs = if (currentShuffle) {
+            val selected = songs[validIndex]
+            val rest = songs.filterIndexed { idx, _ -> idx != validIndex }.shuffled()
+            listOf(selected) + rest
+        } else {
+            songs
+        }
+        _currentQueue.value = activeSongs
+
+        val mediaItems = activeSongs.map { toMediaItem(it) }
+        originalQueue = songs.map { toMediaItem(it) }
+        val targetIndex = if (currentShuffle) 0 else validIndex
+
+        val selectedSong = activeSongs[targetIndex]
+        _uiState.update { current ->
+            current.copy(
+                currentItemTitle = selectedSong.title,
+                currentItemArtist = selectedSong.artist,
+                isPlaying = true,
+                mediaUri = selectedSong.mediaUri,
+                currentPositionMs = 0L,
+                durationMs = selectedSong.durationMs
+            )
+        }
+
+        controller.setMediaItems(mediaItems, targetIndex, 0L)
+        controller.repeatMode = currentRepeat
+        controller.prepare()
+        controller.play()
+        updateUiState(controller)
+    }
+
+    fun addToQueue(song: Song) {
+        val controller = mediaController ?: return
+        if (_currentQueue.value.isEmpty() || controller.currentMediaItem == null) {
+            playSongList(listOf(song), 0)
+            return
+        }
+        _currentQueue.update { it + song }
+        originalSongs = originalSongs + song
+        val mediaItem = toMediaItem(song)
+        originalQueue = originalQueue + mediaItem
+        controller.addMediaItem(mediaItem)
+        updateUiState(controller)
+    }
+
+    fun addToQueue(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val controller = mediaController ?: return
+        if (_currentQueue.value.isEmpty() || controller.currentMediaItem == null) {
+            playSongList(songs, 0)
+            return
+        }
+        _currentQueue.update { it + songs }
+        originalSongs = originalSongs + songs
+        val mediaItems = songs.map { toMediaItem(it) }
+        originalQueue = originalQueue + mediaItems
+        controller.addMediaItems(mediaItems)
+        updateUiState(controller)
+    }
+
+    fun playNext(song: Song) {
+        val controller = mediaController ?: return
+        if (_currentQueue.value.isEmpty() || controller.currentMediaItem == null) {
+            playSongList(listOf(song), 0)
+            return
+        }
+        val currentIdx = controller.currentMediaItemIndex
+        val insertIdx = (currentIdx + 1).coerceIn(0, controller.mediaItemCount)
+        _currentQueue.update { current ->
+            val list = current.toMutableList()
+            list.add(insertIdx.coerceIn(0, list.size), song)
+            list
+        }
+        originalSongs = originalSongs.toMutableList().apply {
+            add(insertIdx.coerceIn(0, size), song)
+        }
+        val mediaItem = toMediaItem(song)
+        controller.addMediaItem(insertIdx, mediaItem)
+        updateUiState(controller)
+    }
+
+    fun removeFromQueue(index: Int) {
+        val controller = mediaController ?: return
+        if (index !in 0 until controller.mediaItemCount) return
+        _currentQueue.update { current ->
+            if (index in current.indices) current.filterIndexed { idx, _ -> idx != index } else current
+        }
+        controller.removeMediaItem(index)
+        updateUiState(controller)
     }
 
     fun playQueue(items: List<MediaItem>, startIndex: Int = 0) {
@@ -255,7 +384,11 @@ class PlayerController(private val context: Context) {
             controller.seekToNextMediaItem()
             controller.play()
         } else if (repeatMode == Player.REPEAT_MODE_ALL || shuffleOn) {
-            if (shuffleOn && originalQueue.isNotEmpty()) {
+            if (shuffleOn && originalSongs.isNotEmpty()) {
+                val reshuffled = originalSongs.shuffled()
+                _currentQueue.value = reshuffled
+                controller.setMediaItems(reshuffled.map { toMediaItem(it) }, 0, 0L)
+            } else if (shuffleOn && originalQueue.isNotEmpty()) {
                 val reshuffled = originalQueue.shuffled()
                 controller.setMediaItems(reshuffled, 0, 0L)
             } else {
@@ -295,15 +428,27 @@ class PlayerController(private val context: Context) {
         val newShuffle = !_uiState.value.shuffleModeEnabled
 
         if (newShuffle) {
-            // Turning Shuffle ON: Keep current playing song at index 0, shuffle the rest of originalQueue
-            if (originalQueue.isNotEmpty() && currentMediaItem != null) {
+            // Turning Shuffle ON: Keep current playing song at index 0, shuffle the rest
+            if (originalSongs.isNotEmpty() && currentMediaItem != null) {
+                val currentUri = currentMediaItem.localConfiguration?.uri
+                val currentSong = originalSongs.find { it.mediaUri == currentUri }
+                val remainingShuffled = originalSongs.filter { it.mediaUri != currentUri }.shuffled()
+                val newActiveQueue = if (currentSong != null) listOf(currentSong) + remainingShuffled else originalSongs.shuffled()
+                _currentQueue.value = newActiveQueue
+                controller.setMediaItems(newActiveQueue.map { toMediaItem(it) }, 0, currentPos)
+            } else if (originalQueue.isNotEmpty() && currentMediaItem != null) {
                 val remainingShuffled = originalQueue.filter { it.mediaId != currentMediaItem.mediaId }.shuffled()
                 val newActiveQueue = listOf(currentMediaItem) + remainingShuffled
                 controller.setMediaItems(newActiveQueue, 0, currentPos)
             }
         } else {
-            // Turning Shuffle OFF: Revert to originalQueue sequential order
-            if (originalQueue.isNotEmpty() && currentMediaItem != null) {
+            // Turning Shuffle OFF: Revert to original sequential order
+            if (originalSongs.isNotEmpty() && currentMediaItem != null) {
+                val currentUri = currentMediaItem.localConfiguration?.uri
+                val originalIndex = originalSongs.indexOfFirst { it.mediaUri == currentUri }.coerceAtLeast(0)
+                _currentQueue.value = originalSongs
+                controller.setMediaItems(originalSongs.map { toMediaItem(it) }, originalIndex, currentPos)
+            } else if (originalQueue.isNotEmpty() && currentMediaItem != null) {
                 val originalIndex = originalQueue.indexOfFirst { it.mediaId == currentMediaItem.mediaId }.coerceAtLeast(0)
                 controller.setMediaItems(originalQueue, originalIndex, currentPos)
             }
