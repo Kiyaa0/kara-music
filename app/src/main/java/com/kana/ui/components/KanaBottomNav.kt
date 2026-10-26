@@ -41,6 +41,7 @@ enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
     HOME(R.string.home, R.drawable.ic_home),
     LIBRARY(R.string.library, R.drawable.ic_library),
     SEARCH(R.string.search, R.drawable.ic_search),
+    EQUALIZER(R.string.equalizer, R.drawable.ic_equalizer),
     SETTINGS(R.string.settings, R.drawable.ic_settings);
 
     companion object {
