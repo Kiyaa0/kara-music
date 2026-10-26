@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
+import com.kana.audio.DacChipDetector
+import com.kana.audio.OutputState
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.playback.PlayerUiState
@@ -141,6 +143,7 @@ fun SongInfoSheet(
     playerState: PlayerUiState,
     thumbnailLoader: ThumbnailLoader?,
     playCount: Int = 0,
+    outputState: OutputState? = null,
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
@@ -406,6 +409,76 @@ fun SongInfoSheet(
                             isLast = true
                         )
                     }
+                }
+            }
+
+            // Hardware Output & DAC Section
+            item {
+                Text(
+                    text = "Hardware Output & DAC",
+                    style = KanaTheme.typography.titleNowPlaying.copy(fontSize = 15.sp),
+                    color = KanaTheme.colors.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            item {
+                val dacInfo = when (outputState) {
+                    is OutputState.BitPerfectActive -> outputState.dacInfo
+                    is OutputState.DacStandard -> outputState.dacInfo
+                    else -> null
+                }
+                val internalDac = remember { DacChipDetector.detectInternalDac() }
+                val chip = dacInfo?.dacChip ?: internalDac
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(KanaTheme.colors.surfaceElevated)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = chip.chipName,
+                            style = KanaTheme.typography.body.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                            color = KanaTheme.colors.onBackground,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = chip.dacType.label,
+                                style = KanaTheme.typography.caption.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp
+                                ),
+                                color = KanaTheme.colors.accent
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = listOfNotNull(chip.brand, chip.architecture).joinToString(" · "),
+                        style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    MetaRow(label = "Max Resolution", value = "${chip.maxBitDepth} / ${chip.maxSamplingRate}")
+                    chip.snr?.let { MetaRow(label = "SNR / Dynamic Range", value = it) }
+                    chip.thdPlusN?.let { MetaRow(label = "THD+N", value = it) }
+                    chip.outputPower?.let { MetaRow(label = "Output Power", value = it) }
+                    chip.dsdSupport?.let { MetaRow(label = "DSD Support", value = it, isLast = true) }
                 }
             }
         }

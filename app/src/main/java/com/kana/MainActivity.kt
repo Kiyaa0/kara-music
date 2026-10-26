@@ -510,6 +510,7 @@ class MainActivity : ComponentActivity() {
                             playerState = playerState,
                             thumbnailLoader = thumbnailLoader,
                             playCount = playCount,
+                            outputState = outputState,
                             onDismissRequest = { showSongInfo = false }
                         )
                     }

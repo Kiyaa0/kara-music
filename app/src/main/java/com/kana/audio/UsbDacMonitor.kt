@@ -86,13 +86,16 @@ class UsbDacMonitor(
     }
 
     private fun buildDacInfo(device: AudioDeviceInfo): DacInfo {
-        val productName = device.productName?.toString().orEmpty().ifBlank { "USB Audio DAC" }
+        val audioDeviceName = device.productName?.toString().orEmpty().ifBlank { "USB Audio DAC" }
 
         // Correlate with UsbManager device list to extract hardware VID/PID & manufacturer
-        val matchingUsb = findMatchingUsbDevice(productName)
+        val matchingUsb = findMatchingUsbDevice(audioDeviceName)
         val vendorId = matchingUsb?.vendorId
         val productId = matchingUsb?.productId
-        val manufacturer = matchingUsb?.manufacturerName ?: extractManufacturerFromName(productName)
+        val manufacturer = matchingUsb?.manufacturerName?.takeIf { it.isNotBlank() }
+            ?: extractManufacturerFromName(matchingUsb?.productName ?: audioDeviceName)
+        val usbProductName = matchingUsb?.productName?.takeIf { it.isNotBlank() }
+        val productName = usbProductName ?: audioDeviceName
 
         // Read supported mixer attributes via API 34+
         val mixerAttributes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -111,7 +114,7 @@ class UsbDacMonitor(
 
         // Detect DAC chipset (e.g. CS43131, ES9281, CX31993, ALC5686, etc.)
         val dacChip = DacChipDetector.detectChip(
-            productName = matchingUsb?.productName ?: productName,
+            productName = productName,
             manufacturer = manufacturer,
             vendorId = vendorId,
             productId = productId
@@ -169,7 +172,13 @@ class UsbDacMonitor(
     }
 
     private fun extractManufacturerFromName(name: String): String? {
-        val brands = listOf("FiiO", "Moondrop", "iBasso", "Shanling", "Tanchjim", "Tempotec", "JCALLY", "Questyle", "Apple", "Venture Electronics")
+        val brands = listOf(
+            "FiiO", "Moondrop", "iBasso", "Shanling", "Tanchjim", "Tempotec", "JCALLY", "Questyle",
+            "Apple", "Venture Electronics", "iFi Audio", "iFi", "Cayin", "Astell&Kern", "Astell & Kern",
+            "HiBy", "Hidizs", "AudioQuest", "Qudelix", "Realtek", "Conexant", "Samsung", "Google",
+            "Sony", "Colorfly", "Audirect", "Luxury & Precision", "Chord", "E1DA", "Schiit", "Topping",
+            "SMSL", "Khadas", "Muse HiFi", "ddHiFi"
+        )
         return brands.firstOrNull { name.contains(it, ignoreCase = true) }
     }
 
