@@ -39,7 +39,6 @@ class ColorUtilsTest {
 
     @Test
     fun ensureContrast_pureWhiteImageFallsBackToMaxScrim() {
-        // DESIGN.md §5.3: Bila tidak ada nilai yang memenuhi, pakai 0.65.
         val brightLuminances = DoubleArray(1024) { 1.0 }
         val scrim = ColorUtils.ensureContrastFromLuminances(brightLuminances)
         assertEquals(0.65f, scrim, 0.0001f)

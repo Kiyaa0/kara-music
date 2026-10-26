@@ -7,8 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Font Inter dapat ditambahkan ke res/font (inter_regular, inter_medium, inter_semibold).
-// Sebelum file ada, gunakan FontFamily.Default sesuai TODO 0.5.
+// Font Inter dapat ditambahkan ke res/font (inter_regular, inter_medium, inter_semibold)
 val KanaFontFamily = FontFamily.Default
 
 @Immutable

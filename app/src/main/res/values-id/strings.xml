@@ -58,6 +58,7 @@
     <string name="desc_language">Pilih bahasa aplikasi</string>
     <string name="audio_playback">Audio &amp; Pemutaran</string>
     <string name="bit_perfect_engine">Mesin Audio Bit-perfect</string>
+    <string name="bit_perfect_desc">Lewati mixer sistem Android untuk resolusi bit dan sample rate yang presisi</string>
     <string name="general">Umum</string>
     <string name="settings_editor">Editor Pengaturan</string>
     <string name="settings_editor_desc">Kustomisasi menu, tata letak, dan penyortiran</string>
@@ -66,4 +67,23 @@
     <string name="version">Versi</string>
     <string name="app_description">Pemutar Musik Resolusi Tinggi Audiophile</string>
     <string name="last_played">Terakhir Diputar</string>
+    <string name="equalizer">Equalizer</string>
+    <string name="direct_output">Output Tanpa Mixer (Direct)</string>
+    <string name="direct_output_desc">Lewati mixer Android agar output suara original dari lagu apa adanya</string>
+    <string name="settings_customization_title">Kustomisasi &amp; Tata Letak Menu</string>
+    <string name="settings_customization_desc">Arsitektur pengaturan modular aktif. Seluruh bagian (Umum, Audio &amp; Pemutaran, Lainnya) tertata rapi, mudah diperluas, dan ringan.</string>
+    <string name="direct_pure">Murni 1:1</string>
+    <string name="mixer">Mixer</string>
+    <string name="audio_pipeline">Alur Audio</string>
+    <string name="resampling_mixer">Mixer Resampling</string>
+    <string name="hardware_output">Keluaran Perangkat Keras</string>
+    <string name="theme_tokens">Token Tema</string>
+    <string name="bypassed">Dilewati</string>
+    <string name="direct_pcm">Bit-Perfect Direct PCM</string>
+    <string name="usb_dac_route">Rute Langsung USB DAC</string>
+    <string name="rose_accent">Aksen Pink Neon / Mawar</string>
+    <string name="now_playing_prefix">Sedang diputar: %1$s</string>
+    <string name="last_played_prefix">Terakhir: %1$s</string>
+    <string name="tracks_count">%1$d lagu</string>
+    <string name="albums_count">%1$d album</string>
 </resources>

@@ -21,51 +21,72 @@ class ThumbnailLoader(private val context: Context) {
         }
     }
 
-    suspend fun loadThumbnail(uri: Uri, sizeDp: Int = 160): Bitmap? = withContext(Dispatchers.IO) {
+    // Cache negatif untuk URI yang tidak memiliki cover art agar tidak memicu MediaMetadataRetriever berulang kali
+    private val noThumbnailCache = object : LruCache<String, Boolean>(2048) {}
+
+    fun getCachedThumbnail(uri: Uri?, sizeDp: Int = 160): Bitmap? {
+        if (uri == null) return null
+        return memoryCache.get("${uri}_$sizeDp")
+    }
+
+    fun isFailed(uri: Uri?, sizeDp: Int = 160): Boolean {
+        if (uri == null) return true
+        return noThumbnailCache.get("${uri}_$sizeDp") == true
+    }
+
+    suspend fun loadThumbnail(uri: Uri, sizeDp: Int = 160): Bitmap? {
         val cacheKey = "${uri}_$sizeDp"
-        memoryCache.get(cacheKey)?.let { return@withContext it }
+        memoryCache.get(cacheKey)?.let { return it }
+        if (noThumbnailCache.get(cacheKey) == true) return null
 
-        val density = context.resources.displayMetrics.density
-        val sizePx = (sizeDp * density).toInt().coerceAtLeast(120)
+        return withContext(Dispatchers.IO) {
+            memoryCache.get(cacheKey)?.let { return@withContext it }
+            if (noThumbnailCache.get(cacheKey) == true) return@withContext null
 
-        // 1. Coba load via ContentResolver loadThumbnail (cepat, menggunakan cache sistem)
-        var bitmap: Bitmap? = try {
-            context.contentResolver.loadThumbnail(
-                uri,
-                Size(sizePx, sizePx),
+            val density = context.resources.displayMetrics.density
+            val sizePx = (sizeDp * density).toInt().coerceAtLeast(120)
+
+            // 1. Coba load via ContentResolver loadThumbnail (cepat, menggunakan cache sistem)
+            var bitmap: Bitmap? = try {
+                context.contentResolver.loadThumbnail(
+                    uri,
+                    Size(sizePx, sizePx),
+                    null
+                )
+            } catch (e: Exception) {
                 null
-            )
-        } catch (e: Exception) {
-            null
-        }
+            }
 
-        // 2. Fallback: Ekstrak cover art langsung dari audio file (ID3/FLAC/MP4 tags)
-        if (bitmap == null) {
-            try {
-                val retriever = MediaMetadataRetriever()
-                retriever.setDataSource(context, uri)
-                val pictureBytes = retriever.embeddedPicture
-                retriever.release()
-                if (pictureBytes != null) {
-                    val rawBitmap = BitmapFactory.decodeByteArray(pictureBytes, 0, pictureBytes.size)
-                    if (rawBitmap != null) {
-                        bitmap = if (rawBitmap.width > sizePx * 2 || rawBitmap.height > sizePx * 2) {
-                            Bitmap.createScaledBitmap(rawBitmap, sizePx, sizePx, true).also {
-                                if (it != rawBitmap) rawBitmap.recycle()
+            // 2. Fallback: Ekstrak cover art langsung dari audio file (ID3/FLAC/MP4 tags)
+            if (bitmap == null) {
+                try {
+                    val retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(context, uri)
+                    val pictureBytes = retriever.embeddedPicture
+                    retriever.release()
+                    if (pictureBytes != null) {
+                        val rawBitmap = BitmapFactory.decodeByteArray(pictureBytes, 0, pictureBytes.size)
+                        if (rawBitmap != null) {
+                            bitmap = if (rawBitmap.width > sizePx * 2 || rawBitmap.height > sizePx * 2) {
+                                Bitmap.createScaledBitmap(rawBitmap, sizePx, sizePx, true).also {
+                                    if (it != rawBitmap) rawBitmap.recycle()
+                                }
+                            } else {
+                                rawBitmap
                             }
-                        } else {
-                            rawBitmap
                         }
                     }
+                } catch (e: Exception) {
+                    // Ignore fallback error
                 }
-            } catch (e: Exception) {
-                // Ignore fallback error
             }
-        }
 
-        if (bitmap != null) {
-            memoryCache.put(cacheKey, bitmap)
+            if (bitmap != null) {
+                memoryCache.put(cacheKey, bitmap)
+            } else {
+                noThumbnailCache.put(cacheKey, true)
+            }
+            bitmap
         }
-        bitmap
     }
 }

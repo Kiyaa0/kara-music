@@ -67,4 +67,23 @@
     <string name="version">Version</string>
     <string name="app_description">Audiophile High-Resolution Music Player</string>
     <string name="last_played">Last Played</string>
+    <string name="equalizer">Equalizer</string>
+    <string name="direct_output">Direct Output (No Mixer)</string>
+    <string name="direct_output_desc">Bypass Android system mixer for pure, uncolored original audio</string>
+    <string name="settings_customization_title">Menu Customization &amp; Layout</string>
+    <string name="settings_customization_desc">Modular settings architecture is active. All sections (General, Audio &amp; Playback, More) are cleanly organized, lightweight, and extensible.</string>
+    <string name="direct_pure">Pure 1:1</string>
+    <string name="mixer">Mixer</string>
+    <string name="audio_pipeline">Audio Pipeline</string>
+    <string name="resampling_mixer">Resampling Mixer</string>
+    <string name="hardware_output">Hardware Output</string>
+    <string name="theme_tokens">Theme Tokens</string>
+    <string name="bypassed">Bypassed</string>
+    <string name="direct_pcm">Bit-Perfect Direct PCM</string>
+    <string name="usb_dac_route">USB DAC Direct Route</string>
+    <string name="rose_accent">Pink Neon / Rose Accent</string>
+    <string name="now_playing_prefix">Now playing: %1$s</string>
+    <string name="last_played_prefix">Last: %1$s</string>
+    <string name="tracks_count">%1$d tracks</string>
+    <string name="albums_count">%1$d albums</string>
 </resources>

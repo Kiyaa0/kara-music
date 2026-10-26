@@ -93,6 +93,7 @@ import com.kana.R
 import com.kana.library.Album
 import com.kana.library.CustomPlaylist
 import com.kana.library.GenreHelper
+import com.kana.library.GenreSummary
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.ui.components.CoverArt
@@ -101,6 +102,7 @@ import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 import com.kana.settings.AppearanceMode
 import com.kana.settings.AppLanguage
+import com.kana.ui.equalizer.EqualizerScreen
 import com.kana.ui.settings.SettingsView
 
 sealed class LibrarySubView {
@@ -149,6 +151,8 @@ fun LibraryScreen(
     onSubViewChange: (LibrarySubView) -> Unit = {},
     activePlaylistId: String? = null,
     lastPlayedPlaylistId: String? = null,
+    directOutputEnabled: Boolean = true,
+    onToggleDirectOutput: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Intercept back navigation when browsing inside Library sub-views
@@ -157,8 +161,11 @@ fun LibraryScreen(
             when (librarySubView) {
                 is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
                 is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
+                is LibrarySubView.Albums -> LibrarySubView.Root
                 is LibrarySubView.GenreDetail -> LibrarySubView.Genres
+                is LibrarySubView.Genres -> LibrarySubView.Root
                 is LibrarySubView.FolderDetail -> LibrarySubView.Folders
+                is LibrarySubView.Folders -> LibrarySubView.Root
                 else -> LibrarySubView.Root
             }
         )
@@ -184,7 +191,7 @@ fun LibraryScreen(
             }
             else -> {
                 val pullRefreshState = rememberPullToRefreshState()
-                val tabs = remember { listOf(MainNavTab.HOME, MainNavTab.LIBRARY, MainNavTab.SEARCH, MainNavTab.SETTINGS) }
+                val tabs = remember { listOf(MainNavTab.HOME, MainNavTab.LIBRARY, MainNavTab.SEARCH, MainNavTab.EQUALIZER, MainNavTab.SETTINGS) }
                 val pagerState = rememberPagerState(initialPage = currentTab.ordinal) { tabs.size }
                 var isProgrammaticScroll by remember { mutableStateOf(false) }
 
@@ -267,70 +274,73 @@ fun LibraryScreen(
                                 )
                             }
                             MainNavTab.LIBRARY -> {
-                            AnimatedContent(
-                                targetState = librarySubView,
-                                transitionSpec = {
-                                    val isEnteringDetail = targetState != LibrarySubView.Root &&
-                                        (initialState == LibrarySubView.Root ||
-                                         (targetState is LibrarySubView.PlaylistDetail && initialState is LibrarySubView.Playlists) ||
-                                         (targetState is LibrarySubView.ArtistDetail && initialState is LibrarySubView.Artists) ||
-                                         (targetState is LibrarySubView.GenreDetail && initialState is LibrarySubView.Genres) ||
-                                         (targetState is LibrarySubView.FolderDetail && initialState is LibrarySubView.Folders))
+                                val (genreMap, genreSummaries) = remember(songs) { GenreHelper.getGenreData(songs) }
 
-                                    val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-                                    val exitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+                                AnimatedContent(
+                                    targetState = librarySubView,
+                                    transitionSpec = {
+                                        val isEnteringDetail = targetState != LibrarySubView.Root &&
+                                            (initialState == LibrarySubView.Root ||
+                                             (targetState is LibrarySubView.PlaylistDetail && initialState is LibrarySubView.Playlists) ||
+                                             (targetState is LibrarySubView.ArtistDetail && initialState is LibrarySubView.Artists) ||
+                                             (targetState is LibrarySubView.GenreDetail && initialState is LibrarySubView.Genres) ||
+                                             (targetState is LibrarySubView.FolderDetail && initialState is LibrarySubView.Folders))
 
-                                    if (isEnteringDetail) {
-                                        (slideInHorizontally(
-                                            animationSpec = tween(190, easing = enterEasing),
-                                            initialOffsetX = { fullWidth -> (fullWidth * 0.18f).roundToInt() }
-                                        ) + fadeIn(animationSpec = tween(140))).togetherWith(
-                                            slideOutHorizontally(
-                                                animationSpec = tween(150, easing = exitEasing),
-                                                targetOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
-                                            ) + fadeOut(animationSpec = tween(110))
-                                        )
-                                    } else {
-                                        (slideInHorizontally(
-                                            animationSpec = tween(190, easing = enterEasing),
-                                            initialOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
-                                        ) + fadeIn(animationSpec = tween(140))).togetherWith(
-                                            slideOutHorizontally(
-                                                animationSpec = tween(150, easing = exitEasing),
-                                                targetOffsetX = { fullWidth -> (fullWidth * 0.18f).roundToInt() }
-                                            ) + fadeOut(animationSpec = tween(110))
-                                        )
-                                    }
-                                },
-                                label = "LibrarySubViewTransition"
-                            ) { sub ->
-                                when (sub) {
-                                    LibrarySubView.Root -> {
-                                        LibraryHomeView(
-                                            songs = songs,
-                                            albums = albums,
-                                            customPlaylists = customPlaylists,
-                                            recentlyPlayedSongs = recentlyPlayedSongs,
-                                            mostPlayedSongs = mostPlayedSongs,
-                                            currentPlayingUri = currentPlayingUri,
-                                            thumbnailLoader = thumbnailLoader,
-                                            onSongClick = { s ->
-                                                val idx = songs.indexOf(s).coerceAtLeast(0)
-                                                onPlaySongList(songs, idx)
-                                            },
-                                            onRecentlyPlayedClick = { s ->
-                                                val idx = recentlyPlayedSongs.indexOf(s).coerceAtLeast(0)
-                                                onPlaySongList(recentlyPlayedSongs, idx)
-                                            },
-                                            onMostPlayedClick = { s ->
-                                                val idx = mostPlayedSongs.indexOf(s).coerceAtLeast(0)
-                                                onPlaySongList(mostPlayedSongs, idx)
-                                            },
-                                            onAlbumClick = onAlbumClick,
-                                            activePlaylistId = activePlaylistId,
-                                            lastPlayedPlaylistId = lastPlayedPlaylistId,
-                                            onOpenSubView = { onSubViewChange(it) }
-                                        )
+                                        val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                                        val exitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
+                                        if (isEnteringDetail) {
+                                            (slideInHorizontally(
+                                                animationSpec = tween(190, easing = enterEasing),
+                                                initialOffsetX = { fullWidth -> (fullWidth * 0.18f).roundToInt() }
+                                            ) + fadeIn(animationSpec = tween(140))).togetherWith(
+                                                slideOutHorizontally(
+                                                    animationSpec = tween(150, easing = exitEasing),
+                                                    targetOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
+                                                ) + fadeOut(animationSpec = tween(110))
+                                            )
+                                        } else {
+                                            (slideInHorizontally(
+                                                animationSpec = tween(190, easing = enterEasing),
+                                                initialOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
+                                            ) + fadeIn(animationSpec = tween(140))).togetherWith(
+                                                slideOutHorizontally(
+                                                    animationSpec = tween(150, easing = exitEasing),
+                                                    targetOffsetX = { fullWidth -> (fullWidth * 0.18f).roundToInt() }
+                                                ) + fadeOut(animationSpec = tween(110))
+                                            )
+                                        }
+                                    },
+                                    label = "LibrarySubViewTransition"
+                                ) { sub ->
+                                    when (sub) {
+                                        LibrarySubView.Root -> {
+                                            LibraryHomeView(
+                                                songs = songs,
+                                                albums = albums,
+                                                customPlaylists = customPlaylists,
+                                                recentlyPlayedSongs = recentlyPlayedSongs,
+                                                mostPlayedSongs = mostPlayedSongs,
+                                                currentPlayingUri = currentPlayingUri,
+                                                thumbnailLoader = thumbnailLoader,
+                                                activePlaylistId = activePlaylistId,
+                                                lastPlayedPlaylistId = lastPlayedPlaylistId,
+                                                genreSummaries = genreSummaries,
+                                                onSongClick = { s ->
+                                                    val idx = songs.indexOf(s).coerceAtLeast(0)
+                                                    onPlaySongList(songs, idx)
+                                                },
+                                                onRecentlyPlayedClick = { s ->
+                                                    val idx = recentlyPlayedSongs.indexOf(s).coerceAtLeast(0)
+                                                    onPlaySongList(recentlyPlayedSongs, idx)
+                                                },
+                                                onMostPlayedClick = { s ->
+                                                    val idx = mostPlayedSongs.indexOf(s).coerceAtLeast(0)
+                                                    onPlaySongList(mostPlayedSongs, idx)
+                                                },
+                                                onAlbumClick = onAlbumClick,
+                                                onOpenSubView = { onSubViewChange(it) }
+                                            )
                                     }
                                     LibrarySubView.Playlists -> {
                                         PlaylistsView(
@@ -403,23 +413,28 @@ fun LibraryScreen(
                                     }
                                     LibrarySubView.Genres -> {
                                         GenresListView(
-                                            songs = songs,
-                                            albums = albums,
+                                            genreSummaries = genreSummaries,
                                             thumbnailLoader = thumbnailLoader,
                                             onBackClick = { onSubViewChange(LibrarySubView.Root) },
                                             onGenreClick = { onSubViewChange(LibrarySubView.GenreDetail(it)) }
                                         )
                                     }
                                     is LibrarySubView.GenreDetail -> {
-                                        val genreSongs = remember(songs, sub.genreName) {
-                                            songs.filter { GenreHelper.songMatchesGenre(it, sub.genreName) }
+                                        val genreSongs = remember(genreMap, sub.genreName) {
+                                            genreMap[sub.genreName] ?: emptyList()
                                         }
                                         val genreAlbums = remember(albums, genreSongs) {
-                                            val albumIds = genreSongs.map { it.albumId }.toSet()
-                                            albums.filter { it.id in albumIds }
+                                            if (genreSongs.isEmpty()) emptyList()
+                                            else {
+                                                val albumIds = genreSongs.mapTo(HashSet(genreSongs.size)) { it.albumId }
+                                                albums.filter { it.id in albumIds }
+                                            }
                                         }
                                         val genreArtists = remember(genreSongs) {
-                                            genreSongs.map { it.artist }.distinct().sorted()
+                                            if (genreSongs.isEmpty()) emptyList()
+                                            else {
+                                                genreSongs.mapTo(java.util.TreeSet()) { it.artist }.toList()
+                                            }
                                         }
                                         GenreDetailView(
                                             genreName = sub.genreName,
@@ -484,12 +499,17 @@ fun LibraryScreen(
                                 onAlbumClick = onAlbumClick
                             )
                         }
+                        MainNavTab.EQUALIZER -> {
+                            EqualizerScreen()
+                        }
                         MainNavTab.SETTINGS -> {
                             SettingsView(
                                 currentMode = currentMode,
                                 onModeSelected = onModeSelected,
                                 currentLanguage = currentLanguage,
-                                onLanguageSelected = onLanguageSelected
+                                onLanguageSelected = onLanguageSelected,
+                                directOutputEnabled = directOutputEnabled,
+                                onToggleDirectOutput = onToggleDirectOutput
                             )
                         }
                     }
@@ -511,6 +531,7 @@ private fun LibraryHomeView(
     thumbnailLoader: ThumbnailLoader?,
     activePlaylistId: String? = null,
     lastPlayedPlaylistId: String? = null,
+    genreSummaries: List<GenreSummary> = emptyList(),
     onSongClick: (Song) -> Unit,
     onRecentlyPlayedClick: (Song) -> Unit = onSongClick,
     onMostPlayedClick: (Song) -> Unit = onSongClick,
@@ -522,23 +543,22 @@ private fun LibraryHomeView(
             ?: customPlaylists.find { it.id == lastPlayedPlaylistId }
     }
 
-    val genreBadgeCount = remember(songs) {
-        val set = mutableSetOf<String>()
-        for (s in songs) {
-            val splits = GenreHelper.splitGenres(s.genre)
-            for (g in splits) {
-                if (g.isNotBlank() && g != "Unknown Genre") set.add(g)
-            }
+    val genreBadgeCount = remember(genreSummaries, songs.size) {
+        if (genreSummaries.isEmpty()) {
+            if (songs.isNotEmpty()) 1 else 0
+        } else {
+            genreSummaries.count { it.genre != "Unknown Genre" }.coerceAtLeast(if (songs.isNotEmpty()) 1 else 0)
         }
-        if (set.isEmpty() && songs.isNotEmpty()) 1 else set.size
     }
 
-    val playlistSubtitle = remember(activeOrLastPlayedPl, activePlaylistId) {
+    val nowPlayingPrefix = stringResource(id = R.string.now_playing_prefix)
+    val lastPlayedPrefix = stringResource(id = R.string.last_played_prefix)
+    val playlistSubtitle = remember(activeOrLastPlayedPl, activePlaylistId, nowPlayingPrefix, lastPlayedPrefix) {
         activeOrLastPlayedPl?.let { pl ->
             if (pl.id == activePlaylistId) {
-                "Sedang diputar: ${pl.name}"
+                String.format(nowPlayingPrefix, pl.name)
             } else {
-                "Terakhir: ${pl.name}"
+                String.format(lastPlayedPrefix, pl.name)
             }
         }
     }
@@ -1566,74 +1586,13 @@ private fun ArtistDetailView(
     }
 }
 
-private data class GenreGridItem(
-    val genre: String,
-    val songCount: Int,
-    val albumCount: Int,
-    val topArtworkUri: Uri?
-)
-
 @Composable
 private fun GenresListView(
-    songs: List<Song>,
-    albums: List<Album>,
+    genreSummaries: List<GenreSummary>,
     thumbnailLoader: ThumbnailLoader?,
     onBackClick: () -> Unit,
     onGenreClick: (String) -> Unit
 ) {
-    val genreItems = remember(songs) {
-        val map = linkedMapOf<String, MutableList<Song>>()
-        for (song in songs) {
-            val splits = GenreHelper.splitGenres(song.genre)
-            for (g in splits) {
-                if (g.isNotBlank() && g != "Unknown Genre") {
-                    map.getOrPut(g) { mutableListOf() }.add(song)
-                }
-            }
-        }
-
-        val sortedList = map.entries
-            .sortedBy { it.key }
-            .map { (genre, genreSongs) ->
-                val albumCount = genreSongs.map { it.albumId }.distinct().size
-                GenreGridItem(
-                    genre = genre,
-                    songCount = genreSongs.size,
-                    albumCount = albumCount,
-                    topArtworkUri = genreSongs.firstOrNull()?.mediaUri
-                )
-            }
-            .toMutableList()
-
-        val unknownSongs = mutableListOf<Song>()
-        for (song in songs) {
-            if (GenreHelper.splitGenres(song.genre).contains("Unknown Genre")) {
-                unknownSongs.add(song)
-            }
-        }
-        if (unknownSongs.isNotEmpty()) {
-            sortedList.add(
-                GenreGridItem(
-                    genre = "Unknown Genre",
-                    songCount = unknownSongs.size,
-                    albumCount = unknownSongs.map { it.albumId }.distinct().size,
-                    topArtworkUri = unknownSongs.firstOrNull()?.mediaUri
-                )
-            )
-        }
-        if (sortedList.isEmpty() && songs.isNotEmpty()) {
-            sortedList.add(
-                GenreGridItem(
-                    genre = "General",
-                    songCount = songs.size,
-                    albumCount = songs.map { it.albumId }.distinct().size,
-                    topArtworkUri = songs.firstOrNull()?.mediaUri
-                )
-            )
-        }
-        sortedList
-    }
-
     Column(modifier = Modifier.fillMaxSize()) {
         SubViewHeader(
             title = stringResource(id = R.string.genres),
@@ -1647,7 +1606,7 @@ private fun GenresListView(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            items(genreItems, key = { it.genre }) { item ->
+            items(genreSummaries, key = { it.genre }) { item ->
                 GenreGridCard(
                     genre = item.genre,
                     songCount = item.songCount,
@@ -1671,13 +1630,14 @@ private fun GenreGridCard(
     onClick: () -> Unit
 ) {
     val gradientColors = remember(genre) { GenreHelper.getGenreGradient(genre) }
+    val cardBrush = remember(gradientColors) { Brush.linearGradient(gradientColors) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(130.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Brush.linearGradient(gradientColors))
+            .background(cardBrush)
             .clickable(onClick = onClick)
             .padding(14.dp)
     ) {
@@ -1692,12 +1652,12 @@ private fun GenreGridCard(
                         translationX = 8f
                         translationY = 8f
                     }
-                    .shadow(10.dp, RoundedCornerShape(10.dp))
             ) {
                 CoverArt(
                     artworkUri = topArtworkUri,
                     thumbnailLoader = thumbnailLoader,
                     cornerRadius = 10.dp,
+                    shadowElevation = 8.dp,
                     sizeDp = 80,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1722,15 +1682,17 @@ private fun GenreGridCard(
 
             Spacer(modifier = Modifier.height(4.dp))
 
+            val tracksText = if (songCount > 1) stringResource(id = R.string.tracks_count, songCount) else "$songCount track"
             Text(
-                text = "$songCount ${if (songCount > 1) "tracks" else "track"}",
+                text = tracksText,
                 style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
                 color = Color.White.copy(alpha = 0.85f),
                 maxLines = 1
             )
             if (albumCount > 0) {
+                val albumsText = if (albumCount > 1) stringResource(id = R.string.albums_count, albumCount) else "$albumCount album"
                 Text(
-                    text = "$albumCount ${if (albumCount > 1) "albums" else "album"}",
+                    text = albumsText,
                     style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
                     color = Color.White.copy(alpha = 0.7f),
                     maxLines = 1
@@ -1875,7 +1837,7 @@ private fun GenreDetailView(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.padding(bottom = 16.dp)
                 ) {
-                    items(albums) { album ->
+                    items(albums, key = { it.id }) { album ->
                         AlbumCarouselItem(
                             album = album,
                             thumbnailLoader = thumbnailLoader,
@@ -1901,7 +1863,7 @@ private fun GenreDetailView(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(bottom = 16.dp)
                 ) {
-                    items(artists) { artist ->
+                    items(artists, key = { it }) { artist ->
                         GenreArtistChip(
                             artist = artist,
                             onClick = { onArtistClick(artist) }
@@ -1921,7 +1883,7 @@ private fun GenreDetailView(
             )
         }
 
-        itemsIndexed(songs) { index, song ->
+        itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
             val isPlaying = song.mediaUri == currentPlayingUri
             Row(
                 modifier = Modifier

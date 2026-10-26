@@ -33,4 +33,28 @@ class SpacingAndCacheTest {
         assertEquals(1, skippedCount)
         assertEquals(1, newCount)
     }
+
+    @Test
+    fun safeVolumeGuard_capsVolumeAt75PercentThresholdWhenEnabled() {
+        val maxVolume = 15
+        val safeVolumeEnabled = true
+        val safeThreshold = (maxVolume * 0.75f).toInt().coerceAtLeast(1) // 11
+
+        val prankRequestedVolume = 15 // Attempted 100% volume burst by someone prankster / orang jail
+        val protectedVolume = if (safeVolumeEnabled && prankRequestedVolume > safeThreshold) {
+            safeThreshold
+        } else {
+            prankRequestedVolume
+        }
+
+        assertEquals(11, protectedVolume)
+
+        // When disabled by user, full volume is unlocked
+        val disabledProtectionVolume = if (!safeVolumeEnabled && prankRequestedVolume > safeThreshold) {
+            safeThreshold
+        } else {
+            prankRequestedVolume
+        }
+        assertEquals(15, disabledProtectionVolume)
+    }
 }

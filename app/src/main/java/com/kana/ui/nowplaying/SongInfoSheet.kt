@@ -65,7 +65,7 @@ data class DetailedAudioInfo(
     val isLossless: Boolean = false
 )
 
-private suspend fun extractAudioSpecs(context: Context, uri: Uri?): DetailedAudioInfo {
+internal suspend fun extractAudioSpecs(context: Context, uri: Uri?): DetailedAudioInfo {
     if (uri == null) return DetailedAudioInfo()
     return withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()

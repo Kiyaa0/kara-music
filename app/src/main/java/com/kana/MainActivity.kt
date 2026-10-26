@@ -73,10 +73,15 @@ class MainActivity : ComponentActivity() {
         val playerController = app.container.playerController
         val mediaStoreRepo = app.container.mediaStoreRepository
         val outputStateHolder = app.container.outputStateHolder
+        val usbDacMonitor = app.container.usbDacMonitor
+        val bitPerfectManager = app.container.bitPerfectManager
         val thumbnailLoader = app.container.thumbnailLoader
         val playlistRepo = app.container.playlistRepository
         val playHistoryRepo = app.container.playHistoryRepository
         val lyricsRepo = app.container.lyricsRepository
+
+        usbDacMonitor.start()
+        bitPerfectManager.start()
 
         val permissionToRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_AUDIO
@@ -106,6 +111,9 @@ class MainActivity : ComponentActivity() {
             val isLoading by mediaStoreRepo.isLoading.collectAsStateWithLifecycle()
             val playerState by playerController.uiState.collectAsStateWithLifecycle()
             val outputState by outputStateHolder.outputState.collectAsStateWithLifecycle()
+            val bpLogs by bitPerfectManager.bpLogs.collectAsStateWithLifecycle()
+            val safeVolumeEnabled by settingsRepo.safeVolumeEnabled.collectAsStateWithLifecycle()
+            val directOutputEnabled by settingsRepo.directOutputEnabled.collectAsStateWithLifecycle()
 
             val customPlaylists by playlistRepo.playlists.collectAsStateWithLifecycle()
             val lastPlayedPlaylistId by playlistRepo.lastPlayedPlaylistId.collectAsStateWithLifecycle()
@@ -172,6 +180,11 @@ class MainActivity : ComponentActivity() {
                     android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
                     playerController.clearError()
                 }
+            }
+
+            // Dismiss any open album overlay whenever tab navigation changes
+            LaunchedEffect(currentTab) {
+                selectedAlbum = null
             }
 
             fun playSongList(list: List<Song>, startIndex: Int, sourcePlaylist: CustomPlaylist? = null) {
@@ -263,6 +276,7 @@ class MainActivity : ComponentActivity() {
                             selectedAlbum = album
                         },
                         onNavigateToTab = { tab ->
+                            selectedAlbum = null
                             currentTab = tab
                         },
                         onCreatePlaylist = { name ->
@@ -288,7 +302,11 @@ class MainActivity : ComponentActivity() {
                         librarySubView = librarySubView,
                         onSubViewChange = { librarySubView = it },
                         activePlaylistId = activePlaylistId,
-                        lastPlayedPlaylistId = lastPlayedPlaylistId
+                        lastPlayedPlaylistId = lastPlayedPlaylistId,
+                        directOutputEnabled = directOutputEnabled,
+                        onToggleDirectOutput = { enabled ->
+                            settingsRepo.setDirectOutputEnabled(enabled)
+                        }
                     )
 
                     // Album Detail Screen Overlay
@@ -351,16 +369,21 @@ class MainActivity : ComponentActivity() {
                             KanaBottomNav(
                                 selectedTab = currentTab,
                                 onTabSelected = { tab ->
+                                    selectedAlbum = null
                                     currentTab = tab
                                 },
                                 onTabReselected = { tab ->
+                                    selectedAlbum = null
                                     if (tab == MainNavTab.LIBRARY) {
                                         librarySubView = when (librarySubView) {
                                             is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
                                             is LibrarySubView.Playlists -> LibrarySubView.Root
                                             is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
+                                            is LibrarySubView.Albums -> LibrarySubView.Root
                                             is LibrarySubView.GenreDetail -> LibrarySubView.Genres
+                                            is LibrarySubView.Genres -> LibrarySubView.Root
                                             is LibrarySubView.FolderDetail -> LibrarySubView.Folders
+                                            is LibrarySubView.Folders -> LibrarySubView.Root
                                             else -> LibrarySubView.Root
                                         }
                                     }
@@ -418,7 +441,8 @@ class MainActivity : ComponentActivity() {
                             onOpenSongInfo = { showSongInfo = true },
                             onOpenLyrics = { showLyrics = true },
                             lyricsRepository = lyricsRepo,
-                            appearanceMode = mode
+                            appearanceMode = mode,
+                            safeVolumeEnabled = safeVolumeEnabled
                         )
                     }
 
@@ -479,8 +503,14 @@ class MainActivity : ComponentActivity() {
 
                     // Output Sheet
                     if (showOutput) {
+                        val currentPlayingSong = songs.find { it.mediaUri == playerState.mediaUri }
                         OutputSheet(
                             outputState = outputState,
+                            bpLogs = bpLogs,
+                            currentSong = currentPlayingSong,
+                            playerUiState = playerState,
+                            safeVolumeEnabled = safeVolumeEnabled,
+                            onToggleSafeVolume = { settingsRepo.setSafeVolumeEnabled(it) },
                             onDismissRequest = { showOutput = false }
                         )
                     }
@@ -504,4 +534,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        val app = application as KanaApp
+        app.container.bitPerfectManager.stop()
+        app.container.usbDacMonitor.stop()
+    }
 }

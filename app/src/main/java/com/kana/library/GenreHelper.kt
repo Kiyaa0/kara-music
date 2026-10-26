@@ -77,6 +77,16 @@ object GenreHelper {
     private val GRAD_ACOUSTIC = listOf(Color(0xFF8D6E63), Color(0xFF3E2723))
     private val GRAD_INDIE = listOf(Color(0xFF66BB6A), Color(0xFF1B5E20))
 
+    private val splitGenreCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private val gradientCache = java.util.concurrent.ConcurrentHashMap<String, List<Color>>()
+
+    @Volatile
+    private var cachedSongsRef: java.lang.ref.WeakReference<List<Song>>? = null
+    @Volatile
+    private var cachedGenreMap: Map<String, List<Song>>? = null
+    @Volatile
+    private var cachedGenreSummaries: List<GenreSummary>? = null
+
     /**
      * Clean and normalize a raw genre string from ID3 tags or MediaStore with fast paths.
      */
@@ -148,21 +158,21 @@ object GenreHelper {
 
     /**
      * Splits a genre string into distinct normalized genre names if multiple genres are embedded
-     * (e.g. "Pop / Rock", "Anime; J-Pop", "Soundtrack, Instrumental").
+     * (e.g. "Pop / Rock", "Anime; J-Pop", "Soundtrack, Instrumental") with caching.
      */
     fun splitGenres(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return listOf("Unknown Genre")
-        // Fast path: if no delimiter exists, normalize directly without regex splitting
-        if (!raw.contains(';') && !raw.contains('/') && !raw.contains('|') && !raw.contains(',') && !raw.contains('&')) {
-            val normalized = normalizeGenre(raw)
-            return listOf(normalized)
+        return splitGenreCache.getOrPut(raw) {
+            if (!raw.contains(';') && !raw.contains('/') && !raw.contains('|') && !raw.contains(',') && !raw.contains('&')) {
+                listOf(normalizeGenre(raw))
+            } else {
+                val parts = raw.split(DELIMITER_REGEX)
+                    .map { normalizeGenre(it) }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                if (parts.isEmpty()) listOf("Unknown Genre") else parts
+            }
         }
-        val parts = raw.split(DELIMITER_REGEX)
-            .map { normalizeGenre(it) }
-            .filter { it.isNotBlank() }
-            .distinct()
-
-        return if (parts.isEmpty()) listOf("Unknown Genre") else parts
     }
 
     /**
@@ -179,36 +189,133 @@ object GenreHelper {
     }
 
     /**
-     * Provide a tailored gradient background for genre cards.
+     * Precompute a single-pass genre mapping and summaries for instant UI performance.
+     */
+    fun getGenreData(songs: List<Song>): Pair<Map<String, List<Song>>, List<GenreSummary>> {
+        val cachedRef = cachedSongsRef?.get()
+        val gMap = cachedGenreMap
+        val gSums = cachedGenreSummaries
+        if (cachedRef === songs && gMap != null && gSums != null) {
+            return Pair(gMap, gSums)
+        }
+
+        val map = LinkedHashMap<String, ArrayList<Song>>()
+        val unknown = ArrayList<Song>()
+
+        for (song in songs) {
+            val splits = splitGenres(song.genre)
+            var hasValid = false
+            for (g in splits) {
+                if (g.isNotBlank() && !g.equals("Unknown Genre", ignoreCase = true)) {
+                    hasValid = true
+                    map.getOrPut(g) { ArrayList() }.add(song)
+                }
+            }
+            if (!hasValid) {
+                unknown.add(song)
+            }
+        }
+
+        val summaries = ArrayList<GenreSummary>(map.size + 1)
+        val sortedKeys = map.keys.sorted()
+        for (k in sortedKeys) {
+            val sList = map[k]!!
+            val albumIdSet = HashSet<Long>(sList.size)
+            var topArt: android.net.Uri? = null
+            for (s in sList) {
+                albumIdSet.add(s.albumId)
+                if (topArt == null && s.artworkUri != null) {
+                    topArt = s.artworkUri
+                }
+            }
+            summaries.add(
+                GenreSummary(
+                    genre = k,
+                    songCount = sList.size,
+                    albumCount = albumIdSet.size,
+                    topArtworkUri = topArt ?: sList.firstOrNull()?.mediaUri
+                )
+            )
+        }
+
+        if (unknown.isNotEmpty()) {
+            map["Unknown Genre"] = unknown
+            val albumIdSet = HashSet<Long>(unknown.size)
+            var topArt: android.net.Uri? = null
+            for (s in unknown) {
+                albumIdSet.add(s.albumId)
+                if (topArt == null && s.artworkUri != null) {
+                    topArt = s.artworkUri
+                }
+            }
+            summaries.add(
+                GenreSummary(
+                    genre = "Unknown Genre",
+                    songCount = unknown.size,
+                    albumCount = albumIdSet.size,
+                    topArtworkUri = topArt ?: unknown.firstOrNull()?.mediaUri
+                )
+            )
+        } else if (summaries.isEmpty() && songs.isNotEmpty()) {
+            map["General"] = ArrayList(songs)
+            val albumIdSet = HashSet<Long>(songs.size)
+            for (s in songs) albumIdSet.add(s.albumId)
+            summaries.add(
+                GenreSummary(
+                    genre = "General",
+                    songCount = songs.size,
+                    albumCount = albumIdSet.size,
+                    topArtworkUri = songs.firstOrNull()?.artworkUri ?: songs.firstOrNull()?.mediaUri
+                )
+            )
+        }
+
+        cachedSongsRef = java.lang.ref.WeakReference(songs)
+        cachedGenreMap = map
+        cachedGenreSummaries = summaries
+        return Pair(map, summaries)
+    }
+
+    /**
+     * Provide a tailored gradient background for genre cards with memoization.
      */
     fun getGenreGradient(genre: String): List<Color> {
-        val lower = genre.lowercase()
-        return when {
-            lower.contains("pop") && !lower.contains("k-pop") && !lower.contains("j-pop") -> GRAD_POP
-            lower.contains("j-pop") -> GRAD_JPOP
-            lower.contains("k-pop") -> GRAD_KPOP
-            lower.contains("rock") -> GRAD_ROCK
-            lower.contains("metal") -> GRAD_METAL
-            lower.contains("anime") || lower.contains("vocaloid") -> GRAD_ANIME
-            lower.contains("hip-hop") || lower.contains("rap") -> GRAD_HIPHOP
-            lower.contains("r&b") || lower.contains("soul") -> GRAD_RNB
-            lower.contains("jazz") || lower.contains("blues") -> GRAD_JAZZ
-            lower.contains("classical") -> GRAD_CLASSICAL
-            lower.contains("soundtrack") || lower.contains("ost") -> GRAD_SOUNDTRACK
-            lower.contains("electronic") || lower.contains("edm") || lower.contains("dance") -> GRAD_ELECTRONIC
-            lower.contains("lo-fi") || lower.contains("ambient") || lower.contains("chill") -> GRAD_LOFI
-            lower.contains("acoustic") || lower.contains("folk") -> GRAD_ACOUSTIC
-            lower.contains("indie") -> GRAD_INDIE
-            else -> {
-                // Deterministic gradient from genre name hash
-                val hash = kotlin.math.abs(genre.hashCode())
-                val hue1 = (hash % 360).toFloat()
-                val hue2 = ((hash + 45) % 360).toFloat()
-                listOf(
-                    Color.hsl(hue1, 0.75f, 0.45f),
-                    Color.hsl(hue2, 0.85f, 0.25f)
-                )
+        return gradientCache.getOrPut(genre) {
+            val lower = genre.lowercase()
+            when {
+                lower.contains("pop") && !lower.contains("k-pop") && !lower.contains("j-pop") -> GRAD_POP
+                lower.contains("j-pop") -> GRAD_JPOP
+                lower.contains("k-pop") -> GRAD_KPOP
+                lower.contains("rock") -> GRAD_ROCK
+                lower.contains("metal") -> GRAD_METAL
+                lower.contains("anime") || lower.contains("vocaloid") -> GRAD_ANIME
+                lower.contains("hip-hop") || lower.contains("rap") -> GRAD_HIPHOP
+                lower.contains("r&b") || lower.contains("soul") -> GRAD_RNB
+                lower.contains("jazz") || lower.contains("blues") -> GRAD_JAZZ
+                lower.contains("classical") -> GRAD_CLASSICAL
+                lower.contains("soundtrack") || lower.contains("ost") -> GRAD_SOUNDTRACK
+                lower.contains("electronic") || lower.contains("edm") || lower.contains("dance") -> GRAD_ELECTRONIC
+                lower.contains("lo-fi") || lower.contains("ambient") || lower.contains("chill") -> GRAD_LOFI
+                lower.contains("acoustic") || lower.contains("folk") -> GRAD_ACOUSTIC
+                lower.contains("indie") -> GRAD_INDIE
+                else -> {
+                    // Deterministic gradient from genre name hash
+                    val hash = kotlin.math.abs(genre.hashCode())
+                    val hue1 = (hash % 360).toFloat()
+                    val hue2 = ((hash + 45) % 360).toFloat()
+                    listOf(
+                        Color.hsl(hue1, 0.75f, 0.45f),
+                        Color.hsl(hue2, 0.85f, 0.25f)
+                    )
+                }
             }
         }
     }
 }
+
+data class GenreSummary(
+    val genre: String,
+    val songCount: Int,
+    val albumCount: Int,
+    val topArtworkUri: android.net.Uri?
+)

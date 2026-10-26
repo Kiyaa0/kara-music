@@ -36,11 +36,20 @@ fun CoverArt(
     shadowElevation: Dp = 0.dp,
     sizeDp: Int = 160
 ) {
-    var bitmap by remember(artworkUri) { mutableStateOf<Bitmap?>(null) }
+    var bitmap by remember(artworkUri) {
+        mutableStateOf(thumbnailLoader?.getCachedThumbnail(artworkUri, sizeDp))
+    }
 
     LaunchedEffect(artworkUri) {
         if (artworkUri != null && thumbnailLoader != null) {
-            bitmap = thumbnailLoader.loadThumbnail(artworkUri, sizeDp)
+            val cached = thumbnailLoader.getCachedThumbnail(artworkUri, sizeDp)
+            if (cached != null) {
+                bitmap = cached
+            } else if (!thumbnailLoader.isFailed(artworkUri, sizeDp)) {
+                bitmap = thumbnailLoader.loadThumbnail(artworkUri, sizeDp)
+            } else {
+                bitmap = null
+            }
         } else {
             bitmap = null
         }
