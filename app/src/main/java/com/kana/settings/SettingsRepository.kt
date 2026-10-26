@@ -48,9 +48,35 @@ class SettingsRepository(context: Context) {
         _appLanguage.value = language
     }
 
+    private val _safeVolumeEnabled = MutableStateFlow(readInitialSafeVolume())
+    val safeVolumeEnabled: StateFlow<Boolean> = _safeVolumeEnabled.asStateFlow()
+
+    private fun readInitialSafeVolume(): Boolean {
+        return prefs.getBoolean(KEY_SAFE_VOLUME, true)
+    }
+
+    fun setSafeVolumeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SAFE_VOLUME, enabled).apply()
+        _safeVolumeEnabled.value = enabled
+    }
+
+    private val _directOutputEnabled = MutableStateFlow(readInitialDirectOutput())
+    val directOutputEnabled: StateFlow<Boolean> = _directOutputEnabled.asStateFlow()
+
+    private fun readInitialDirectOutput(): Boolean {
+        return prefs.getBoolean(KEY_DIRECT_OUTPUT, true)
+    }
+
+    fun setDirectOutputEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DIRECT_OUTPUT, enabled).apply()
+        _directOutputEnabled.value = enabled
+    }
+
     companion object {
         private const val PREFS_NAME = "kana_settings"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
         private const val KEY_APP_LANGUAGE = "app_language"
+        private const val KEY_SAFE_VOLUME = "safe_volume_enabled"
+        private const val KEY_DIRECT_OUTPUT = "direct_output_enabled"
     }
 }

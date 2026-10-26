@@ -1,0 +1,400 @@
+package com.kana.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kana.R
+import com.kana.settings.AppearanceMode
+import com.kana.settings.AppLanguage
+import com.kana.ui.theme.KanaTheme
+
+/**
+ * Base template modal bottom sheet terpadu untuk semua sub-menu pengaturan.
+ * Menghilangkan duplikasi kode sheetState, container, padding, dan header tombol close.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BaseSettingsModalSheet(
+    title: String,
+    iconRes: Int? = null,
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        containerColor = KanaTheme.colors.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 36.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (iconRes != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(KanaTheme.colors.accent.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = iconRes),
+                                contentDescription = null,
+                                tint = KanaTheme.colors.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                    }
+                    Text(
+                        text = title,
+                        style = KanaTheme.typography.titleScreen.copy(fontSize = 20.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = KanaTheme.colors.onBackground
+                    )
+                }
+
+                IconButton(onClick = onDismissRequest) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_close),
+                        contentDescription = "Close",
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            content()
+        }
+    }
+}
+
+/**
+ * Modal Sheet Pemilihan Tema (Terang / Gelap).
+ */
+@Composable
+fun AppearanceModalSheet(
+    currentMode: AppearanceMode,
+    onModeSelected: (AppearanceMode) -> Unit,
+    onDismissRequest: () -> Unit
+) {
+    BaseSettingsModalSheet(
+        title = stringResource(id = R.string.appearance),
+        iconRes = R.drawable.ic_palette,
+        onDismissRequest = onDismissRequest
+    ) {
+        ThemeSelectionCard(
+            title = stringResource(id = R.string.mode_light),
+            subtitle = stringResource(id = R.string.desc_light),
+            isSelected = currentMode == AppearanceMode.LIGHT,
+            previewBgColor = Color(0xFFF7F8FC),
+            previewCardColor = Color(0xFFFFFFFF),
+            accentColor = Color(0xFFFF2D65),
+            onClick = { onModeSelected(AppearanceMode.LIGHT) }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        ThemeSelectionCard(
+            title = stringResource(id = R.string.mode_dark),
+            subtitle = stringResource(id = R.string.desc_dark),
+            isSelected = currentMode == AppearanceMode.DARK,
+            previewBgColor = Color(0xFF000000),
+            previewCardColor = Color(0xFF121212),
+            accentColor = Color(0xFFFF2D73),
+            onClick = { onModeSelected(AppearanceMode.DARK) }
+        )
+    }
+}
+
+@Composable
+private fun ThemeSelectionCard(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    previewBgColor: Color,
+    previewCardColor: Color,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    val cardShape = RoundedCornerShape(18.dp)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(KanaTheme.colors.surfaceElevated)
+            .then(
+                if (isSelected) Modifier.border(2.dp, KanaTheme.colors.accent, cardShape)
+                else Modifier.border(1.dp, KanaTheme.colors.outline, cardShape)
+            )
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(previewBgColor)
+                .border(1.dp, KanaTheme.colors.outline, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(previewCardColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold),
+                color = KanaTheme.colors.onBackground
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = KanaTheme.typography.caption,
+                color = KanaTheme.colors.onSurfaceVariant
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) KanaTheme.colors.accent else Color.Transparent)
+                .border(
+                    width = 2.dp,
+                    color = if (isSelected) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.4f),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Modal Sheet Pemilihan Bahasa Aplikasi.
+ */
+@Composable
+fun LanguageModalSheet(
+    currentLanguage: AppLanguage,
+    onLanguageSelected: (AppLanguage) -> Unit,
+    onDismissRequest: () -> Unit
+) {
+    BaseSettingsModalSheet(
+        title = stringResource(id = R.string.language),
+        iconRes = R.drawable.ic_sync,
+        onDismissRequest = onDismissRequest
+    ) {
+        OptionPill(
+            label = stringResource(id = R.string.language_english),
+            isSelected = currentLanguage == AppLanguage.ENGLISH,
+            onClick = { onLanguageSelected(AppLanguage.ENGLISH) },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OptionPill(
+            label = stringResource(id = R.string.language_indonesian),
+            isSelected = currentLanguage == AppLanguage.INDONESIAN,
+            onClick = { onLanguageSelected(AppLanguage.INDONESIAN) },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * Modal Sheet Editor Pengaturan (Settings Editor).
+ */
+@Composable
+fun SettingsEditorModalSheet(onDismissRequest: () -> Unit) {
+    BaseSettingsModalSheet(
+        title = stringResource(id = R.string.settings_editor),
+        iconRes = R.drawable.ic_edit,
+        onDismissRequest = onDismissRequest
+    ) {
+        Text(
+            text = stringResource(id = R.string.settings_customization_title),
+            style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold),
+            color = KanaTheme.colors.onBackground
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = stringResource(id = R.string.settings_customization_desc),
+            style = KanaTheme.typography.body,
+            color = KanaTheme.colors.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * Modal Sheet Diagnostik Audio & Developer.
+ */
+@Composable
+fun DeveloperModalSheet(onDismissRequest: () -> Unit) {
+    BaseSettingsModalSheet(
+        title = stringResource(id = R.string.developer),
+        iconRes = R.drawable.ic_bug,
+        onDismissRequest = onDismissRequest
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(KanaTheme.colors.surfaceElevated)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DevDiagRow(stringResource(id = R.string.audio_pipeline), stringResource(id = R.string.direct_pcm))
+            DevDiagRow(stringResource(id = R.string.resampling_mixer), stringResource(id = R.string.bypassed))
+            DevDiagRow(stringResource(id = R.string.hardware_output), stringResource(id = R.string.usb_dac_route))
+            DevDiagRow(stringResource(id = R.string.theme_tokens), stringResource(id = R.string.rose_accent))
+        }
+    }
+}
+
+@Composable
+private fun DevDiagRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = KanaTheme.typography.caption,
+            color = KanaTheme.colors.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = KanaTheme.colors.accent
+        )
+    }
+}
+
+/**
+ * Modal Sheet Informasi Aplikasi (Tentang / About) dengan icon GitHub minimalis.
+ */
+@Composable
+fun AboutModalSheet(onDismissRequest: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+
+    BaseSettingsModalSheet(
+        title = stringResource(id = R.string.about),
+        iconRes = R.drawable.ic_info,
+        onDismissRequest = onDismissRequest
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(KanaTheme.colors.surfaceElevated)
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(id = R.string.app_name),
+                    style = KanaTheme.typography.titleScreen.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                    color = KanaTheme.colors.onBackground
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Kana Music v1.0 · Music Player",
+                    style = KanaTheme.typography.body,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            // Minimalist GitHub logo button
+            IconButton(
+                onClick = { uriHandler.openUri("https://github.com/Kiyaa0") },
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(KanaTheme.colors.surface)
+                    .border(1.dp, KanaTheme.colors.outline, CircleShape)
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_github),
+                    contentDescription = "GitHub",
+                    tint = KanaTheme.colors.onBackground,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
