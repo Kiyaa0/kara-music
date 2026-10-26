@@ -1,11 +1,15 @@
 package com.kana.ui.nowplaying
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
@@ -110,6 +114,7 @@ fun NowPlayingScreen(
     lyricsRepository: LyricsRepository? = null,
     appearanceMode: AppearanceMode = AppearanceMode.DARK,
     activePlaylistName: String? = null,
+    safeVolumeEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -117,8 +122,38 @@ fun NowPlayingScreen(
     var currentVolume by remember {
         mutableIntStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
     }
-    val maxVolume = remember {
-        audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    var maxVolume by remember {
+        mutableIntStateOf(audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1))
+    }
+
+    val safeLimit = remember(maxVolume, safeVolumeEnabled) {
+        if (safeVolumeEnabled) (maxVolume * 0.75f).roundToInt().coerceAtLeast(1) else maxVolume
+    }
+
+    // Seamless volume synchronization: reacts immediately when physical volume buttons are clicked
+    DisposableEffect(context, audioManager, safeVolumeEnabled, safeLimit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                if (intent?.action == "android.media.VOLUME_CHANGED_ACTION") {
+                    val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
+                    if (streamType == AudioManager.STREAM_MUSIC || streamType == -1) {
+                        val streamVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        if (safeVolumeEnabled && streamVol > safeLimit) {
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, safeLimit, 0)
+                            currentVolume = safeLimit
+                        } else {
+                            currentVolume = streamVol
+                        }
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+        context.registerReceiver(receiver, filter)
+        onDispose {
+            context.unregisterReceiver(receiver)
+        }
     }
 
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -406,23 +441,22 @@ fun NowPlayingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // 1. Clean Top Drag Handle (Click or swipe down to dismiss)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(24.dp)
+                    .height(18.dp)
                     .clickable(onClick = performDismiss),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 38.dp, height = 5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.30f))
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.28f))
                 )
             }
 
@@ -452,13 +486,12 @@ fun NowPlayingScreen(
                 }
             }
 
-            // 2. Cover Art Carousel (Smooth Left/Right slide with adjacent music images & auto-slide on completion)
+            // 2. Cover Art Carousel (Hugs album art card snugly without bottom gap)
             BoxWithConstraints(
                 modifier = Modifier
-                    .weight(1.0f, fill = true)
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
-                contentAlignment = Alignment.TopCenter
+                    .aspectRatio(1f),
+                contentAlignment = Alignment.Center
             ) {
                 val containerWidthPx = constraints.maxWidth.toFloat()
                 val spacingPx = with(LocalDensity.current) { 24.dp.toPx() }
@@ -598,259 +631,268 @@ fun NowPlayingScreen(
                 }
             }
 
-            // 3. Track Title & Artist Info
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 3. Middle Controls Group (Lifted up directly around the red line)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = playerUiState.currentItemTitle ?: "No Track Playing",
-                        style = KanaTheme.typography.titleNowPlaying,
-                        color = KanaTheme.colors.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = playerUiState.currentItemArtist ?: "Unknown Artist",
-                        style = KanaTheme.typography.artistNowPlaying,
-                        color = KanaTheme.colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                // Song Details / Audio Info circular button (3-dots button)
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
-                        .clickable { onOpenSongInfo() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_more_vert),
-                        contentDescription = "Song Details and Audio Info",
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // 4. Seek Bar / Scrubber
-            Column(modifier = Modifier.fillMaxWidth()) {
-                var isUserScrubbing by remember { mutableStateOf(false) }
-                var scrubPositionMs by remember { mutableFloatStateOf(0f) }
-
-                val totalDurationMs = playerUiState.durationMs.coerceAtLeast(1L)
-                val currentPos = if (isUserScrubbing) {
-                    scrubPositionMs.toLong()
-                } else {
-                    playerUiState.currentPositionMs
-                }
-
-                KanaSlider(
-                    value = currentPos.toFloat(),
-                    valueRange = 0f..totalDurationMs.toFloat(),
-                    onValueChange = { newPos ->
-                        isUserScrubbing = true
-                        scrubPositionMs = newPos
-                    },
-                    onValueChangeFinished = {
-                        onSeekTo(scrubPositionMs.toLong())
-                        isUserScrubbing = false
-                    }
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = TimeFormat.formatMs(currentPos),
-                        style = KanaTheme.typography.caption,
-                        color = KanaTheme.colors.onSurfaceVariant
-                    )
-                    val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
-                    Text(
-                        text = TimeFormat.formatMsRemaining(remainingMs),
-                        style = KanaTheme.typography.caption,
-                        color = KanaTheme.colors.onSurfaceVariant
-                    )
-                }
-            }
-
-            // 5. Transport Controls
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                IconButton(
-                    onClick = onShuffleToggle,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (playerUiState.shuffleModeEnabled) KanaTheme.colors.accent.copy(alpha = 0.18f)
-                            else Color.Transparent
-                        )
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_shuffle),
-                        contentDescription = "Shuffle",
-                        tint = if (playerUiState.shuffleModeEnabled) {
-                            KanaTheme.colors.accent
-                        } else {
-                            KanaTheme.colors.accent.copy(alpha = 0.55f)
-                        },
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                TransportButton(
-                    iconRes = R.drawable.ic_skip_previous,
-                    onClick = { onPrevious(false) },
-                    targetSize = 56.dp,
-                    iconSize = 32.dp,
-                    hasCircularDisc = true,
-                    isPrimary = false,
-                    contentDescription = "Previous"
-                )
-
-                TransportButton(
-                    iconRes = if (playerUiState.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                    onClick = onPlayPause,
-                    targetSize = 72.dp,
-                    iconSize = 44.dp,
-                    hasCircularDisc = true,
-                    isPrimary = true,
-                    contentDescription = if (playerUiState.isPlaying) "Pause" else "Play"
-                )
-
-                TransportButton(
-                    iconRes = R.drawable.ic_skip_next,
-                    onClick = onNext,
-                    targetSize = 56.dp,
-                    iconSize = 32.dp,
-                    hasCircularDisc = true,
-                    isPrimary = false,
-                    contentDescription = "Next"
-                )
-
-                val isRepeatActive = playerUiState.repeatMode != 0
-                val isRepeatOne = playerUiState.repeatMode == 1
-                IconButton(
-                    onClick = onRepeatToggle,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isRepeatActive) KanaTheme.colors.accent.copy(alpha = 0.18f)
-                            else Color.Transparent
-                        )
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            id = if (isRepeatOne) R.drawable.ic_repeat_one else R.drawable.ic_repeat
-                        ),
-                        contentDescription = "Repeat",
-                        tint = if (isRepeatActive) {
-                            KanaTheme.colors.accent
-                        } else {
-                            KanaTheme.colors.accent.copy(alpha = 0.55f)
-                        },
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-
-            // 6. Volume Slider
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_volume_down),
-                    contentDescription = "Volume Down",
-                    tint = KanaTheme.colors.accent,
-                    modifier = Modifier.size(18.dp)
-                )
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                KanaSlider(
-                    value = currentVolume.toFloat(),
-                    valueRange = 0f..maxVolume.toFloat(),
-                    onValueChange = { newVol ->
-                        currentVolume = newVol.roundToInt()
-                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, currentVolume, 0)
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_volume_up),
-                    contentDescription = "Volume Up",
-                    tint = KanaTheme.colors.accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            // 6. Status Chip
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                StatusChip(
-                    outputState = outputState,
-                    onClick = onOpenOutput
-                )
-            }
-
-            // 7. Bottom Action Bar (Lyrics, Output Device, Queue)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        if (isLight) KanaTheme.colors.surface.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.40f)
-                    )
-                    .padding(horizontal = 20.dp, vertical = 2.dp)
-            ) {
+                // 3a. Track Title & Artist Info (Tetap dari kiri)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val isLyricsSynced = (lyricsState as? LyricsUiState.Success)?.lyrics?.isSynced == true
-                    IconButton(onClick = onOpenLyrics) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = playerUiState.currentItemTitle ?: "No Track Playing",
+                            style = KanaTheme.typography.titleNowPlaying,
+                            color = KanaTheme.colors.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = playerUiState.currentItemArtist ?: "Unknown Artist",
+                            style = KanaTheme.typography.artistNowPlaying,
+                            color = KanaTheme.colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    // Song Details / Audio Info circular button (3-dots button)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
+                            .clickable { onOpenSongInfo() },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_lyrics),
-                            contentDescription = "Lyrics and Info",
-                            tint = if (isLyricsSynced) KanaTheme.colors.accent else KanaTheme.colors.accent.copy(alpha = 0.70f),
+                            painter = painterResource(id = R.drawable.ic_more_vert),
+                            contentDescription = "Song Details and Audio Info",
+                            tint = KanaTheme.colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // 3b. Seek Bar / Scrubber
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    var isUserScrubbing by remember { mutableStateOf(false) }
+                    var scrubPositionMs by remember { mutableFloatStateOf(0f) }
+
+                    val totalDurationMs = playerUiState.durationMs.coerceAtLeast(1L)
+                    val currentPos = if (isUserScrubbing) {
+                        scrubPositionMs.toLong()
+                    } else {
+                        playerUiState.currentPositionMs
+                    }
+
+                    KanaSlider(
+                        value = currentPos.toFloat(),
+                        valueRange = 0f..totalDurationMs.toFloat(),
+                        onValueChange = { newPos ->
+                            isUserScrubbing = true
+                            scrubPositionMs = newPos
+                        },
+                        onValueChangeFinished = {
+                            onSeekTo(scrubPositionMs.toLong())
+                            isUserScrubbing = false
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = TimeFormat.formatMs(currentPos),
+                            style = KanaTheme.typography.caption,
+                            color = KanaTheme.colors.onSurfaceVariant
+                        )
+                        val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
+                        Text(
+                            text = TimeFormat.formatMsRemaining(remainingMs),
+                            style = KanaTheme.typography.caption,
+                            color = KanaTheme.colors.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // 3c. Transport Controls
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    IconButton(
+                        onClick = onShuffleToggle,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (playerUiState.shuffleModeEnabled) KanaTheme.colors.accent.copy(alpha = 0.18f)
+                                else Color.Transparent
+                            )
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_shuffle),
+                            contentDescription = "Shuffle",
+                            tint = if (playerUiState.shuffleModeEnabled) {
+                                KanaTheme.colors.accent
+                            } else {
+                                KanaTheme.colors.accent.copy(alpha = 0.55f)
+                            },
                             modifier = Modifier.size(22.dp)
                         )
                     }
 
-                    IconButton(onClick = onOpenOutput) {
+                    TransportButton(
+                        iconRes = R.drawable.ic_skip_previous,
+                        onClick = { onPrevious(false) },
+                        targetSize = 56.dp,
+                        iconSize = 32.dp,
+                        hasCircularDisc = true,
+                        isPrimary = false,
+                        contentDescription = "Previous"
+                    )
+
+                    TransportButton(
+                        iconRes = if (playerUiState.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                        onClick = onPlayPause,
+                        targetSize = 72.dp,
+                        iconSize = 44.dp,
+                        hasCircularDisc = true,
+                        isPrimary = true,
+                        contentDescription = if (playerUiState.isPlaying) "Pause" else "Play"
+                    )
+
+                    TransportButton(
+                        iconRes = R.drawable.ic_skip_next,
+                        onClick = onNext,
+                        targetSize = 56.dp,
+                        iconSize = 32.dp,
+                        hasCircularDisc = true,
+                        isPrimary = false,
+                        contentDescription = "Next"
+                    )
+
+                    val isRepeatActive = playerUiState.repeatMode != 0
+                    val isRepeatOne = playerUiState.repeatMode == 1
+                    IconButton(
+                        onClick = onRepeatToggle,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isRepeatActive) KanaTheme.colors.accent.copy(alpha = 0.18f)
+                                else Color.Transparent
+                            )
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isRepeatOne) R.drawable.ic_repeat_one else R.drawable.ic_repeat
+                            ),
+                            contentDescription = "Repeat",
+                            tint = if (isRepeatActive) {
+                                KanaTheme.colors.accent
+                            } else {
+                                KanaTheme.colors.accent.copy(alpha = 0.55f)
+                            },
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // 3d. Volume Slider (Seamless sync with physical phone volume keys)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_volume_down),
+                        contentDescription = "Volume Down",
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    KanaSlider(
+                        value = currentVolume.toFloat(),
+                        valueRange = 0f..maxVolume.toFloat(),
+                        onValueChange = { newVol ->
+                            val requested = newVol.roundToInt()
+                            val bounded = if (safeVolumeEnabled && requested > safeLimit) safeLimit else requested
+                            currentVolume = bounded
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, bounded, 0)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_volume_up),
+                        contentDescription = "Volume Up",
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // 4. Bottom Action Bar (Lyrics, Dedicated Output Device Route, Queue)
+            // DPI & sizing matched with Poweramp's bottom dock (Height 54dp, Corner 26dp, Icon 24dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(
+                        if (isLight) KanaTheme.colors.surface.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.40f)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val isLyricsSynced = (lyricsState as? LyricsUiState.Success)?.lyrics?.isSynced == true
+                    IconButton(
+                        onClick = onOpenLyrics,
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lyrics),
+                            contentDescription = "Lyrics and Info",
+                            tint = if (isLyricsSynced) KanaTheme.colors.accent else KanaTheme.colors.accent.copy(alpha = 0.70f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenOutput,
+                        modifier = Modifier.size(46.dp)
+                    ) {
                         Icon(
                             painter = painterResource(
                                 id = if (outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard) {
@@ -859,22 +901,25 @@ fun NowPlayingScreen(
                                     R.drawable.ic_speaker
                                 }
                             ),
-                            contentDescription = "Output Device",
-                            tint = if (outputState is OutputState.BitPerfectActive) {
+                            contentDescription = "Output Device Route",
+                            tint = if (outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard) {
                                 KanaTheme.colors.accent
                             } else {
                                 KanaTheme.colors.accent.copy(alpha = 0.70f)
                             },
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
 
-                    IconButton(onClick = onOpenQueue) {
+                    IconButton(
+                        onClick = onOpenQueue,
+                        modifier = Modifier.size(46.dp)
+                    ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_queue),
                             contentDescription = "Queue",
                             tint = KanaTheme.colors.accent,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -892,8 +937,7 @@ private fun NowPlayingCoverCard(
 ) {
     Box(
         modifier = modifier
-            .fillMaxHeight(0.92f)
-            .aspectRatio(1f)
+            .fillMaxSize()
             .graphicsLayer {
                 this.translationX = translationX
                 this.scaleX = scale
