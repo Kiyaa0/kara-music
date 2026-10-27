@@ -258,6 +258,15 @@ class PlayerController(private val context: Context) {
         updateUiState(controller)
     }
 
+    fun updateCurrentItemMetadata(newTitle: String, newArtist: String) {
+        _uiState.update { current ->
+            current.copy(
+                currentItemTitle = newTitle,
+                currentItemArtist = newArtist
+            )
+        }
+    }
+
     fun seekToQueueIndex(index: Int) {
         val controller = mediaController ?: return
         if (index !in 0 until controller.mediaItemCount) return

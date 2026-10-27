@@ -235,7 +235,7 @@ fun SongActionSheet(
                             putExtra(Intent.EXTRA_SUBJECT, song.title)
                             putExtra(
                                 Intent.EXTRA_TEXT,
-                                "Mendengarkan \"${song.title}\" oleh ${song.artist} di Kana Music 🎵"
+                                "Mendengarkan \"${song.title}\" oleh ${song.artist} di Kana Music"
                             )
                         }
                         context.startActivity(Intent.createChooser(shareIntent, "Bagikan Musik"))

@@ -678,6 +678,9 @@ class MainActivity : ComponentActivity() {
                                     newGenre = genre,
                                     newArtworkUri = coverUri
                                 )
+                                if (playerState.mediaUri == song.mediaUri) {
+                                    playerController.updateCurrentItemMetadata(title, artist)
+                                }
                             },
                             onDismissRequest = {
                                 showTagEditor = false

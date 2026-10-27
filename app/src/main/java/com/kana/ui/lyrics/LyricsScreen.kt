@@ -611,7 +611,7 @@ private fun SyncedLyricsList(
                             Spacer(modifier = Modifier.width(10.dp))
                         }
                         Text(
-                            text = item.text.ifBlank { "♪" },
+                            text = item.text.ifBlank { "..." },
                             color = textColor,
                             fontSize = if (isActive) 25.sp else 21.sp,
                             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,

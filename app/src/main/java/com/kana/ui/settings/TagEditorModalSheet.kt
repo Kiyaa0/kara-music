@@ -85,7 +85,7 @@ fun TagEditorModalSheet(
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var currentSong by remember { mutableStateOf(initialSong) }
+    var currentSong by remember(initialSong) { mutableStateOf(initialSong) }
     var searchQuery by remember { mutableStateOf("") }
 
     var editTitle by remember(currentSong) { mutableStateOf(currentSong?.title ?: "") }
@@ -298,7 +298,7 @@ fun TagEditorModalSheet(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (pickedImageUri != null) "Cover Baru Dipilih ✨" else "Cover Album",
+                                text = if (pickedImageUri != null) "Cover Baru Dipilih" else "Cover Album",
                                 style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = if (pickedImageUri != null) KanaTheme.colors.accent else KanaTheme.colors.onBackground
@@ -402,7 +402,12 @@ fun TagEditorModalSheet(
                                                 FileOutputStream(coverFile).use { out ->
                                                     toSaveBmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
                                                 }
-                                                savedArtworkUri = Uri.fromFile(coverFile)
+                                                val uri = Uri.fromFile(coverFile)
+                                                savedArtworkUri = uri
+                                                thumbnailLoader?.putBitmap(uri, toSaveBmp, sizeDp = 160)
+                                                thumbnailLoader?.putBitmap(uri, toSaveBmp, sizeDp = 48)
+                                                thumbnailLoader?.putBitmap(song.mediaUri, toSaveBmp, sizeDp = 160)
+                                                thumbnailLoader?.putBitmap(song.mediaUri, toSaveBmp, sizeDp = 48)
                                             }
                                         } catch (e: Exception) {
                                             e.printStackTrace()
@@ -471,10 +476,12 @@ private fun TagInputField(
  */
 private fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = 1024): Bitmap? {
     return try {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        if (bytes.isEmpty()) return null
+
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, options)
-        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+
         var sampleSize = 1
         while (options.outWidth / sampleSize > maxDimension * 1.5 || options.outHeight / sampleSize > maxDimension * 1.5) {
             sampleSize *= 2
@@ -483,9 +490,7 @@ private fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = 
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOptions)
-        } ?: return null
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions) ?: return null
 
         if (decoded.width > maxDimension || decoded.height > maxDimension) {
             val scale = maxDimension.toFloat() / maxOf(decoded.width, decoded.height)
@@ -499,7 +504,8 @@ private fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = 
         } else {
             decoded
         }
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        e.printStackTrace()
         null
     }
 }
