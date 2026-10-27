@@ -640,10 +640,17 @@ class MainActivity : ComponentActivity() {
 
                     // Library Filter & Folder Blacklist Sheet
                     if (showFilterSheet) {
+                        val availableFolders = remember(allSongs) {
+                            allSongs.groupBy {
+                                val f = it.folder.ifBlank { it.folderPath.substringAfterLast('/') }
+                                if (f.isBlank()) "Music" else f
+                            }.mapValues { it.value.size }
+                        }
                         LibraryFilterModalSheet(
                             minDurationSeconds = minDurationSeconds,
                             isFolderBlacklistEnabled = isFolderBlacklistEnabled,
                             blacklistedFolders = blacklistedFolders,
+                            availableFolders = availableFolders,
                             onMinDurationChange = { seconds ->
                                 settingsRepo.setMinDurationSeconds(seconds)
                             },

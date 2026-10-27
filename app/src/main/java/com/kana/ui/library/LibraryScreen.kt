@@ -287,9 +287,6 @@ fun LibraryScreen(
                                     currentPlayingUri = currentPlayingUri,
                                     thumbnailLoader = thumbnailLoader,
                                     currentLanguage = currentLanguage,
-                                    minDurationSeconds = minDurationSeconds,
-                                    isFolderBlacklistEnabled = isFolderBlacklistEnabled,
-                                    onOpenFilterSheet = onOpenFilterSheet,
                                     onSongClick = { s ->
                                         val idx = songs.indexOf(s).coerceAtLeast(0)
                                         playSongs(songs, idx)
@@ -2683,9 +2680,6 @@ private fun HomeView(
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
-    minDurationSeconds: Int = 0,
-    isFolderBlacklistEnabled: Boolean = true,
-    onOpenFilterSheet: () -> Unit = {},
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit
 ) {
@@ -2733,14 +2727,12 @@ private fun HomeView(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
-        // 1. Header: Sapaan Waktu Spotify & Quick Filter
+        // 1. Header: Sapaan Waktu Spotify
         item {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(
                     text = greeting,
@@ -2750,41 +2742,6 @@ private fun HomeView(
                     ),
                     color = KanaTheme.colors.onBackground
                 )
-
-                val isFiltered = (minDurationSeconds > 0) || isFolderBlacklistEnabled
-                val filterText = when {
-                    minDurationSeconds > 0 && isFolderBlacklistEnabled -> ">${minDurationSeconds}s • Bersih"
-                    minDurationSeconds > 0 -> ">${minDurationSeconds}s"
-                    isFolderBlacklistEnabled -> "Anti-Spam"
-                    else -> "Filter"
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            if (isFiltered) KanaTheme.colors.accent.copy(alpha = 0.15f)
-                            else KanaTheme.colors.surfaceElevated
-                        )
-                        .clickable { onOpenFilterSheet() }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_browse),
-                        contentDescription = "Filter Pustaka",
-                        tint = if (isFiltered) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = filterText,
-                        style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = if (isFiltered) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
-                    )
-                }
             }
         }
 

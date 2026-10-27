@@ -1,5 +1,11 @@
 package com.kana.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,38 +21,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
-import com.kana.settings.SettingsRepository
 import com.kana.ui.theme.KanaTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,14 +53,35 @@ fun LibraryFilterModalSheet(
     minDurationSeconds: Int,
     isFolderBlacklistEnabled: Boolean,
     blacklistedFolders: Set<String>,
+    availableFolders: Map<String, Int> = emptyMap(),
     onMinDurationChange: (Int) -> Unit,
     onFolderBlacklistToggle: (Boolean) -> Unit,
     onToggleFolder: (String) -> Unit,
     onAddCustomFolder: (String) -> Unit,
     onDismissRequest: () -> Unit
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var customFolderInput by remember { mutableStateOf("") }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            } catch (_: Exception) {}
+
+            val folderName = extractFolderNameFromTreeUri(uri)
+            if (folderName.isNotBlank()) {
+                onAddCustomFolder(folderName)
+                if (!blacklistedFolders.contains(folderName)) {
+                    onToggleFolder(folderName)
+                }
+                Toast.makeText(context, "Folder \"$folderName\" ditambahkan ke blacklist", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val defaultOptions = remember {
         listOf(
@@ -225,28 +244,94 @@ fun LibraryFilterModalSheet(
                         }
 
                         if (isFolderBlacklistEnabled) {
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // Tombol Buka Folder di HP (SAF Directory Picker)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(KanaTheme.colors.accent.copy(alpha = 0.12f))
+                                    .clickable { folderPickerLauncher.launch(null) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(KanaTheme.colors.accent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_browse),
+                                        contentDescription = "Buka Folder di HP",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Buka Folder di HP",
+                                        style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = KanaTheme.colors.accent
+                                    )
+                                    Text(
+                                        text = "Pilih folder dari penyimpanan perangkat",
+                                        style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                                        color = KanaTheme.colors.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                                    contentDescription = null,
+                                    tint = KanaTheme.colors.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
 
                             Text(
-                                text = "Folder yang Diabaikan:",
+                                text = "Pilih Folder untuk Diabaikan:",
                                 style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
                                 color = KanaTheme.colors.onBackground
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Centang folder yang ingin disembunyikan dari pustaka musik.",
+                                style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                                color = KanaTheme.colors.onSurfaceVariant
+                            )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
-                            // Combine default options and any custom added ones
-                            val allFolderNames = (defaultOptions + blacklistedFolders).distinct()
+                            val allFolderNames = remember(availableFolders, blacklistedFolders) {
+                                val union = (availableFolders.keys + blacklistedFolders + defaultOptions).filter { it.isNotBlank() }.distinct()
+                                union.sortedWith(
+                                    compareByDescending<String> { blacklistedFolders.contains(it) }
+                                        .thenByDescending { availableFolders.containsKey(it) }
+                                        .thenBy { it.lowercase() }
+                                )
+                            }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 allFolderNames.forEach { folderName ->
                                     val isChecked = blacklistedFolders.contains(folderName)
+                                    val songCount = availableFolders[folderName]
+
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                if (isChecked) KanaTheme.colors.accent.copy(alpha = 0.08f)
+                                                else KanaTheme.colors.surface
+                                            )
                                             .clickable { onToggleFolder(folderName) }
-                                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Checkbox(
@@ -260,53 +345,33 @@ fun LibraryFilterModalSheet(
                                             modifier = Modifier.size(24.dp)
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
-                                        Text(
-                                            text = folderName,
-                                            style = KanaTheme.typography.body.copy(fontSize = 14.sp),
-                                            color = if (isChecked) KanaTheme.colors.onBackground else KanaTheme.colors.onSurfaceVariant
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_folder),
+                                            contentDescription = null,
+                                            tint = if (isChecked) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Add custom folder input
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = customFolderInput,
-                                    onValueChange = { customFolderInput = it },
-                                    placeholder = { Text("Nama folder lain...", fontSize = 13.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = KanaTheme.colors.accent,
-                                        unfocusedBorderColor = KanaTheme.colors.outline,
-                                        focusedTextColor = KanaTheme.colors.onBackground,
-                                        unfocusedTextColor = KanaTheme.colors.onBackground
-                                    )
-                                )
-
-                                Button(
-                                    onClick = {
-                                        if (customFolderInput.isNotBlank()) {
-                                            onAddCustomFolder(customFolderInput.trim())
-                                            customFolderInput = ""
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = folderName,
+                                                style = KanaTheme.typography.body.copy(fontSize = 13.5.sp),
+                                                fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (isChecked) KanaTheme.colors.onBackground else KanaTheme.colors.onSurfaceVariant
+                                            )
+                                            val info = when {
+                                                isChecked && songCount != null -> "$songCount lagu • Diabaikan"
+                                                isChecked -> "Diabaikan"
+                                                songCount != null -> "$songCount lagu"
+                                                else -> "0 lagu"
+                                            }
+                                            Text(
+                                                text = info,
+                                                style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                                                color = if (isChecked) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.7f)
+                                            )
                                         }
-                                    },
-                                    enabled = customFolderInput.isNotBlank(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = KanaTheme.colors.accent,
-                                        contentColor = Color.White
-                                    )
-                                ) {
-                                    Text("Tambah", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
@@ -315,6 +380,24 @@ fun LibraryFilterModalSheet(
             }
         }
     }
+}
+
+private fun extractFolderNameFromTreeUri(uri: Uri): String {
+    try {
+        if (DocumentsContract.isTreeUri(uri)) {
+            val docId = DocumentsContract.getTreeDocumentId(uri)
+            val rawPath = if (docId.contains(':')) docId.substringAfter(':') else docId
+            val clean = rawPath.trimEnd('/').substringAfterLast('/')
+            if (clean.isNotBlank()) return clean
+            if (rawPath.isNotBlank()) return rawPath
+        }
+    } catch (_: Exception) {}
+
+    val lastSeg = uri.lastPathSegment ?: ""
+    val decoded = Uri.decode(lastSeg)
+    val pathPart = if (decoded.contains(':')) decoded.substringAfter(':') else decoded
+    val clean = pathPart.trimEnd('/').substringAfterLast('/')
+    return if (clean.isNotBlank()) clean else decoded
 }
 
 @Composable
