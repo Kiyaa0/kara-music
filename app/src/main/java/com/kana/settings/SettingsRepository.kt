@@ -72,11 +72,70 @@ class SettingsRepository(context: Context) {
         _directOutputEnabled.value = enabled
     }
 
+    private val _minDurationSeconds = MutableStateFlow(readInitialMinDuration())
+    val minDurationSeconds: StateFlow<Int> = _minDurationSeconds.asStateFlow()
+
+    private fun readInitialMinDuration(): Int {
+        return prefs.getInt(KEY_MIN_DURATION_SECONDS, 0)
+    }
+
+    fun setMinDurationSeconds(seconds: Int) {
+        prefs.edit().putInt(KEY_MIN_DURATION_SECONDS, seconds).apply()
+        _minDurationSeconds.value = seconds
+    }
+
+    private val _isFolderBlacklistEnabled = MutableStateFlow(readInitialFolderBlacklistEnabled())
+    val isFolderBlacklistEnabled: StateFlow<Boolean> = _isFolderBlacklistEnabled.asStateFlow()
+
+    private fun readInitialFolderBlacklistEnabled(): Boolean {
+        return prefs.getBoolean(KEY_FOLDER_BLACKLIST_ENABLED, true)
+    }
+
+    fun setFolderBlacklistEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FOLDER_BLACKLIST_ENABLED, enabled).apply()
+        _isFolderBlacklistEnabled.value = enabled
+    }
+
+    private val _blacklistedFolders = MutableStateFlow(readInitialBlacklistedFolders())
+    val blacklistedFolders: StateFlow<Set<String>> = _blacklistedFolders.asStateFlow()
+
+    private fun readInitialBlacklistedFolders(): Set<String> {
+        return prefs.getStringSet(KEY_BLACKLISTED_FOLDERS, null) ?: DEFAULT_BLACKLISTED_FOLDERS
+    }
+
+    fun setBlacklistedFolders(folders: Set<String>) {
+        prefs.edit().putStringSet(KEY_BLACKLISTED_FOLDERS, folders).apply()
+        _blacklistedFolders.value = folders
+    }
+
+    fun toggleFolderBlacklist(folderName: String) {
+        val current = _blacklistedFolders.value.toMutableSet()
+        if (current.contains(folderName)) {
+            current.remove(folderName)
+        } else {
+            current.add(folderName)
+        }
+        setBlacklistedFolders(current)
+    }
+
     companion object {
         private const val PREFS_NAME = "kana_settings"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
         private const val KEY_APP_LANGUAGE = "app_language"
         private const val KEY_SAFE_VOLUME = "safe_volume_enabled"
         private const val KEY_DIRECT_OUTPUT = "direct_output_enabled"
+        private const val KEY_MIN_DURATION_SECONDS = "min_duration_seconds"
+        private const val KEY_FOLDER_BLACKLIST_ENABLED = "folder_blacklist_enabled"
+        private const val KEY_BLACKLISTED_FOLDERS = "blacklisted_folders"
+
+        val DEFAULT_BLACKLISTED_FOLDERS = setOf(
+            "WhatsApp Audio",
+            "WhatsApp Voice Notes",
+            "Recordings",
+            "Voice Recorder",
+            "Ringtones",
+            "Notifications",
+            "Alarms"
+        )
     }
 }

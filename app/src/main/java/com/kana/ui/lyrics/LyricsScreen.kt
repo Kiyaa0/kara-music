@@ -1,7 +1,12 @@
 package com.kana.ui.lyrics
 
 import android.graphics.Bitmap
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -79,9 +84,11 @@ import com.kana.lyrics.LyricsSource
 import com.kana.lyrics.LyricsUiState
 import com.kana.playback.PlayerUiState
 import com.kana.ui.components.KanaSlider
+import com.kana.ui.theme.ADAPTIVE_BLUR_DP
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.ColorUtils
 import com.kana.util.TimeFormat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -104,6 +111,22 @@ fun LyricsScreen(
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var showOffsetControls by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val lrcPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val ok = lyricsRepository.importExternalLrcFromUri(uri, song)
+                if (ok) {
+                    Toast.makeText(context, "Lirik eksternal (.lrc) berhasil dimuat!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Gagal membaca file .lrc", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     LaunchedEffect(playerUiState.mediaUri) {
         val uri = playerUiState.mediaUri
@@ -138,12 +161,7 @@ fun LyricsScreen(
         )
     }
 
-    var lyricsState by remember { mutableStateOf<LyricsUiState>(LyricsUiState.Idle) }
-    LaunchedEffect(lyricsRepository) {
-        lyricsRepository.lyricsState.collect { state ->
-            lyricsState = state
-        }
-    }
+    val lyricsState by lyricsRepository.lyricsState.collectAsStateWithLifecycle()
 
     Box(
         modifier = modifier
@@ -151,15 +169,20 @@ fun LyricsScreen(
             .background(Color(0xFF0F0F0F))
     ) {
         // Background blurred album art & gradient layer
-        if (coverBitmap != null) {
+        val bmp = coverBitmap
+        if (bmp != null && !bmp.isRecycled) {
             Image(
-                bitmap = coverBitmap!!.asImageBitmap(),
+                bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = 0.30f }
-                    .blur(70.dp)
+                    .graphicsLayer { alpha = 0.28f }
+                    .then(
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            Modifier.blur(ADAPTIVE_BLUR_DP)
+                        } else Modifier
+                    )
             )
         }
 
@@ -184,7 +207,8 @@ fun LyricsScreen(
                 timeOffsetMs = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L,
                 onClose = onClose,
                 onOpenSearch = { showSearchDialog = true },
-                onToggleOffset = { showOffsetControls = !showOffsetControls }
+                onToggleOffset = { showOffsetControls = !showOffsetControls },
+                onPickLrc = { lrcPickerLauncher.launch("*/*") }
             )
 
             // Offset Calibration Bar (if toggled)
@@ -238,7 +262,8 @@ fun LyricsScreen(
                         } else {
                             PlainLyricsView(
                                 plainLyrics = data.plainLyrics ?: "Lirik tidak memiliki sinkronisasi waktu.",
-                                onSearchSynced = { showSearchDialog = true }
+                                onSearchSynced = { showSearchDialog = true },
+                                onPickLrc = { lrcPickerLauncher.launch("*/*") }
                             )
                         }
                     }
@@ -247,6 +272,7 @@ fun LyricsScreen(
                         NoLyricsView(
                             errorMessage = (lyricsState as? LyricsUiState.Error)?.message,
                             onSearchManually = { showSearchDialog = true },
+                            onPickLrc = { lrcPickerLauncher.launch("*/*") },
                             onRetry = {
                                 scope.launch {
                                     lyricsRepository.loadLyricsForSong(
@@ -298,7 +324,8 @@ private fun LyricsHeader(
     timeOffsetMs: Long,
     onClose: () -> Unit,
     onOpenSearch: () -> Unit,
-    onToggleOffset: () -> Unit
+    onToggleOffset: () -> Unit,
+    onPickLrc: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -352,8 +379,9 @@ private fun LyricsHeader(
                     Text(
                         text = lyricsSource.label,
                         style = KanaTheme.typography.caption,
-                        color = Color.White.copy(alpha = 0.80f),
-                        fontSize = 11.sp
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                     if (timeOffsetMs != 0L) {
                         Text(
@@ -374,6 +402,24 @@ private fun LyricsHeader(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Pilih file .LRC lokal dari penyimpanan
+            IconButton(
+                onClick = onPickLrc,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_folder),
+                    contentDescription = "Pilih File .LRC",
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
             IconButton(
                 onClick = onToggleOffset,
                 modifier = Modifier
@@ -389,7 +435,7 @@ private fun LyricsHeader(
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
             IconButton(
                 onClick = onOpenSearch,
@@ -502,9 +548,9 @@ private fun SyncedLyricsList(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                start = 28.dp,
-                end = 28.dp,
-                top = 60.dp,
+                start = 24.dp,
+                end = 24.dp,
+                top = 50.dp,
                 bottom = 120.dp
             ),
             modifier = Modifier.fillMaxSize()
@@ -517,14 +563,14 @@ private fun SyncedLyricsList(
                     targetValue = when {
                         isActive -> Color.White
                         isPast -> Color.White.copy(alpha = 0.58f)
-                        else -> Color.White.copy(alpha = 0.35f)
+                        else -> Color.White.copy(alpha = 0.32f)
                     },
                     animationSpec = tween(durationMillis = 220),
                     label = "LyricsTextColorAnimation"
                 )
 
                 val lineScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.03f else 1.0f,
+                    targetValue = if (isActive) 1.04f else 1.0f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow
@@ -535,11 +581,13 @@ private fun SyncedLyricsList(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = if (isActive) 10.dp else 6.dp)
                         .graphicsLayer {
                             scaleX = lineScale
                             scaleY = lineScale
                         }
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isActive) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -547,14 +595,29 @@ private fun SyncedLyricsList(
                             onSeekTo(item.timestampMs)
                             isUserScrolling = false
                         }
+                        .padding(horizontal = 14.dp, vertical = if (isActive) 10.dp else 6.dp)
                 ) {
-                    Text(
-                        text = item.text.ifBlank { "♪" },
-                        color = textColor,
-                        fontSize = if (isActive) 26.sp else 22.sp,
-                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                        lineHeight = if (isActive) 36.sp else 32.sp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isActive) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(KanaTheme.colors.accent)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                        }
+                        Text(
+                            text = item.text.ifBlank { "♪" },
+                            color = textColor,
+                            fontSize = if (isActive) 25.sp else 21.sp,
+                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                            lineHeight = if (isActive) 35.sp else 30.sp
+                        )
+                    }
                 }
             }
         }
@@ -599,7 +662,8 @@ private fun SyncedLyricsList(
 @Composable
 private fun PlainLyricsView(
     plainLyrics: String,
-    onSearchSynced: () -> Unit
+    onSearchSynced: () -> Unit,
+    onPickLrc: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -619,13 +683,26 @@ private fun PlainLyricsView(
                 color = Color.White.copy(alpha = 0.65f)
             )
 
-            TextButton(onClick = onSearchSynced) {
-                Text(
-                    text = "Cari Versi Sinkron",
-                    color = KanaTheme.colors.accent,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onPickLrc) {
+                    Text(
+                        text = "Pilih .LRC",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                TextButton(onClick = onSearchSynced) {
+                    Text(
+                        text = "Cari Versi Sinkron",
+                        color = KanaTheme.colors.accent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
 
@@ -652,12 +729,13 @@ private fun PlainLyricsView(
 private fun NoLyricsView(
     errorMessage: String?,
     onSearchManually: () -> Unit,
+    onPickLrc: () -> Unit,
     onRetry: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 36.dp),
+            .padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -688,7 +766,7 @@ private fun NoLyricsView(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = errorMessage ?: "Belum ada file lirik lokal (.lrc) atau lirik di server LRCLIB untuk lagu ini.",
+            text = errorMessage ?: "Belum ada lirik tag audio (USLT), file .lrc di folder lagu, atau di server online.",
             style = KanaTheme.typography.caption,
             color = Color.White.copy(alpha = 0.65f),
             textAlign = TextAlign.Center
@@ -696,33 +774,57 @@ private fun NoLyricsView(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = onSearchManually,
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = KanaTheme.colors.accent,
-                    contentColor = Color.Black
-                )
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_search),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Cari Lirik Online", fontWeight = FontWeight.Bold)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onSearchManually,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KanaTheme.colors.accent,
+                        contentColor = Color.Black
+                    )
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_search),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Cari Lirik Online", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White.copy(alpha = 0.15f),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Coba Lagi")
+                }
             }
 
+            // Opsi Pilih File .LRC Lokal dari Penyimpanan
             Button(
-                onClick = onRetry,
+                onClick = onPickLrc,
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White.copy(alpha = 0.15f),
+                    containerColor = Color.White.copy(alpha = 0.10f),
                     contentColor = Color.White
                 )
             ) {
-                Text("Coba Lagi")
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_folder),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Pilih File .LRC Eksternal", fontWeight = FontWeight.SemiBold)
             }
         }
     }

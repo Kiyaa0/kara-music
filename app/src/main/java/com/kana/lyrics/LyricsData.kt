@@ -1,11 +1,11 @@
 package com.kana.lyrics
 
 enum class LyricsSource(val label: String) {
-    LOCAL_LRC("Local .LRC"),
-    EMBEDDED("Embedded Tag"),
-    LRCLIB_SYNCED("LRCLIB (Synced)"),
-    LRCLIB_PLAIN("LRCLIB (Plain)"),
-    NONE("No Lyrics")
+    LOCAL_LRC("File .LRC"),
+    EMBEDDED("Tag USLT / Audio"),
+    LRCLIB_SYNCED("LRCLIB (Sinkron)"),
+    LRCLIB_PLAIN("LRCLIB (Teks)"),
+    NONE("Tidak Ada Lirik")
 }
 
 data class LyricsData(

@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -56,6 +57,8 @@ import com.kana.ui.nowplaying.OutputSheet
 import com.kana.ui.nowplaying.QueueSheet
 import com.kana.ui.nowplaying.SongInfoSheet
 import com.kana.ui.settings.SettingsSheet
+import com.kana.ui.settings.LibraryFilterModalSheet
+import com.kana.ui.settings.TagEditorModalSheet
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
@@ -115,6 +118,10 @@ class MainActivity : ComponentActivity() {
             val bpLogs by bitPerfectManager.bpLogs.collectAsStateWithLifecycle()
             val safeVolumeEnabled by settingsRepo.safeVolumeEnabled.collectAsStateWithLifecycle()
             val directOutputEnabled by settingsRepo.directOutputEnabled.collectAsStateWithLifecycle()
+            val minDurationSeconds by settingsRepo.minDurationSeconds.collectAsStateWithLifecycle()
+            val isFolderBlacklistEnabled by settingsRepo.isFolderBlacklistEnabled.collectAsStateWithLifecycle()
+            val blacklistedFolders by settingsRepo.blacklistedFolders.collectAsStateWithLifecycle()
+            val allSongs by mediaStoreRepo.allSongs.collectAsStateWithLifecycle()
 
             val customPlaylists by playlistRepo.playlists.collectAsStateWithLifecycle()
             val lastPlayedPlaylistId by playlistRepo.lastPlayedPlaylistId.collectAsStateWithLifecycle()
@@ -146,6 +153,9 @@ class MainActivity : ComponentActivity() {
             var showLyrics by remember { mutableStateOf(false) }
             var showSongInfo by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
+            var showFilterSheet by remember { mutableStateOf(false) }
+            var showTagEditor by remember { mutableStateOf(false) }
+            var songForTagEditor by remember { mutableStateOf<Song?>(null) }
             var showQueue by remember { mutableStateOf(false) }
             var showOutput by remember { mutableStateOf(false) }
             var selectedAlbum by remember { mutableStateOf<Album?>(null) }
@@ -154,8 +164,13 @@ class MainActivity : ComponentActivity() {
             var actionSheetPlaylistContext by remember { mutableStateOf<String?>(null) }
 
             // Intercept Back button gesture so overlays/sheets close without exiting the app
-            BackHandler(enabled = songForActionSheet != null || showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || selectedAlbum != null) {
+            BackHandler(enabled = songForActionSheet != null || showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || showFilterSheet || showTagEditor || selectedAlbum != null) {
                 when {
+                    showFilterSheet -> showFilterSheet = false
+                    showTagEditor -> {
+                        showTagEditor = false
+                        songForTagEditor = null
+                    }
                     songForActionSheet != null -> {
                         songForActionSheet = null
                         actionSheetPlaylistContext = null
@@ -168,6 +183,10 @@ class MainActivity : ComponentActivity() {
                     showNowPlaying -> showNowPlaying = false
                     selectedAlbum != null -> selectedAlbum = null
                 }
+            }
+
+            LaunchedEffect(minDurationSeconds, isFolderBlacklistEnabled, blacklistedFolders) {
+                mediaStoreRepo.updateFilters(minDurationSeconds, blacklistedFolders, isFolderBlacklistEnabled)
             }
 
             LaunchedEffect(hasPermission) {
@@ -242,7 +261,8 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(
                 LocalContext provides localizedContext,
-                LocalConfiguration provides localizedConfig
+                LocalConfiguration provides localizedConfig,
+                LocalActivityResultRegistryOwner provides this@MainActivity
             ) {
                 KanaTheme(mode = mode) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -311,6 +331,13 @@ class MainActivity : ComponentActivity() {
                         directOutputEnabled = directOutputEnabled,
                         onToggleDirectOutput = { enabled ->
                             settingsRepo.setDirectOutputEnabled(enabled)
+                        },
+                        minDurationSeconds = minDurationSeconds,
+                        isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                        onOpenFilterSheet = { showFilterSheet = true },
+                        onOpenTagEditor = { song ->
+                            songForTagEditor = song
+                            showTagEditor = true
                         },
                         onSongOptions = { song, playlistId ->
                             songForActionSheet = song
@@ -551,6 +578,13 @@ class MainActivity : ComponentActivity() {
                             onPlayNext = { song ->
                                 playerController.playNext(song)
                             },
+                            onOpenTagEditor = { song ->
+                                val target = song ?: songForActionSheet
+                                songForActionSheet = null
+                                actionSheetPlaylistContext = null
+                                songForTagEditor = target
+                                showTagEditor = true
+                            },
                             onAddSongToPlaylist = { plId, uri ->
                                 playlistRepo.addSongToPlaylist(plId, uri)
                             },
@@ -589,7 +623,66 @@ class MainActivity : ComponentActivity() {
                             onLanguageSelected = { newLang ->
                                 settingsRepo.setAppLanguage(newLang)
                             },
+                            minDurationSeconds = minDurationSeconds,
+                            isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                            onOpenFilterSheet = {
+                                showSettings = false
+                                showFilterSheet = true
+                            },
+                            onOpenTagEditor = {
+                                showSettings = false
+                                songForTagEditor = null
+                                showTagEditor = true
+                            },
                             onDismissRequest = { showSettings = false }
+                        )
+                    }
+
+                    // Library Filter & Folder Blacklist Sheet
+                    if (showFilterSheet) {
+                        LibraryFilterModalSheet(
+                            minDurationSeconds = minDurationSeconds,
+                            isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                            blacklistedFolders = blacklistedFolders,
+                            onMinDurationChange = { seconds ->
+                                settingsRepo.setMinDurationSeconds(seconds)
+                            },
+                            onFolderBlacklistToggle = { enabled ->
+                                settingsRepo.setFolderBlacklistEnabled(enabled)
+                            },
+                            onToggleFolder = { folder ->
+                                settingsRepo.toggleFolderBlacklist(folder)
+                            },
+                            onAddCustomFolder = { folder ->
+                                val current = blacklistedFolders.toMutableSet()
+                                current.add(folder)
+                                settingsRepo.setBlacklistedFolders(current)
+                            },
+                            onDismissRequest = { showFilterSheet = false }
+                        )
+                    }
+
+                    // ID3 Tag & Cover Art Editor Sheet
+                    if (showTagEditor) {
+                        TagEditorModalSheet(
+                            initialSong = songForTagEditor,
+                            allSongs = allSongs,
+                            thumbnailLoader = thumbnailLoader,
+                            onSaveMetadata = { song, title, artist, album, year, genre, coverUri ->
+                                mediaStoreRepo.updateSongMetadata(
+                                    songId = song.id,
+                                    newTitle = title,
+                                    newArtist = artist,
+                                    newAlbum = album,
+                                    newYear = year,
+                                    newGenre = genre,
+                                    newArtworkUri = coverUri
+                                )
+                            },
+                            onDismissRequest = {
+                                showTagEditor = false
+                                songForTagEditor = null
+                            }
                         )
                     }
                 }

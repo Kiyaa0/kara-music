@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
+import com.kana.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 class MediaStoreRepository(private val context: Context) {
+
+    private val _allSongs = MutableStateFlow<List<Song>>(emptyList())
+    val allSongs: StateFlow<List<Song>> = _allSongs.asStateFlow()
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs: StateFlow<List<Song>> = _songs.asStateFlow()
@@ -26,8 +30,86 @@ class MediaStoreRepository(private val context: Context) {
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private var currentMinDurationSec = 0
+    private var currentBlacklistedFolders = SettingsRepository.DEFAULT_BLACKLISTED_FOLDERS
+    private var isFolderBlacklistActive = true
+
     init {
         loadCachedLibrary()
+    }
+
+    fun updateFilters(minDurationSec: Int, blacklistedFolders: Set<String>, isBlacklistActive: Boolean) {
+        currentMinDurationSec = minDurationSec
+        currentBlacklistedFolders = blacklistedFolders
+        isFolderBlacklistActive = isBlacklistActive
+        val filtered = applyFilters(_allSongs.value)
+        _songs.value = filtered
+        _albums.value = buildAlbums(filtered)
+    }
+
+    private fun applyFilters(rawList: List<Song>): List<Song> {
+        return rawList.filter { song ->
+            // 1. Min duration check
+            if (currentMinDurationSec > 0 && song.durationMs < currentMinDurationSec * 1000L) {
+                return@filter false
+            }
+            // 2. Blacklist folder check
+            if (isFolderBlacklistActive && currentBlacklistedFolders.isNotEmpty()) {
+                val fLower = song.folder.lowercase()
+                val fpLower = song.folderPath.lowercase()
+                for (blacklisted in currentBlacklistedFolders) {
+                    val bLower = blacklisted.trim().lowercase()
+                    if (bLower.isNotBlank() && (fLower == bLower || fpLower.contains(bLower))) {
+                        return@filter false
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    fun updateSongMetadata(
+        songId: Long,
+        newTitle: String,
+        newArtist: String,
+        newAlbum: String,
+        newYear: String,
+        newGenre: String,
+        newArtworkUri: Uri?
+    ) {
+        val updatedAll = _allSongs.value.map { s ->
+            if (s.id == songId) {
+                s.copy(
+                    title = newTitle,
+                    artist = newArtist,
+                    album = newAlbum,
+                    year = newYear,
+                    genre = newGenre,
+                    artworkUri = newArtworkUri ?: s.artworkUri
+                )
+            } else s
+        }
+        _allSongs.value = updatedAll
+        val filtered = applyFilters(updatedAll)
+        _songs.value = filtered
+        _albums.value = buildAlbums(filtered)
+        saveLibraryToCache(updatedAll)
+
+        try {
+            val target = updatedAll.find { it.id == songId }
+            if (target != null && target.mediaUri.scheme == "content") {
+                val values = android.content.ContentValues().apply {
+                    put(MediaStore.Audio.Media.TITLE, newTitle)
+                    put(MediaStore.Audio.Media.ARTIST, newArtist)
+                    put(MediaStore.Audio.Media.ALBUM, newAlbum)
+                    val y = newYear.toIntOrNull()
+                    if (y != null && y > 0) {
+                        put(MediaStore.Audio.Media.YEAR, y)
+                    }
+                }
+                context.contentResolver.update(target.mediaUri, values, null, null)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun loadCachedLibrary() {
@@ -50,6 +132,9 @@ class MediaStoreRepository(private val context: Context) {
                 val artworkUriStr = if (obj.has("artworkUri") && !obj.isNull("artworkUri")) obj.getString("artworkUri") else null
                 val genre = obj.optString("genre", "All Genres")
                 val folder = obj.optString("folder", "Music")
+                val folderPath = obj.optString("folderPath", folder)
+                val filePath = obj.optString("filePath", "")
+                val year = obj.optString("year", "")
 
                 val mediaUri = Uri.parse(mediaUriStr)
                 val artworkUri = if (!artworkUriStr.isNullOrEmpty()) Uri.parse(artworkUriStr) else mediaUri
@@ -65,13 +150,18 @@ class MediaStoreRepository(private val context: Context) {
                         mediaUri = mediaUri,
                         artworkUri = artworkUri,
                         genre = genre,
-                        folder = folder
+                        folder = folder,
+                        folderPath = folderPath,
+                        filePath = filePath,
+                        year = year
                     )
                 )
             }
             if (cachedSongs.isNotEmpty()) {
-                _songs.value = cachedSongs
-                _albums.value = buildAlbums(cachedSongs)
+                _allSongs.value = cachedSongs
+                val filtered = applyFilters(cachedSongs)
+                _songs.value = filtered
+                _albums.value = buildAlbums(filtered)
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -94,6 +184,9 @@ class MediaStoreRepository(private val context: Context) {
                 song.artworkUri?.let { obj.put("artworkUri", it.toString()) }
                 obj.put("genre", song.genre)
                 obj.put("folder", song.folder)
+                obj.put("folderPath", song.folderPath)
+                obj.put("filePath", song.filePath)
+                obj.put("year", song.year)
                 arr.put(obj)
             }
             file.writeText(arr.toString())
@@ -141,7 +234,8 @@ class MediaStoreRepository(private val context: Context) {
                 MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.ALBUM_ID,
                 MediaStore.Audio.Media.DURATION,
-                MediaStore.Audio.Media.DATA
+                MediaStore.Audio.Media.DATA,
+                MediaStore.Audio.Media.YEAR
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 projectionList.add(MediaStore.Audio.Media.RELATIVE_PATH)
@@ -165,6 +259,7 @@ class MediaStoreRepository(private val context: Context) {
                 val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val dataIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val yearIdx = cursor.getColumnIndex(MediaStore.Audio.Media.YEAR)
                 val pathIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
                 } else -1
@@ -190,17 +285,24 @@ class MediaStoreRepository(private val context: Context) {
                     val album = cursor.getString(albumColumn) ?: "Unknown Album"
                     val albumId = cursor.getLong(albumIdColumn)
                     val duration = cursor.getLong(durationColumn)
+                    val filePath = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
+                    val year = if (yearIdx >= 0) {
+                        val y = cursor.getInt(yearIdx)
+                        if (y > 0) y.toString() else ""
+                    } else ""
 
-                    val folder = when {
+                    val folderPath = when {
                         pathIdx >= 0 && !cursor.getString(pathIdx).isNullOrBlank() -> {
-                            cursor.getString(pathIdx).trim('/').substringAfterLast('/')
+                            cursor.getString(pathIdx).trim('/')
                         }
-                        dataIdx >= 0 && !cursor.getString(dataIdx).isNullOrBlank() -> {
-                            val file = File(cursor.getString(dataIdx))
-                            file.parentFile?.name ?: "Music"
+                        filePath.isNotBlank() -> {
+                            val parent = File(filePath).parentFile?.absolutePath ?: ""
+                            if (parent.contains("/0/")) parent.substringAfter("/0/")
+                            else parent.substringAfterLast("emulated/")
                         }
                         else -> "Music"
                     }
+                    val folder = folderPath.substringAfterLast('/')
 
                     val mediaStoreGenre = if (genreIdx >= 0) cursor.getString(genreIdx)?.ifBlank { null } else null
                     var resolvedGenre = GenreHelper.normalizeGenre(mediaStoreGenre)
@@ -228,22 +330,28 @@ class MediaStoreRepository(private val context: Context) {
                             mediaUri = contentUri,
                             artworkUri = contentUri,
                             genre = resolvedGenre,
-                            folder = folder
+                            folder = folder,
+                            folderPath = folderPath,
+                            filePath = filePath,
+                            year = year
                         )
                     )
                 }
             }
 
             val hasChanges = hasNewSongs ||
-                    loadedSongs.size != _songs.value.size ||
-                    (loadedSongs.isNotEmpty() && _songs.value.isNotEmpty() && loadedSongs.first().id != _songs.value.first().id)
+                    loadedSongs.size != _allSongs.value.size ||
+                    (loadedSongs.isNotEmpty() && _allSongs.value.isNotEmpty() && loadedSongs.first().id != _allSongs.value.first().id)
 
+            _allSongs.value = loadedSongs
+            val filtered = applyFilters(loadedSongs)
             if (hasChanges || _songs.value.isEmpty()) {
-                _songs.value = loadedSongs
-                _albums.value = buildAlbums(loadedSongs)
+                _songs.value = filtered
+                _albums.value = buildAlbums(filtered)
                 saveLibraryToCache(loadedSongs)
             } else {
-                _songs.value = loadedSongs
+                _songs.value = filtered
+                _albums.value = buildAlbums(filtered)
             }
 
             // Beri jeda singkat yang smooth agar gestur pull-to-refresh terasa responsif dan natural

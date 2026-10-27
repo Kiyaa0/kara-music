@@ -632,7 +632,7 @@ private fun CleanOutputHeroCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Bit-Perfect Passthrough Ready (Bypass Android Audio Mixer)",
+                            text = "Passthrough Ready",
                             style = KanaTheme.typography.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
                             color = Color(0xFF10B981)
                         )

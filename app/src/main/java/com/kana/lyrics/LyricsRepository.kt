@@ -199,26 +199,53 @@ class LyricsRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Imports an external .LRC file picked by the user, parses it, and caches it for current track.
+     */
+    suspend fun importExternalLrcFromUri(uri: Uri, song: Song?): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val content = context.contentResolver.openInputStream(uri)?.use { stream ->
+                stream.bufferedReader().readText()
+            }
+            if (!content.isNullOrBlank()) {
+                val parsed = LrcParser.parse(content, LyricsSource.LOCAL_LRC).copy(
+                    trackName = song?.title ?: "Track",
+                    artistName = song?.artist ?: ""
+                )
+                currentSongKey?.let { key ->
+                    saveToDiskCache(key, content, isSynced = parsed.isSynced)
+                }
+                _lyricsState.value = LyricsUiState.Success(parsed)
+                return@withContext true
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        false
+    }
+
     private fun findLocalLrc(song: Song?): String? {
         if (song == null) return null
         val uri = song.mediaUri
 
-        // Query file system path via MediaStore if content URI
-        var filePath: String? = null
-        if (uri.scheme == "content") {
-            try {
-                val proj = arrayOf(MediaStore.Audio.Media.DATA)
-                context.contentResolver.query(uri, proj, null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val idx = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
-                        if (idx != -1) {
-                            filePath = cursor.getString(idx)
+        // Query file system path via MediaStore or song model
+        var filePath: String? = song.filePath.takeIf { it.isNotBlank() }
+        if (filePath == null) {
+            if (uri.scheme == "content") {
+                try {
+                    val proj = arrayOf(MediaStore.Audio.Media.DATA)
+                    context.contentResolver.query(uri, proj, null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                            if (idx != -1) {
+                                filePath = cursor.getString(idx)
+                            }
                         }
                     }
-                }
-            } catch (_: Exception) {}
-        } else if (uri.scheme == "file") {
-            filePath = uri.path
+                } catch (_: Exception) {}
+            } else if (uri.scheme == "file") {
+                filePath = uri.path
+            }
         }
 
         if (filePath != null) {
@@ -247,16 +274,7 @@ class LyricsRepository(private val context: Context) {
 
     private fun extractEmbeddedLyrics(uri: Uri?): String? {
         if (uri == null) return null
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(context, uri)
-            // Some codecs/tags store lyrics in compilation or custom tags accessible by retriever
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPILATION)
-        } catch (_: Exception) {
-            null
-        } finally {
-            try { retriever.release() } catch (_: Exception) {}
-        }
+        return EmbeddedLyricsExtractor.extractLyrics(context, uri)
     }
 
     private fun fetchFromLrclib(

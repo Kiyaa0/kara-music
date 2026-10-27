@@ -47,6 +47,10 @@ fun SettingsView(
     onLanguageSelected: (AppLanguage) -> Unit,
     directOutputEnabled: Boolean = true,
     onToggleDirectOutput: (Boolean) -> Unit = {},
+    minDurationSeconds: Int = 0,
+    isFolderBlacklistEnabled: Boolean = true,
+    onOpenFilterSheet: () -> Unit = {},
+    onOpenTagEditor: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showTopInfoSheet by remember { mutableStateOf(false) }
@@ -103,7 +107,11 @@ fun SettingsView(
                 currentLanguage = currentLanguage,
                 onLanguageSelected = onLanguageSelected,
                 directOutputEnabled = directOutputEnabled,
-                onToggleDirectOutput = onToggleDirectOutput
+                onToggleDirectOutput = onToggleDirectOutput,
+                minDurationSeconds = minDurationSeconds,
+                isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                onOpenFilterSheet = onOpenFilterSheet,
+                onOpenTagEditor = onOpenTagEditor
             )
         }
     }
@@ -125,6 +133,10 @@ fun SettingsSheet(
     onLanguageSelected: (AppLanguage) -> Unit,
     directOutputEnabled: Boolean = true,
     onToggleDirectOutput: (Boolean) -> Unit = {},
+    minDurationSeconds: Int = 0,
+    isFolderBlacklistEnabled: Boolean = true,
+    onOpenFilterSheet: () -> Unit = {},
+    onOpenTagEditor: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -154,7 +166,11 @@ fun SettingsSheet(
                 currentLanguage = currentLanguage,
                 onLanguageSelected = onLanguageSelected,
                 directOutputEnabled = directOutputEnabled,
-                onToggleDirectOutput = onToggleDirectOutput
+                onToggleDirectOutput = onToggleDirectOutput,
+                minDurationSeconds = minDurationSeconds,
+                isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                onOpenFilterSheet = onOpenFilterSheet,
+                onOpenTagEditor = onOpenTagEditor
             )
         }
     }

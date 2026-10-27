@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -46,15 +47,24 @@ class ThumbnailLoader(private val context: Context) {
             val density = context.resources.displayMetrics.density
             val sizePx = (sizeDp * density).toInt().coerceAtLeast(120)
 
-            // 1. Coba load via ContentResolver loadThumbnail (cepat, menggunakan cache sistem)
-            var bitmap: Bitmap? = try {
-                context.contentResolver.loadThumbnail(
-                    uri,
-                    Size(sizePx, sizePx),
+            // 1. Coba load via File langsung jika scheme "file", atau ContentResolver loadThumbnail
+            var bitmap: Bitmap? = if (uri.scheme == "file") {
+                try {
+                    val file = uri.path?.let { File(it) }
+                    if (file != null && file.exists()) {
+                        BitmapFactory.decodeFile(file.absolutePath)
+                    } else null
+                } catch (_: Exception) { null }
+            } else {
+                try {
+                    context.contentResolver.loadThumbnail(
+                        uri,
+                        Size(sizePx, sizePx),
+                        null
+                    )
+                } catch (e: Exception) {
                     null
-                )
-            } catch (e: Exception) {
-                null
+                }
             }
 
             // 2. Fallback: Ekstrak cover art langsung dari audio file (ID3/FLAC/MP4 tags)

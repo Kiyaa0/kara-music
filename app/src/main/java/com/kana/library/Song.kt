@@ -12,5 +12,8 @@ data class Song(
     val mediaUri: Uri,
     val artworkUri: Uri? = null,
     val genre: String = "All Genres",
-    val folder: String = "Music"
+    val folder: String = "Music",
+    val folderPath: String = "Music",
+    val filePath: String = "",
+    val year: String = ""
 )

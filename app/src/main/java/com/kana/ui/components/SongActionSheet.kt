@@ -67,7 +67,8 @@ fun SongActionSheet(
     onPlayNext: (Song) -> Unit = {},
     onAddSongToPlaylist: (String, String) -> Unit,
     onRemoveSongFromPlaylist: (String, String) -> Unit,
-    onCreatePlaylist: (String) -> Unit = {}
+    onCreatePlaylist: (String) -> Unit = {},
+    onOpenTagEditor: (Song) -> Unit = {}
 ) {
     if (song == null) return
 
@@ -246,6 +247,18 @@ fun SongActionSheet(
                         ).show()
                     }
                     onDismissRequest()
+                }
+            )
+
+            // 5. Edit Tag & Cover Art
+            ActionRowItem(
+                iconRes = R.drawable.ic_edit,
+                title = "Edit Tag & Cover Art",
+                iconTint = KanaTheme.colors.accent,
+                onClick = {
+                    val targetSong = song
+                    onDismissRequest()
+                    onOpenTagEditor(targetSong)
                 }
             )
         }

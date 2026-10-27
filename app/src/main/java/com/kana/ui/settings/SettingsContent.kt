@@ -53,6 +53,10 @@ fun SettingsContent(
     onLanguageSelected: (AppLanguage) -> Unit,
     directOutputEnabled: Boolean = true,
     onToggleDirectOutput: (Boolean) -> Unit = {},
+    minDurationSeconds: Int = 0,
+    isFolderBlacklistEnabled: Boolean = true,
+    onOpenFilterSheet: () -> Unit = {},
+    onOpenTagEditor: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAppearanceSheet by remember { mutableStateOf(false) }
@@ -95,6 +99,31 @@ fun SettingsContent(
                 },
                 iconRes = R.drawable.ic_palette,
                 onClick = { showAppearanceSheet = true }
+            )
+        }
+
+        // ==========================================
+        // 2. KATEGORI PUSTAKA & METADATA
+        // ==========================================
+        SettingsCategoryGroup(
+            title = "Pustaka Musik & Metadata"
+        ) {
+            // Filter Pustaka & Blacklist
+            SettingMenuItem(
+                title = "Filter Pustaka & Blacklist",
+                subtitle = if (minDurationSeconds > 0) "Durasi >${minDurationSeconds}s · Folder blacklist aktif" else "Saring lagu pendek & folder rekaman/WA",
+                iconRes = R.drawable.ic_browse,
+                onClick = onOpenFilterSheet
+            )
+
+            SettingDivider()
+
+            // Editor Tag & Cover Art
+            SettingMenuItem(
+                title = "Editor Tag & Cover Art",
+                subtitle = "Ubah judul, artis, album, tahun, dan sematkan gambar album",
+                iconRes = R.drawable.ic_edit,
+                onClick = onOpenTagEditor
             )
         }
 

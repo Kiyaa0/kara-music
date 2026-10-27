@@ -11,5 +11,15 @@ captures/
 .externalNativeBuild
 .cxx
 .docs/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+logcat*.txt
+*.log
+.navigation/
+output-metadata.json
+
 
 

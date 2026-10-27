@@ -44,6 +44,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.absoluteValue
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
@@ -51,6 +52,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -66,6 +68,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -156,6 +159,10 @@ fun LibraryScreen(
     lastPlayedPlaylistId: String? = null,
     directOutputEnabled: Boolean = true,
     onToggleDirectOutput: (Boolean) -> Unit = {},
+    minDurationSeconds: Int = 0,
+    isFolderBlacklistEnabled: Boolean = true,
+    onOpenFilterSheet: () -> Unit = {},
+    onOpenTagEditor: (Song?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     fun playSongs(list: List<Song>, idx: Int, shuffle: Boolean = false) {
@@ -202,47 +209,8 @@ fun LibraryScreen(
             else -> {
                 val pullRefreshState = rememberPullToRefreshState()
                 val tabs = remember { listOf(MainNavTab.HOME, MainNavTab.LIBRARY, MainNavTab.SEARCH, MainNavTab.EQUALIZER, MainNavTab.SETTINGS) }
-                val pagerState = rememberPagerState(initialPage = currentTab.ordinal) { tabs.size }
-                var isProgrammaticScroll by remember { mutableStateOf(false) }
-
-                // Sinkronisasi navigasi tombol tab ke pager secara mulus tanpa terinterupsi
-                LaunchedEffect(currentTab) {
-                    if (pagerState.currentPage != currentTab.ordinal) {
-                        isProgrammaticScroll = true
-                        try {
-                            pagerState.animateScrollToPage(
-                                page = currentTab.ordinal,
-                                animationSpec = tween(
-                                    durationMillis = 280,
-                                    easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
-                                )
-                            )
-                        } finally {
-                            isProgrammaticScroll = false
-                        }
-                    }
-                }
-
-                // Sinkronisasi swipe manual jari ke tombol navigasi setelah halaman berhenti (settled)
-                LaunchedEffect(pagerState) {
-                    snapshotFlow { pagerState.settledPage }
-                        .collect { settledPage ->
-                            if (!isProgrammaticScroll) {
-                                val targetTab = tabs[settledPage]
-                                if (targetTab != currentTab) {
-                                    onNavigateToTab(targetTab)
-                                }
-                            }
-                        }
-                }
-
-                val flingBehavior = PagerDefaults.flingBehavior(
-                    state = pagerState,
-                    snapAnimationSpec = spring(
-                        dampingRatio = 0.92f,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                )
+                val density = LocalDensity.current
+                val swipeThresholdPx = remember(density) { with(density) { 56.dp.toPx() } }
 
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
@@ -259,14 +227,57 @@ fun LibraryScreen(
                         )
                     }
                 ) {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                        userScrollEnabled = (librarySubView == LibrarySubView.Root),
-                        beyondViewportPageCount = 3,
-                        flingBehavior = flingBehavior
-                    ) { page ->
-                        when (tabs[page]) {
+                    AnimatedContent(
+                        targetState = currentTab,
+                        transitionSpec = {
+                            val isForward = targetState.ordinal > initialState.ordinal
+                            val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                            val exitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
+                            if (isForward) {
+                                (slideInHorizontally(
+                                    animationSpec = tween(200, easing = enterEasing),
+                                    initialOffsetX = { fullWidth -> (fullWidth * 0.22f).roundToInt() }
+                                ) + fadeIn(animationSpec = tween(150))).togetherWith(
+                                    slideOutHorizontally(
+                                        animationSpec = tween(170, easing = exitEasing),
+                                        targetOffsetX = { fullWidth -> -(fullWidth * 0.15f).roundToInt() }
+                                    ) + fadeOut(animationSpec = tween(120))
+                                )
+                            } else {
+                                (slideInHorizontally(
+                                    animationSpec = tween(200, easing = enterEasing),
+                                    initialOffsetX = { fullWidth -> -(fullWidth * 0.22f).roundToInt() }
+                                ) + fadeIn(animationSpec = tween(150))).togetherWith(
+                                    slideOutHorizontally(
+                                        animationSpec = tween(170, easing = exitEasing),
+                                        targetOffsetX = { fullWidth -> (fullWidth * 0.15f).roundToInt() }
+                                    ) + fadeOut(animationSpec = tween(120))
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(currentTab, librarySubView) {
+                                if (librarySubView == LibrarySubView.Root) {
+                                    var totalDragX = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { totalDragX = 0f },
+                                        onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+                                        onDragEnd = {
+                                            val idx = tabs.indexOf(currentTab)
+                                            if (totalDragX < -swipeThresholdPx && idx < tabs.size - 1) {
+                                                onNavigateToTab(tabs[idx + 1])
+                                            } else if (totalDragX > swipeThresholdPx && idx > 0) {
+                                                onNavigateToTab(tabs[idx - 1])
+                                            }
+                                        }
+                                    )
+                                }
+                            },
+                        label = "MainTabsAnimatedContent"
+                    ) { tab ->
+                        when (tab) {
                             MainNavTab.HOME -> {
                                 HomeView(
                                     songs = songs,
@@ -276,6 +287,9 @@ fun LibraryScreen(
                                     currentPlayingUri = currentPlayingUri,
                                     thumbnailLoader = thumbnailLoader,
                                     currentLanguage = currentLanguage,
+                                    minDurationSeconds = minDurationSeconds,
+                                    isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                                    onOpenFilterSheet = onOpenFilterSheet,
                                     onSongClick = { s ->
                                         val idx = songs.indexOf(s).coerceAtLeast(0)
                                         playSongs(songs, idx)
@@ -488,10 +502,10 @@ fun LibraryScreen(
                                     }
                                     is LibrarySubView.FolderDetail -> {
                                         val folderSongs = remember(songs, sub.folderName) {
-                                            songs.filter { it.folder == sub.folderName }
+                                            songs.filter { it.folderPath == sub.folderName || it.folder == sub.folderName }
                                         }
-                                        SimpleSongsListView(
-                                            title = sub.folderName,
+                                        FolderDetailView(
+                                            folderName = sub.folderName,
                                             songs = folderSongs,
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
@@ -499,6 +513,12 @@ fun LibraryScreen(
                                             onSongClick = { s ->
                                                 val idx = folderSongs.indexOf(s).coerceAtLeast(0)
                                                 playSongs(folderSongs, idx)
+                                            },
+                                            onPlayAll = {
+                                                if (folderSongs.isNotEmpty()) playSongs(folderSongs, 0, false)
+                                            },
+                                            onShuffleAll = {
+                                                if (folderSongs.isNotEmpty()) playSongs(folderSongs, 0, true)
                                             },
                                             onSongOptions = { s -> onSongOptions(s, null) },
                                             onSwipeToQueue = onSwipeToQueue
@@ -532,7 +552,11 @@ fun LibraryScreen(
                                 currentLanguage = currentLanguage,
                                 onLanguageSelected = onLanguageSelected,
                                 directOutputEnabled = directOutputEnabled,
-                                onToggleDirectOutput = onToggleDirectOutput
+                                onToggleDirectOutput = onToggleDirectOutput,
+                                minDurationSeconds = minDurationSeconds,
+                                isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                                onOpenFilterSheet = onOpenFilterSheet,
+                                onOpenTagEditor = { onOpenTagEditor(null) }
                             )
                         }
                     }
@@ -1913,8 +1937,24 @@ private fun FoldersListView(
     onBackClick: () -> Unit,
     onFolderClick: (String) -> Unit
 ) {
-    val folders = remember(songs) {
-        songs.map { it.folder }.distinct().sorted()
+    var searchQuery by remember { mutableStateOf("") }
+
+    // Map folders with path and songs
+    val folderSummaries = remember(songs) {
+        songs.groupBy { it.folderPath.ifBlank { it.folder } }
+            .map { (path, songList) ->
+                val folderName = path.substringAfterLast('/').ifBlank { path }
+                val totalDurationMs = songList.sumOf { it.durationMs }
+                Triple(folderName, path, songList)
+            }
+            .sortedBy { it.first }
+    }
+
+    val filteredFolders = remember(searchQuery, folderSummaries) {
+        if (searchQuery.isBlank()) folderSummaries
+        else folderSummaries.filter { (name, path, _) ->
+            name.contains(searchQuery, ignoreCase = true) || path.contains(searchQuery, ignoreCase = true)
+        }
     }
 
     LazyColumn(
@@ -1925,41 +1965,114 @@ private fun FoldersListView(
             SubViewHeader(title = stringResource(id = R.string.folders), onBackClick = onBackClick)
         }
 
-        items(folders) { folder ->
-            val folderSongsCount = songs.count { it.folder == folder }
+        if (folderSummaries.size > 4) {
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Cari folder musik...", fontSize = 13.sp) },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_search),
+                            contentDescription = null,
+                            tint = KanaTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = KanaTheme.colors.accent,
+                        unfocusedBorderColor = KanaTheme.colors.outline,
+                        focusedTextColor = KanaTheme.colors.onBackground,
+                        unfocusedTextColor = KanaTheme.colors.onBackground
+                    )
+                )
+            }
+        }
+
+        items(filteredFolders) { (folderName, path, songList) ->
+            val totalDurationMs = songList.sumOf { it.durationMs }
+            val hasHiRes = songList.any { s ->
+                val f = s.filePath.lowercase()
+                f.endsWith(".flac") || f.endsWith(".wav") || f.endsWith(".alac") || f.endsWith(".dsd")
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onFolderClick(folder) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .clickable { onFolderClick(path) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_folder),
-                    contentDescription = null,
-                    tint = KanaTheme.colors.accent,
-                    modifier = Modifier.size(24.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(KanaTheme.colors.surfaceElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_folder),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(14.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = folderName,
+                            style = KanaTheme.typography.titleItem.copy(fontSize = 15.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = KanaTheme.colors.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (hasHiRes) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Hi-Res",
+                                style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                color = KanaTheme.colors.accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
                     Text(
-                        text = folder,
-                        style = KanaTheme.typography.titleItem,
-                        color = KanaTheme.colors.onBackground
+                        text = if (path != folderName) path else "Penyimpanan Perangkat",
+                        style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                        color = KanaTheme.colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
                     Text(
-                        text = "$folderSongsCount tracks",
-                        style = KanaTheme.typography.caption,
-                        color = KanaTheme.colors.onSurfaceVariant
+                        text = "${songList.size} trek · ${TimeFormat.formatMs(totalDurationMs)}",
+                        style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                        color = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.75f)
                     )
                 }
 
                 Icon(
                     painter = painterResource(id = R.drawable.ic_chevron_right),
                     contentDescription = null,
-                    tint = KanaTheme.colors.onSurfaceVariant,
+                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -1968,22 +2081,109 @@ private fun FoldersListView(
 }
 
 @Composable
-private fun SimpleSongsListView(
-    title: String,
+private fun FolderDetailView(
+    folderName: String,
     songs: List<Song>,
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     onBackClick: () -> Unit,
     onSongClick: (Song) -> Unit,
+    onPlayAll: () -> Unit,
+    onShuffleAll: () -> Unit,
     onSongOptions: (Song) -> Unit = {},
     onSwipeToQueue: (Song) -> Unit = {}
 ) {
+    val totalDurationMs = remember(songs) { songs.sumOf { it.durationMs } }
+    val displayName = remember(folderName) { folderName.substringAfterLast('/').ifBlank { folderName } }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
-            SubViewHeader(title = title, onBackClick = onBackClick)
+            SubViewHeader(title = displayName, onBackClick = onBackClick)
+        }
+
+        // Folder Path Breadcrumbs & Stats Card
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(KanaTheme.colors.surfaceElevated)
+                    .padding(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_folder),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = folderName,
+                        style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
+                        color = KanaTheme.colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "${songs.size} Trek · Durasi Total ${TimeFormat.formatMs(totalDurationMs)}",
+                    style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = KanaTheme.colors.accent
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Play All & Shuffle Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onPlayAll,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KanaTheme.colors.accent,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f).height(42.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_play),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Putar Semua", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = onShuffleAll,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(42.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_shuffle),
+                            contentDescription = null,
+                            tint = KanaTheme.colors.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Acak", color = KanaTheme.colors.onBackground, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         items(songs) { song ->
@@ -2483,6 +2683,9 @@ private fun HomeView(
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
+    minDurationSeconds: Int = 0,
+    isFolderBlacklistEnabled: Boolean = true,
+    onOpenFilterSheet: () -> Unit = {},
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit
 ) {
@@ -2530,12 +2733,14 @@ private fun HomeView(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
-        // 1. Header: Sapaan Waktu Spotify
+        // 1. Header: Sapaan Waktu Spotify & Quick Filter
         item {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = greeting,
@@ -2545,6 +2750,41 @@ private fun HomeView(
                     ),
                     color = KanaTheme.colors.onBackground
                 )
+
+                val isFiltered = (minDurationSeconds > 0) || isFolderBlacklistEnabled
+                val filterText = when {
+                    minDurationSeconds > 0 && isFolderBlacklistEnabled -> ">${minDurationSeconds}s • Bersih"
+                    minDurationSeconds > 0 -> ">${minDurationSeconds}s"
+                    isFolderBlacklistEnabled -> "Anti-Spam"
+                    else -> "Filter"
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isFiltered) KanaTheme.colors.accent.copy(alpha = 0.15f)
+                            else KanaTheme.colors.surfaceElevated
+                        )
+                        .clickable { onOpenFilterSheet() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_browse),
+                        contentDescription = "Filter Pustaka",
+                        tint = if (isFiltered) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = filterText,
+                        style = KanaTheme.typography.caption.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (isFiltered) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
+                    )
+                }
             }
         }
 

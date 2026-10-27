@@ -36,6 +36,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
     HOME(R.string.home, R.drawable.ic_home),
@@ -59,6 +61,7 @@ fun KanaBottomNav(
     modifier: Modifier = Modifier
 ) {
     val navShape = RoundedCornerShape(30.dp)
+    val haptic = LocalHapticFeedback.current
 
     Box(
         modifier = modifier
@@ -105,6 +108,7 @@ fun KanaBottomNav(
                             interactionSource = interactionSource,
                             indication = null,
                             onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (isSelected) {
                                     onTabReselected?.invoke(tab)
                                 } else {

@@ -83,42 +83,37 @@ fun SongRowItem(
             .clip(RoundedCornerShape(12.dp))
     ) {
         // --- Layer 1: Swipe Action Background (Vibrant Green on the right side) ---
-        val currentOffset = dragOffsetX.value
-        val isSwipingLeft = currentOffset < -2f
-        val absOffset = abs(currentOffset)
-        val progress = (absOffset / swipeThresholdPx).coerceIn(0f, 1f)
-
-        if (isSwipingLeft) {
-            val greenBg = Color(0xFF10B981) // Modern Vibrant Emerald Green
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(greenBg)
-                    .padding(end = 20.dp),
-                contentAlignment = Alignment.CenterEnd
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF10B981))
+                .padding(end = 20.dp)
+                .graphicsLayer {
+                    val currentVal = dragOffsetX.value
+                    alpha = if (currentVal < -2f) {
+                        (abs(currentVal) / swipeThresholdPx).coerceIn(0f, 1f)
+                    } else 0f
+                },
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.graphicsLayer {
-                        alpha = progress
-                    }
-                ) {
-                    Text(
-                        text = "Antrian",
-                        style = KanaTheme.typography.titleItem.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        ),
-                        color = Color.White
-                    )
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_queue),
-                        contentDescription = "Tambahkan ke Antrian",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                Text(
+                    text = "Antrian",
+                    style = KanaTheme.typography.titleItem.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    ),
+                    color = Color.White
+                )
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_queue),
+                    contentDescription = "Tambahkan ke Antrian",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
 

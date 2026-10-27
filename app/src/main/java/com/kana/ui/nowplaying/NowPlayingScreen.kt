@@ -333,7 +333,7 @@ fun NowPlayingScreen(
             .fillMaxSize()
             .offset { IntOffset(0, offsetY.value.roundToInt()) }
             .shadow(
-                elevation = if (offsetY.value > 0f) 24.dp else 0.dp,
+                elevation = 24.dp,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             )
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
@@ -347,7 +347,7 @@ fun NowPlayingScreen(
                                 offsetY.animateTo(
                                     targetValue = screenHeightPx,
                                     animationSpec = tween(
-                                        durationMillis = 200,
+                                        durationMillis = 180,
                                         easing = FastOutLinearInEasing
                                     )
                                 )
@@ -356,8 +356,8 @@ fun NowPlayingScreen(
                                 offsetY.animateTo(
                                     targetValue = 0f,
                                     animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium
                                     )
                                 )
                             }
@@ -512,42 +512,36 @@ fun NowPlayingScreen(
                                         if (currentVal < -threshold && nextSong != null) {
                                             // Swipe Left -> Glide to Next Track smoothly
                                             isManualSwipeTransition = true
+                                            onNext()
                                             dragOffsetX.animateTo(
                                                 targetValue = -slideDist,
                                                 animationSpec = tween(
-                                                    durationMillis = 200,
+                                                    durationMillis = 160,
                                                     easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
                                                 )
                                             )
-                                            onNext()
-                                            delay(350)
-                                            if (isManualSwipeTransition) {
-                                                dragOffsetX.snapTo(0f)
-                                                isManualSwipeTransition = false
-                                            }
+                                            dragOffsetX.snapTo(0f)
+                                            isManualSwipeTransition = false
                                         } else if (currentVal > threshold && prevSong != null) {
                                             // Swipe Right -> Glide to Previous Track smoothly (bypassing 3s rewind rule)
                                             isManualSwipeTransition = true
+                                            onPrevious(true)
                                             dragOffsetX.animateTo(
                                                 targetValue = slideDist,
                                                 animationSpec = tween(
-                                                    durationMillis = 200,
+                                                    durationMillis = 160,
                                                     easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
                                                 )
                                             )
-                                            onPrevious(true)
-                                            delay(350)
-                                            if (isManualSwipeTransition) {
-                                                dragOffsetX.snapTo(0f)
-                                                isManualSwipeTransition = false
-                                            }
+                                            dragOffsetX.snapTo(0f)
+                                            isManualSwipeTransition = false
                                         } else {
                                             // Cancel drag and snap back to center without bounce
                                             dragOffsetX.animateTo(
                                                 targetValue = 0f,
                                                 animationSpec = spring(
-                                                    dampingRatio = 0.9f,
-                                                    stiffness = Spring.StiffnessMediumLow
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMedium
                                                 )
                                             )
                                         }
