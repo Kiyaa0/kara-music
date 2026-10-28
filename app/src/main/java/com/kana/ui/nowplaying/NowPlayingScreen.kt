@@ -625,12 +625,13 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(2f))
+            // Bring Title & Artist close to the Album Cover
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 3. Middle Controls Group (Centered with balanced breathing room towards the red line)
+            // 3. Middle Controls Group (Centered with balanced breathing room between Title, Seek Bar, and Player)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 3a. Track Title & Artist Info (Tetap dari kiri)
                 Row(
