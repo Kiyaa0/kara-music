@@ -10,6 +10,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -21,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import com.kana.util.ColorUtils
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,6 +112,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val scope = rememberCoroutineScope()
             val mode by settingsRepo.appearanceMode.collectAsStateWithLifecycle()
+            val fullCoverArtEnabled by settingsRepo.fullCoverArtEnabled.collectAsStateWithLifecycle()
+            val isGlassEnabled by settingsRepo.glassEnabled.collectAsStateWithLifecycle()
             val songs by mediaStoreRepo.songs.collectAsStateWithLifecycle()
             val albums by mediaStoreRepo.albums.collectAsStateWithLifecycle()
             val isLoading by mediaStoreRepo.isLoading.collectAsStateWithLifecycle()
@@ -127,6 +131,29 @@ class MainActivity : ComponentActivity() {
             val lastPlayedPlaylistId by playlistRepo.lastPlayedPlaylistId.collectAsStateWithLifecycle()
             val recentlyPlayedUris by playHistoryRepo.recentlyPlayedUris.collectAsStateWithLifecycle()
             val playCounts by playHistoryRepo.playCounts.collectAsStateWithLifecycle()
+
+            val defaultAccent = KanaTheme.colors.accent
+            var currentSongAccent by remember { mutableStateOf(defaultAccent) }
+            val currentPlayingUri = playerState.mediaUri
+
+            LaunchedEffect(currentPlayingUri, thumbnailLoader) {
+                if (currentPlayingUri != null && thumbnailLoader != null) {
+                    val bm = thumbnailLoader.loadThumbnail(currentPlayingUri, sizeDp = 120)
+                    currentSongAccent = if (bm != null) {
+                        ColorUtils.extractAccentColor(bm, defaultAccent)
+                    } else {
+                        defaultAccent
+                    }
+                } else {
+                    currentSongAccent = defaultAccent
+                }
+            }
+
+            val animatedSongAccent by animateColorAsState(
+                targetValue = if (isGlassEnabled) currentSongAccent else defaultAccent,
+                animationSpec = tween(durationMillis = 350),
+                label = "MainSongAccent"
+            )
 
             val recentlyPlayedSongs = remember(songs, recentlyPlayedUris) {
                 val songMap = songs.associateBy { it.mediaUri.toString() }
@@ -320,6 +347,11 @@ class MainActivity : ComponentActivity() {
                         onModeSelected = { newMode ->
                             settingsRepo.setAppearanceMode(newMode)
                         },
+                        fullCoverArtEnabled = fullCoverArtEnabled,
+                        onToggleFullCoverArt = { settingsRepo.setFullCoverArtEnabled(it) },
+                        isGlassEnabled = isGlassEnabled,
+                        onToggleGlass = { settingsRepo.setGlassEnabled(it) },
+                        songAccent = animatedSongAccent,
                         currentLanguage = currentLanguage,
                         onLanguageSelected = { newLang ->
                             settingsRepo.setAppLanguage(newLang)
@@ -443,7 +475,9 @@ class MainActivity : ComponentActivity() {
                                             else -> LibrarySubView.Root
                                         }
                                     }
-                                }
+                                },
+                                isGlassEnabled = isGlassEnabled,
+                                songAccent = animatedSongAccent
                             )
                         }
                     }
@@ -498,7 +532,9 @@ class MainActivity : ComponentActivity() {
                             onOpenLyrics = { showLyrics = true },
                             lyricsRepository = lyricsRepo,
                             appearanceMode = mode,
-                            safeVolumeEnabled = safeVolumeEnabled
+                            safeVolumeEnabled = safeVolumeEnabled,
+                            fullCoverArtEnabled = fullCoverArtEnabled,
+                            isGlassEnabled = isGlassEnabled
                         )
                     }
 
@@ -619,6 +655,10 @@ class MainActivity : ComponentActivity() {
                             onModeSelected = { newMode ->
                                 settingsRepo.setAppearanceMode(newMode)
                             },
+                            fullCoverArtEnabled = fullCoverArtEnabled,
+                            onToggleFullCoverArt = { settingsRepo.setFullCoverArtEnabled(it) },
+                            isGlassEnabled = isGlassEnabled,
+                            onToggleGlass = { settingsRepo.setGlassEnabled(it) },
                             currentLanguage = currentLanguage,
                             onLanguageSelected = { newLang ->
                                 settingsRepo.setAppLanguage(newLang)

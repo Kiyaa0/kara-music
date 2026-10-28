@@ -165,6 +165,11 @@ fun LibraryScreen(
     isFolderBlacklistEnabled: Boolean = true,
     onOpenFilterSheet: () -> Unit = {},
     onOpenTagEditor: (Song?) -> Unit = {},
+    fullCoverArtEnabled: Boolean = false,
+    onToggleFullCoverArt: (Boolean) -> Unit = {},
+    isGlassEnabled: Boolean = false,
+    onToggleGlass: (Boolean) -> Unit = {},
+    songAccent: Color = KanaTheme.colors.accent,
     modifier: Modifier = Modifier
 ) {
     fun playSongs(list: List<Song>, idx: Int, shuffle: Boolean = false) {
@@ -190,10 +195,33 @@ fun LibraryScreen(
         )
     }
 
+    val isLight = KanaTheme.colors.isLight
+    val backgroundModifier = if (isGlassEnabled) {
+        val baseBottom = if (isLight) Color(0xFFEFF2F8) else Color(0xFF07080E)
+        val baseTop = if (isLight) Color(0xFFF9FAFD) else Color(0xFF10121C)
+        Modifier
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(baseTop, baseBottom)
+                )
+            )
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        songAccent.copy(alpha = if (isLight) 0.12f else 0.20f),
+                        songAccent.copy(alpha = if (isLight) 0.04f else 0.07f),
+                        Color.Transparent
+                    )
+                )
+            )
+    } else {
+        Modifier.background(KanaTheme.colors.background)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(KanaTheme.colors.background)
+            .then(backgroundModifier)
             .statusBarsPadding()
     ) {
         when {
@@ -533,7 +561,11 @@ fun LibraryScreen(
                                 minDurationSeconds = minDurationSeconds,
                                 isFolderBlacklistEnabled = isFolderBlacklistEnabled,
                                 onOpenFilterSheet = onOpenFilterSheet,
-                                onOpenTagEditor = { onOpenTagEditor(null) }
+                                onOpenTagEditor = { onOpenTagEditor(null) },
+                                fullCoverArtEnabled = fullCoverArtEnabled,
+                                onToggleFullCoverArt = onToggleFullCoverArt,
+                                isGlassEnabled = isGlassEnabled,
+                                onToggleGlass = onToggleGlass
                             )
                         }
                     }

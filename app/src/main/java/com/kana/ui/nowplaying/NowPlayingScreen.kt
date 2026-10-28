@@ -57,6 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -115,6 +118,8 @@ fun NowPlayingScreen(
     appearanceMode: AppearanceMode = AppearanceMode.DARK,
     activePlaylistName: String? = null,
     safeVolumeEnabled: Boolean = true,
+    fullCoverArtEnabled: Boolean = false,
+    isGlassEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -320,12 +325,46 @@ fun NowPlayingScreen(
     )
 
     val isLight = appearanceMode == AppearanceMode.LIGHT
+    val defaultAccent = KanaTheme.colors.accent
+    val songAccent = remember(coverBitmap) {
+        if (coverBitmap != null) {
+            ColorUtils.extractAccentColor(coverBitmap, defaultAccent)
+        } else {
+            defaultAccent
+        }
+    }
+    val animatedSongAccent by animateColorAsState(
+        targetValue = if (isGlassEnabled) songAccent else defaultAccent,
+        animationSpec = tween(durationMillis = 350),
+        label = "NowPlayingSongAccent"
+    )
+
     val baseScrim = remember(coverBitmap) {
         if (coverBitmap != null) {
             (ColorUtils.ensureContrast(coverBitmap!!) * 0.65f).coerceIn(0.15f, 0.45f)
         } else {
             0.20f
         }
+    }
+
+    val nowPlayingBackgroundModifier = if (isGlassEnabled) {
+        val baseTop = if (isLight) Color(0xFFF7F8FD) else Color(0xFF10121D)
+        val baseBottom = if (isLight) Color(0xFFE9EDF5) else Color(0xFF06070B)
+        Modifier
+            .background(Brush.verticalGradient(listOf(baseTop, baseBottom)))
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        animatedSongAccent.copy(alpha = if (isLight) 0.18f else 0.28f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.05f else 0.08f),
+                        Color.Transparent
+                    ),
+                    radius = screenWidthPx * 1.3f,
+                    center = Offset(screenWidthPx * 0.5f, screenHeightPx * 0.35f)
+                )
+            )
+    } else {
+        Modifier.background(KanaTheme.colors.background)
     }
 
     Box(
@@ -337,7 +376,7 @@ fun NowPlayingScreen(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             )
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-            .background(KanaTheme.colors.background)
+            .then(nowPlayingBackgroundModifier)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = {
@@ -386,112 +425,75 @@ fun NowPlayingScreen(
                 )
             }
     ) {
-        // --- Layer 1 & 2: Vibrant Blurred Album Art Background ---
+        // --- Layer 1 & 2: Background ---
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(KanaTheme.colors.background)
+                .then(nowPlayingBackgroundModifier)
         ) {
-            Crossfade(
-                targetState = coverBitmap,
-                animationSpec = tween(durationMillis = 600),
-                label = "AlbumArtBackgroundCrossfade",
-                modifier = Modifier.fillMaxSize()
-            ) { bmp ->
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.35f
-                                scaleY = 1.35f
-                                alpha = 0.98f
-                            }
-                            .blur(ADAPTIVE_BLUR_DP)
+            if (!fullCoverArtEnabled) {
+                Crossfade(
+                    targetState = coverBitmap,
+                    animationSpec = tween(durationMillis = 600),
+                    label = "AlbumArtBackgroundCrossfade",
+                    modifier = Modifier.fillMaxSize()
+                ) { bmp ->
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = 1.35f
+                                    scaleY = 1.35f
+                                    alpha = if (isGlassEnabled) 0.45f else 0.98f
+                                }
+                                .blur(if (isGlassEnabled) 36.dp else ADAPTIVE_BLUR_DP)
+                        )
+                    }
+                }
+
+                // Scrim overlay
+                val scrimColors = if (isGlassEnabled) {
+                    if (isLight) {
+                        listOf(
+                            Color.White.copy(alpha = 0.50f),
+                            Color.White.copy(alpha = 0.72f)
+                        )
+                    } else {
+                        listOf(
+                            Color.Black.copy(alpha = 0.30f),
+                            Color.Black.copy(alpha = 0.65f)
+                        )
+                    }
+                } else if (isLight) {
+                    listOf(
+                        Color.White.copy(alpha = 0.38f),
+                        Color.White.copy(alpha = 0.58f)
+                    )
+                } else {
+                    listOf(
+                        Color.Black.copy(alpha = (baseScrim - 0.05f).coerceAtLeast(0.15f)),
+                        Color.Black.copy(alpha = (baseScrim + 0.10f).coerceAtMost(0.48f))
                     )
                 }
-            }
 
-            // Scrim overlay
-            val scrimColors = if (isLight) {
-                listOf(
-                    Color.White.copy(alpha = 0.38f),
-                    Color.White.copy(alpha = 0.58f)
-                )
-            } else {
-                listOf(
-                    Color.Black.copy(alpha = (baseScrim - 0.05f).coerceAtLeast(0.15f)),
-                    Color.Black.copy(alpha = (baseScrim + 0.10f).coerceAtMost(0.48f))
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(colors = scrimColors))
-            )
-        }
-
-        // --- Foreground Content ---
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // 1. Clean Top Drag Handle (Click or swipe down to dismiss)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(18.dp)
-                    .clickable(onClick = performDismiss),
-                contentAlignment = Alignment.Center
-            ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(KanaTheme.colors.onBackground.copy(alpha = 0.28f))
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(colors = scrimColors))
                 )
             }
+        }
 
-            if (activePlaylistName != null) {
-                Row(
-                    modifier = Modifier.padding(top = 1.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_playlist),
-                        contentDescription = null,
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = activePlaylistName,
-                        style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.4.sp
-                        ),
-                        color = KanaTheme.colors.accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // 2. Cover Art Carousel (Hugs album art card snugly without bottom gap)
+        // Shared Cover Carousel Composable (Used in both full-bleed background & standard card mode)
+        @Composable
+        fun CoverCarouselContent(isFullBleed: Boolean, carouselModifier: Modifier = Modifier) {
             BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-                contentAlignment = Alignment.Center
+                modifier = carouselModifier,
+                contentAlignment = Alignment.TopCenter
             ) {
                 val containerWidthPx = constraints.maxWidth.toFloat()
                 val spacingPx = with(LocalDensity.current) { 24.dp.toPx() }
@@ -510,7 +512,6 @@ fun NowPlayingScreen(
                                     val currentVal = dragOffsetX.value
                                     coroutineScope.launch {
                                         if (currentVal < -threshold && nextSong != null) {
-                                            // Swipe Left -> Glide to Next Track smoothly
                                             isManualSwipeTransition = true
                                             onNext()
                                             dragOffsetX.animateTo(
@@ -523,7 +524,6 @@ fun NowPlayingScreen(
                                             dragOffsetX.snapTo(0f)
                                             isManualSwipeTransition = false
                                         } else if (currentVal > threshold && prevSong != null) {
-                                            // Swipe Right -> Glide to Previous Track smoothly (bypassing 3s rewind rule)
                                             isManualSwipeTransition = true
                                             onPrevious(true)
                                             dragOffsetX.animateTo(
@@ -536,7 +536,6 @@ fun NowPlayingScreen(
                                             dragOffsetX.snapTo(0f)
                                             isManualSwipeTransition = false
                                         } else {
-                                            // Cancel drag and snap back to center without bounce
                                             dragOffsetX.animateTo(
                                                 targetValue = 0f,
                                                 animationSpec = spring(
@@ -578,11 +577,11 @@ fun NowPlayingScreen(
                     contentAlignment = Alignment.TopCenter
                 ) {
                     if (isAutoTransitioning) {
-                        // Applied when song finishes: outgoing slides out, incoming slides in
                         NowPlayingCoverCard(
                             bitmap = currentBitmap,
                             translationX = autoSlideOffset.value,
-                            scale = coverScale
+                            scale = coverScale,
+                            isFullBleed = isFullBleed
                         )
                         val outgoingOffset = if (autoSlideDirection == 1) {
                             autoSlideOffset.value - slideDist
@@ -592,41 +591,184 @@ fun NowPlayingScreen(
                         NowPlayingCoverCard(
                             bitmap = outgoingBitmap,
                             translationX = outgoingOffset,
-                            scale = coverScale
+                            scale = coverScale,
+                            isFullBleed = isFullBleed
                         )
                     } else {
                         val activeOffset = dragOffsetX.value
 
-                        // Next song cover (visible on right when swiping left)
                         if (nextSong != null || activeOffset < 0f) {
                             NowPlayingCoverCard(
                                 bitmap = nextBitmap,
                                 translationX = activeOffset + slideDist,
-                                scale = coverScale
+                                scale = coverScale,
+                                isFullBleed = isFullBleed
                             )
                         }
 
-                        // Previous song cover (visible on left when swiping right)
                         if (prevSong != null || activeOffset > 0f) {
                             NowPlayingCoverCard(
                                 bitmap = prevBitmap,
                                 translationX = activeOffset - slideDist,
-                                scale = coverScale
+                                scale = coverScale,
+                                isFullBleed = isFullBleed
                             )
                         }
 
-                        // Current song cover
                         NowPlayingCoverCard(
                             bitmap = currentBitmap,
                             translationX = activeOffset,
-                            scale = coverScale
+                            scale = coverScale,
+                            isFullBleed = isFullBleed
                         )
                     }
                 }
             }
+        }
 
-            // Bring Title & Artist close to the Album Cover
-            Spacer(modifier = Modifier.height(14.dp))
+        // --- FULL COVER ART WITH FADE (Edge-to-Edge at Top) ---
+        if (fullCoverArtEnabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.96f)
+                    .align(Alignment.TopCenter)
+            ) {
+                CoverCarouselContent(
+                    isFullBleed = true,
+                    carouselModifier = Modifier.fillMaxSize()
+                )
+
+                // Smooth vertical fade into background color
+                val fadeBottomColor = if (isGlassEnabled) {
+                    if (isLight) Color(0xFFE9EDF5) else Color(0xFF06070B)
+                } else {
+                    KanaTheme.colors.background
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.32f to Color.Transparent,
+                                    0.58f to fadeBottomColor.copy(alpha = 0.38f),
+                                    0.78f to fadeBottomColor.copy(alpha = 0.78f),
+                                    0.92f to fadeBottomColor.copy(alpha = 0.96f),
+                                    1.00f to fadeBottomColor
+                                )
+                            )
+                        )
+                )
+
+                if (isGlassEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Transparent,
+                                        0.55f to Color.Transparent,
+                                        0.80f to animatedSongAccent.copy(alpha = if (isLight) 0.08f else 0.14f),
+                                        1.00f to animatedSongAccent.copy(alpha = if (isLight) 0.16f else 0.24f)
+                                    )
+                                )
+                            )
+                    )
+                }
+
+                // Top scrim behind status bar and top drag handle for crystal-clear readability
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(84.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.40f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+            }
+        }
+
+        // --- Foreground Content ---
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // 1. Clean Top Drag Handle (Click or swipe down to dismiss)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(18.dp)
+                    .clickable(onClick = performDismiss),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (fullCoverArtEnabled) Color.White.copy(alpha = 0.45f)
+                            else KanaTheme.colors.onBackground.copy(alpha = 0.28f)
+                        )
+                )
+            }
+
+            // Subtitle under top drag handle
+            val headerText = activePlaylistName ?: if (fullCoverArtEnabled) "Playing from Local Music" else null
+            if (headerText != null) {
+                Row(
+                    modifier = Modifier.padding(top = 1.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (activePlaylistName != null) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_playlist),
+                            contentDescription = null,
+                            tint = if (fullCoverArtEnabled) Color.White.copy(alpha = 0.85f) else KanaTheme.colors.accent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                    }
+                    Text(
+                        text = headerText,
+                        style = KanaTheme.typography.caption.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.4.sp
+                        ),
+                        color = if (fullCoverArtEnabled) Color.White.copy(alpha = 0.85f) else KanaTheme.colors.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (!fullCoverArtEnabled) {
+                // 2. Cover Art Carousel (Standard Card Mode)
+                CoverCarouselContent(
+                    isFullBleed = false,
+                    carouselModifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                )
+                // Bring Title & Artist close to the Album Cover
+                Spacer(modifier = Modifier.height(14.dp))
+            } else {
+                // Full Cover Mode: Artwork is at the top with fade; push controls to the fade boundary
+                val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+                Spacer(modifier = Modifier.height((screenWidth - 100.dp).coerceAtLeast(140.dp)))
+            }
 
             // 3. Middle Controls Group (Centered with balanced breathing room between Title, Seek Bar, and Player)
             Column(
@@ -709,13 +851,33 @@ fun NowPlayingScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = TimeFormat.formatMs(currentPos),
                             style = KanaTheme.typography.caption,
                             color = KanaTheme.colors.onSurfaceVariant
                         )
+                        if (fullCoverArtEnabled) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_equalizer),
+                                    contentDescription = null,
+                                    tint = KanaTheme.colors.accent,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Hi-Res Lossless",
+                                    style = KanaTheme.typography.caption.copy(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = KanaTheme.colors.accent
+                                )
+                            }
+                        }
                         val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
                         Text(
                             text = TimeFormat.formatMsRemaining(remainingMs),
@@ -739,7 +901,7 @@ fun NowPlayingScreen(
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(
-                                if (playerUiState.shuffleModeEnabled) KanaTheme.colors.accent.copy(alpha = 0.18f)
+                                if (playerUiState.shuffleModeEnabled) animatedSongAccent.copy(alpha = 0.18f)
                                 else Color.Transparent
                             )
                     ) {
@@ -747,9 +909,9 @@ fun NowPlayingScreen(
                             painter = painterResource(id = R.drawable.ic_shuffle),
                             contentDescription = "Shuffle",
                             tint = if (playerUiState.shuffleModeEnabled) {
-                                KanaTheme.colors.accent
+                                animatedSongAccent
                             } else {
-                                KanaTheme.colors.accent.copy(alpha = 0.55f)
+                                animatedSongAccent.copy(alpha = 0.55f)
                             },
                             modifier = Modifier.size(22.dp)
                         )
@@ -762,6 +924,8 @@ fun NowPlayingScreen(
                         iconSize = 32.dp,
                         hasCircularDisc = true,
                         isPrimary = false,
+                        containerColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = 0.16f) else null,
+                        contentColor = if (isGlassEnabled) animatedSongAccent else null,
                         contentDescription = "Previous"
                     )
 
@@ -772,6 +936,8 @@ fun NowPlayingScreen(
                         iconSize = 44.dp,
                         hasCircularDisc = true,
                         isPrimary = true,
+                        containerColor = if (isGlassEnabled) animatedSongAccent else null,
+                        contentColor = if (isGlassEnabled) Color.White else null,
                         contentDescription = if (playerUiState.isPlaying) "Pause" else "Play"
                     )
 
@@ -782,6 +948,8 @@ fun NowPlayingScreen(
                         iconSize = 32.dp,
                         hasCircularDisc = true,
                         isPrimary = false,
+                        containerColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = 0.16f) else null,
+                        contentColor = if (isGlassEnabled) animatedSongAccent else null,
                         contentDescription = "Next"
                     )
 
@@ -793,7 +961,7 @@ fun NowPlayingScreen(
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isRepeatActive) KanaTheme.colors.accent.copy(alpha = 0.18f)
+                                if (isRepeatActive) animatedSongAccent.copy(alpha = 0.18f)
                                 else Color.Transparent
                             )
                     ) {
@@ -803,9 +971,9 @@ fun NowPlayingScreen(
                             ),
                             contentDescription = "Repeat",
                             tint = if (isRepeatActive) {
-                                KanaTheme.colors.accent
+                                animatedSongAccent
                             } else {
-                                KanaTheme.colors.accent.copy(alpha = 0.55f)
+                                animatedSongAccent.copy(alpha = 0.55f)
                             },
                             modifier = Modifier.size(22.dp)
                         )
@@ -825,7 +993,7 @@ fun NowPlayingScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_volume_down),
                     contentDescription = "Volume Down",
-                    tint = KanaTheme.colors.accent,
+                    tint = animatedSongAccent,
                     modifier = Modifier.size(18.dp)
                 )
 
@@ -848,7 +1016,7 @@ fun NowPlayingScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_volume_up),
                     contentDescription = "Volume Up",
-                    tint = KanaTheme.colors.accent,
+                    tint = animatedSongAccent,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -857,12 +1025,34 @@ fun NowPlayingScreen(
 
             // 5. Bottom Action Bar (Lyrics, Dedicated Output Device Route, Queue)
             // DPI & sizing matched with Poweramp's bottom dock (Height 54dp, Corner 26dp, Icon 24dp)
+            val dockShape = RoundedCornerShape(26.dp)
+            val dockGlassBorder = if (isGlassEnabled) {
+                Modifier.border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (isLight) 0.85f else 0.28f),
+                            animatedSongAccent.copy(alpha = 0.38f),
+                            Color.White.copy(alpha = if (isLight) 0.25f else 0.08f)
+                        )
+                    ),
+                    shape = dockShape
+                )
+            } else {
+                Modifier
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
+                    .clip(dockShape)
+                    .then(dockGlassBorder)
                     .background(
-                        if (isLight) KanaTheme.colors.surface.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.40f)
+                        if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.72f) else Color(0xFF141624).copy(alpha = 0.65f)
+                        } else {
+                            if (isLight) KanaTheme.colors.surface.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.40f)
+                        }
                     )
                     .padding(horizontal = 16.dp, vertical = 2.dp)
             ) {
@@ -881,7 +1071,7 @@ fun NowPlayingScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_lyrics),
                             contentDescription = "Lyrics and Info",
-                            tint = if (isLyricsSynced) KanaTheme.colors.accent else KanaTheme.colors.accent.copy(alpha = 0.70f),
+                            tint = if (isLyricsSynced) animatedSongAccent else animatedSongAccent.copy(alpha = 0.70f),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -900,9 +1090,9 @@ fun NowPlayingScreen(
                             ),
                             contentDescription = "Output Device Route",
                             tint = if (outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard) {
-                                KanaTheme.colors.accent
+                                animatedSongAccent
                             } else {
-                                KanaTheme.colors.accent.copy(alpha = 0.70f)
+                                animatedSongAccent.copy(alpha = 0.70f)
                             },
                             modifier = Modifier.size(24.dp)
                         )
@@ -915,7 +1105,7 @@ fun NowPlayingScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_queue),
                             contentDescription = "Queue",
-                            tint = KanaTheme.colors.accent,
+                            tint = animatedSongAccent,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -930,10 +1120,20 @@ private fun NowPlayingCoverCard(
     bitmap: Bitmap?,
     translationX: Float,
     scale: Float,
+    isFullBleed: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
+    val cardModifier = if (isFullBleed) {
+        modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                this.translationX = translationX
+                this.scaleX = scale
+                this.scaleY = scale
+            }
+            .background(KanaTheme.colors.background)
+    } else {
+        modifier
             .fillMaxSize()
             .graphicsLayer {
                 this.translationX = translationX
@@ -942,7 +1142,11 @@ private fun NowPlayingCoverCard(
             }
             .shadow(18.dp, RoundedCornerShape(20.dp))
             .clip(RoundedCornerShape(20.dp))
-            .background(KanaTheme.colors.surfaceElevated),
+            .background(KanaTheme.colors.surfaceElevated)
+    }
+
+    Box(
+        modifier = cardModifier,
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {

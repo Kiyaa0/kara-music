@@ -30,14 +30,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.ui.theme.KanaTheme
-
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,23 +63,65 @@ fun KanaBottomNav(
     selectedTab: MainNavTab,
     onTabSelected: (MainNavTab) -> Unit,
     onTabReselected: ((MainNavTab) -> Unit)? = null,
+    isGlassEnabled: Boolean = false,
+    songAccent: Color = KanaTheme.colors.accent,
     modifier: Modifier = Modifier
 ) {
     val navShape = RoundedCornerShape(30.dp)
     val haptic = LocalHapticFeedback.current
+    val isLight = KanaTheme.colors.isLight
+
+    // Glass dynamic border brush
+    val glassBorderModifier = if (isGlassEnabled) {
+        Modifier.border(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colors = if (isLight) {
+                    listOf(
+                        Color.White.copy(alpha = 0.85f),
+                        songAccent.copy(alpha = 0.35f),
+                        Color.White.copy(alpha = 0.25f)
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.28f),
+                        songAccent.copy(alpha = 0.40f),
+                        Color.White.copy(alpha = 0.08f)
+                    )
+                }
+            ),
+            shape = navShape
+        )
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .shadow(elevation = 12.dp, shape = navShape)
+            .shadow(
+                elevation = if (isGlassEnabled) 16.dp else 12.dp,
+                shape = navShape,
+                ambientColor = if (isGlassEnabled) songAccent.copy(alpha = 0.35f) else Color.Black,
+                spotColor = if (isGlassEnabled) songAccent.copy(alpha = 0.45f) else Color.Black
+            )
             .clip(navShape)
+            .then(glassBorderModifier)
             .background(
-                if (KanaTheme.colors.isLight) {
-                    KanaTheme.colors.surface.copy(alpha = 0.96f)
+                if (isGlassEnabled) {
+                    if (isLight) {
+                        Color.White.copy(alpha = 0.76f)
+                    } else {
+                        Color(0xFF131520).copy(alpha = 0.70f)
+                    }
                 } else {
-                    KanaTheme.colors.surfaceElevated.copy(alpha = 0.96f)
+                    if (isLight) {
+                        KanaTheme.colors.surface.copy(alpha = 0.96f)
+                    } else {
+                        KanaTheme.colors.surfaceElevated.copy(alpha = 0.96f)
+                    }
                 }
             )
     ) {
@@ -91,8 +135,15 @@ fun KanaBottomNav(
         ) {
             MainNavTab.entries.forEach { tab ->
                 val isSelected = tab == selectedTab
+                val activeTabColor = if (isGlassEnabled) songAccent else KanaTheme.colors.accent
+                val inactiveTabColor = if (isGlassEnabled) {
+                    if (isLight) Color(0xFF5A6075).copy(alpha = 0.65f) else Color(0xFF9DA4B9).copy(alpha = 0.60f)
+                } else {
+                    KanaTheme.colors.accent.copy(alpha = 0.48f)
+                }
+
                 val animatedTint by animateColorAsState(
-                    targetValue = if (isSelected) KanaTheme.colors.accent else KanaTheme.colors.accent.copy(alpha = 0.48f),
+                    targetValue = if (isSelected) activeTabColor else inactiveTabColor,
                     animationSpec = tween(durationMillis = 160),
                     label = "NavTabTint"
                 )
