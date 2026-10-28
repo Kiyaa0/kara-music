@@ -13,5 +13,7 @@ data class PlayerUiState(
     val repeatMode: Int = 0,
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val sleepTimerRemainingSeconds: Long? = null,
+    val sleepTimerTotalMinutes: Int? = null
 )

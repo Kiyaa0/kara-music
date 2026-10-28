@@ -43,6 +43,10 @@ class PlayerController(private val context: Context) {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var progressJob: Job? = null
+    private var fadeJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var sleepAtEndOfSong: Boolean = false
+    private val targetVolume = 0.95f
 
     init {
         connect()
@@ -86,10 +90,19 @@ class PlayerController(private val context: Context) {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 _uiState.update { it.copy(errorMessage = null) }
                 updateUiState(controller)
+                if (sleepAtEndOfSong && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    pause()
+                    cancelSleepTimer()
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
+                    if (sleepAtEndOfSong) {
+                        pause()
+                        cancelSleepTimer()
+                        return
+                    }
                     val repeatMode = controller.repeatMode
                     val shuffleOn = _uiState.value.shuffleModeEnabled
                     Log.d("Kana", "Playback ended. repeatMode=$repeatMode, shuffleOn=$shuffleOn, count=${controller.mediaItemCount}")
@@ -479,23 +492,122 @@ class PlayerController(private val context: Context) {
         _uiState.update { it.copy(repeatMode = nextMode) }
     }
 
+    private suspend fun fadeVolume(from: Float, to: Float, durationMs: Long = 120L) {
+        val steps = 6
+        val stepDelay = (durationMs / steps).coerceAtLeast(10L)
+        val diff = to - from
+        for (i in 1..steps) {
+            val vol = from + (diff * (i.toFloat() / steps))
+            mediaController?.volume = vol
+            delay(stepDelay)
+        }
+        mediaController?.volume = to
+    }
+
     fun playPause() {
         val controller = mediaController ?: return
         val willPlay = !controller.isPlaying
+        fadeJob?.cancel()
         if (willPlay) {
+            _uiState.update { it.copy(isPlaying = true) }
+            controller.volume = 0.05f
             controller.play()
+            fadeJob = scope.launch {
+                fadeVolume(0.05f, targetVolume, 120L)
+            }
         } else {
-            controller.pause()
+            fadeJob = scope.launch {
+                fadeVolume(controller.volume.coerceAtLeast(0.05f), 0.05f, 120L)
+                controller.pause()
+                controller.volume = targetVolume
+                _uiState.update { it.copy(isPlaying = false) }
+            }
         }
-        _uiState.update { it.copy(isPlaying = willPlay) }
     }
 
     fun play() {
-        mediaController?.play()
+        val controller = mediaController ?: return
+        fadeJob?.cancel()
+        _uiState.update { it.copy(isPlaying = true) }
+        controller.volume = 0.05f
+        controller.play()
+        fadeJob = scope.launch {
+            fadeVolume(0.05f, targetVolume, 120L)
+        }
     }
 
     fun pause() {
-        mediaController?.pause()
+        val controller = mediaController ?: return
+        fadeJob?.cancel()
+        fadeJob = scope.launch {
+            fadeVolume(controller.volume.coerceAtLeast(0.05f), 0.05f, 120L)
+            controller.pause()
+            controller.volume = targetVolume
+            _uiState.update { it.copy(isPlaying = false) }
+        }
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        sleepTimerJob?.cancel()
+        if (minutes <= 0) {
+            // -1 represents "Akhir lagu ini" (End of current track)
+            sleepAtEndOfSong = true
+            _uiState.update {
+                it.copy(
+                    sleepTimerRemainingSeconds = -1L,
+                    sleepTimerTotalMinutes = -1
+                )
+            }
+            return
+        }
+
+        sleepAtEndOfSong = false
+        var remainingSeconds = minutes * 60L
+        _uiState.update {
+            it.copy(
+                sleepTimerRemainingSeconds = remainingSeconds,
+                sleepTimerTotalMinutes = minutes
+            )
+        }
+
+        sleepTimerJob = scope.launch {
+            while (isActive && remainingSeconds > 0) {
+                delay(1000)
+                remainingSeconds--
+                _uiState.update { it.copy(sleepTimerRemainingSeconds = remainingSeconds) }
+
+                // Smooth fade-out in the last 4 seconds
+                if (remainingSeconds == 4L) {
+                    fadeVolume(targetVolume, 0.05f, 4000L)
+                }
+            }
+            pause()
+            cancelSleepTimer()
+        }
+    }
+
+    fun addSleepTimerMinutes(extraMinutes: Int) {
+        val currentRemaining = _uiState.value.sleepTimerRemainingSeconds ?: 0L
+        if (currentRemaining > 0) {
+            val newTotalSeconds = currentRemaining + (extraMinutes * 60L)
+            val totalMins = ((newTotalSeconds + 59) / 60).toInt()
+            startSleepTimer(totalMins)
+        } else {
+            startSleepTimer(extraMinutes)
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        sleepAtEndOfSong = false
+        mediaController?.volume = targetVolume
+        _uiState.update {
+            it.copy(
+                sleepTimerRemainingSeconds = null,
+                sleepTimerTotalMinutes = null
+            )
+        }
     }
 
     fun seekTo(positionMs: Long) {
@@ -520,6 +632,8 @@ class PlayerController(private val context: Context) {
 
     fun release() {
         progressJob?.cancel()
+        fadeJob?.cancel()
+        sleepTimerJob?.cancel()
         scope.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
