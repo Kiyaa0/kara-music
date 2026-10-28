@@ -62,6 +62,10 @@ fun SettingsContent(
     onSetSleepTimer: (Int) -> Unit = {},
     onAddSleepTimerMinutes: (Int) -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
+    fullCoverArtEnabled: Boolean = false,
+    onToggleFullCoverArt: (Boolean) -> Unit = {},
+    isGlassEnabled: Boolean = false,
+    onToggleGlass: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAppearanceSheet by remember { mutableStateOf(false) }
@@ -96,13 +100,16 @@ fun SettingsContent(
 
             SettingDivider()
 
-            // Tampilan (Tema)
+            // Tampilan & Gaya (Menu Appearance Lengkap)
+            val themeSubtitle = when (currentMode) {
+                AppearanceMode.LIGHT -> stringResource(id = R.string.mode_light)
+                AppearanceMode.DARK -> stringResource(id = R.string.mode_dark)
+            }
+            val glassSubtitle = if (isGlassEnabled) "Glass" else "Biasa"
+            val coverStyleSubtitle = if (fullCoverArtEnabled) "Cover Full" else "Cover Standar"
             SettingMenuItem(
-                title = stringResource(id = R.string.appearance),
-                subtitle = when (currentMode) {
-                    AppearanceMode.LIGHT -> stringResource(id = R.string.mode_light)
-                    AppearanceMode.DARK -> stringResource(id = R.string.mode_dark)
-                },
+                title = "Tampilan & Gaya",
+                subtitle = "$themeSubtitle · $glassSubtitle · $coverStyleSubtitle",
                 iconRes = R.drawable.ic_palette,
                 onClick = { showAppearanceSheet = true }
             )
@@ -255,6 +262,10 @@ fun SettingsContent(
         AppearanceModalSheet(
             currentMode = currentMode,
             onModeSelected = { onModeSelected(it) },
+            isGlassEnabled = isGlassEnabled,
+            onToggleGlass = onToggleGlass,
+            fullCoverArtEnabled = fullCoverArtEnabled,
+            onToggleFullCoverArt = onToggleFullCoverArt,
             onDismissRequest = { showAppearanceSheet = false }
         )
     }

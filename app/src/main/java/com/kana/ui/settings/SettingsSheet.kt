@@ -56,6 +56,10 @@ fun SettingsView(
     onSetSleepTimer: (Int) -> Unit = {},
     onAddSleepTimerMinutes: (Int) -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
+    fullCoverArtEnabled: Boolean = false,
+    onToggleFullCoverArt: (Boolean) -> Unit = {},
+    isGlassEnabled: Boolean = false,
+    onToggleGlass: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showTopInfoSheet by remember { mutableStateOf(false) }
@@ -121,7 +125,11 @@ fun SettingsView(
                 sleepTimerTotalMinutes = sleepTimerTotalMinutes,
                 onSetSleepTimer = onSetSleepTimer,
                 onAddSleepTimerMinutes = onAddSleepTimerMinutes,
-                onCancelSleepTimer = onCancelSleepTimer
+                onCancelSleepTimer = onCancelSleepTimer,
+                fullCoverArtEnabled = fullCoverArtEnabled,
+                onToggleFullCoverArt = onToggleFullCoverArt,
+                isGlassEnabled = isGlassEnabled,
+                onToggleGlass = onToggleGlass
             )
         }
     }
@@ -152,6 +160,10 @@ fun SettingsSheet(
     onSetSleepTimer: (Int) -> Unit = {},
     onAddSleepTimerMinutes: (Int) -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
+    fullCoverArtEnabled: Boolean = false,
+    onToggleFullCoverArt: (Boolean) -> Unit = {},
+    isGlassEnabled: Boolean = false,
+    onToggleGlass: (Boolean) -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -190,7 +202,11 @@ fun SettingsSheet(
                 sleepTimerTotalMinutes = sleepTimerTotalMinutes,
                 onSetSleepTimer = onSetSleepTimer,
                 onAddSleepTimerMinutes = onAddSleepTimerMinutes,
-                onCancelSleepTimer = onCancelSleepTimer
+                onCancelSleepTimer = onCancelSleepTimer,
+                fullCoverArtEnabled = fullCoverArtEnabled,
+                onToggleFullCoverArt = onToggleFullCoverArt,
+                isGlassEnabled = isGlassEnabled,
+                onToggleGlass = onToggleGlass
             )
         }
     }

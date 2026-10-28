@@ -9,7 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -113,19 +117,34 @@ private fun BaseSettingsModalSheet(
 }
 
 /**
- * Modal Sheet Pemilihan Tema (Terang / Gelap).
+ * Modal Sheet Pemilihan Tema (Terang / Gelap), Gaya Tampilan (Biasa / Glass), dan Gaya Cover Art.
  */
 @Composable
 fun AppearanceModalSheet(
     currentMode: AppearanceMode,
     onModeSelected: (AppearanceMode) -> Unit,
+    isGlassEnabled: Boolean = false,
+    onToggleGlass: (Boolean) -> Unit = {},
+    fullCoverArtEnabled: Boolean = false,
+    onToggleFullCoverArt: (Boolean) -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     BaseSettingsModalSheet(
-        title = stringResource(id = R.string.appearance),
+        title = "Tampilan & Gaya",
         iconRes = R.drawable.ic_palette,
         onDismissRequest = onDismissRequest
     ) {
+        Text(
+            text = "TEMA WARNA DASAR",
+            style = KanaTheme.typography.caption.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                fontSize = 11.sp
+            ),
+            color = KanaTheme.colors.accent,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+
         ThemeSelectionCard(
             title = stringResource(id = R.string.mode_light),
             subtitle = stringResource(id = R.string.desc_light),
@@ -146,6 +165,269 @@ fun AppearanceModalSheet(
             previewCardColor = Color(0xFF121212),
             accentColor = Color(0xFFFF2D73),
             onClick = { onModeSelected(AppearanceMode.DARK) }
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text(
+            text = "GAYA TAMPILAN ANTARMUKA",
+            style = KanaTheme.typography.caption.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                fontSize = 11.sp
+            ),
+            color = KanaTheme.colors.accent,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+
+        UiStyleSelectionCard(
+            title = "Tampilan Glass (Frosted Glass)",
+            subtitle = "Kaca transparan dengan pantulan gradien adaptif dari lagu yang diputar",
+            isSelected = isGlassEnabled,
+            isGlass = true,
+            onClick = { onToggleGlass(true) }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        UiStyleSelectionCard(
+            title = "Tampilan Biasa (Standard)",
+            subtitle = "Desain solid elegan klasik, kontras tinggi & jernih",
+            isSelected = !isGlassEnabled,
+            isGlass = false,
+            onClick = { onToggleGlass(false) }
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text(
+            text = "GAYA COVER ART PEMUTAR",
+            style = KanaTheme.typography.caption.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                fontSize = 11.sp
+            ),
+            color = KanaTheme.colors.accent,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+
+        CoverStyleSelectionCard(
+            title = "Cover Art Penuh (Fade)",
+            subtitle = "Sampul membentang penuh ke atas dengan efek fade pudar halus",
+            isSelected = fullCoverArtEnabled,
+            isFullBleed = true,
+            onClick = { onToggleFullCoverArt(true) }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        CoverStyleSelectionCard(
+            title = "Kartu Standar (Default)",
+            subtitle = "Sampul kotak melayang dengan sudut membulat",
+            isSelected = !fullCoverArtEnabled,
+            isFullBleed = false,
+            onClick = { onToggleFullCoverArt(false) }
+        )
+    }
+}
+
+@Composable
+private fun UiStyleSelectionCard(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    isGlass: Boolean,
+    onClick: () -> Unit
+) {
+    val borderColor = if (isSelected) KanaTheme.colors.accent else Color.Transparent
+    val backgroundColor = if (isSelected) {
+        KanaTheme.colors.accent.copy(alpha = 0.08f)
+    } else {
+        KanaTheme.colors.surfaceElevated
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(backgroundColor)
+            .border(
+                width = if (isSelected) 1.5.dp else 0.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (isGlass) {
+                        Brush.linearGradient(
+                            listOf(
+                                KanaTheme.colors.accent.copy(alpha = 0.45f),
+                                Color.White.copy(alpha = 0.15f),
+                                KanaTheme.colors.accent.copy(alpha = 0.20f)
+                            )
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFF2A2D3A),
+                                Color(0xFF1E2028)
+                            )
+                        )
+                    }
+                )
+                .border(
+                    width = 1.dp,
+                    brush = if (isGlass) {
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.6f),
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.2f)
+                            )
+                        )
+                    } else {
+                        Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = if (isGlass) R.drawable.ic_equalizer else R.drawable.ic_home),
+                contentDescription = null,
+                tint = if (isGlass) Color.White else KanaTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                color = KanaTheme.colors.onBackground
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = KanaTheme.typography.caption,
+                color = KanaTheme.colors.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        RadioButton(
+            selected = isSelected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = KanaTheme.colors.accent,
+                unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
+            )
+        )
+    }
+}
+
+@Composable
+private fun CoverStyleSelectionCard(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    isFullBleed: Boolean,
+    onClick: () -> Unit
+) {
+    val borderColor = if (isSelected) KanaTheme.colors.accent else Color.Transparent
+    val backgroundColor = if (isSelected) {
+        KanaTheme.colors.accent.copy(alpha = 0.08f)
+    } else {
+        KanaTheme.colors.surfaceElevated
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(backgroundColor)
+            .border(
+                width = if (isSelected) 1.5.dp else 0.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.35f)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isFullBleed) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        KanaTheme.colors.accent.copy(alpha = 0.85f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(KanaTheme.colors.accent.copy(alpha = 0.85f))
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                color = KanaTheme.colors.onBackground
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = KanaTheme.typography.caption,
+                color = KanaTheme.colors.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        RadioButton(
+            selected = isSelected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = KanaTheme.colors.accent,
+                unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
+            )
         )
     }
 }

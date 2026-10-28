@@ -33,6 +33,30 @@ class SettingsRepository(context: Context) {
         _appearanceMode.value = mode
     }
 
+    private val _fullCoverArtEnabled = MutableStateFlow(readInitialFullCoverArt())
+    val fullCoverArtEnabled: StateFlow<Boolean> = _fullCoverArtEnabled.asStateFlow()
+
+    private fun readInitialFullCoverArt(): Boolean {
+        return prefs.getBoolean(KEY_FULL_COVER_ART, false)
+    }
+
+    fun setFullCoverArtEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FULL_COVER_ART, enabled).apply()
+        _fullCoverArtEnabled.value = enabled
+    }
+
+    private val _glassEnabled = MutableStateFlow(readInitialGlassEnabled())
+    val glassEnabled: StateFlow<Boolean> = _glassEnabled.asStateFlow()
+
+    private fun readInitialGlassEnabled(): Boolean {
+        return prefs.getBoolean(KEY_GLASS_ENABLED, false)
+    }
+
+    fun setGlassEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GLASS_ENABLED, enabled).apply()
+        _glassEnabled.value = enabled
+    }
+
     private fun readInitialLanguage(): AppLanguage {
         val saved = prefs.getString(KEY_APP_LANGUAGE, null)
         return if (saved != null) {
@@ -121,6 +145,8 @@ class SettingsRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "kana_settings"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
+        private const val KEY_FULL_COVER_ART = "full_cover_art_enabled"
+        private const val KEY_GLASS_ENABLED = "glass_enabled"
         private const val KEY_APP_LANGUAGE = "app_language"
         private const val KEY_SAFE_VOLUME = "safe_volume_enabled"
         private const val KEY_DIRECT_OUTPUT = "direct_output_enabled"
