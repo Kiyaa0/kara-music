@@ -208,9 +208,7 @@ fun LibraryScreen(
             }
             else -> {
                 val pullRefreshState = rememberPullToRefreshState()
-                val tabs = remember { listOf(MainNavTab.HOME, MainNavTab.LIBRARY, MainNavTab.SEARCH, MainNavTab.EQUALIZER, MainNavTab.SETTINGS) }
-                val density = LocalDensity.current
-                val swipeThresholdPx = remember(density) { with(density) { 56.dp.toPx() } }
+                val (genreMap, genreSummaries) = remember(songs) { GenreHelper.getGenreData(songs) }
 
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
@@ -230,51 +228,10 @@ fun LibraryScreen(
                     AnimatedContent(
                         targetState = currentTab,
                         transitionSpec = {
-                            val isForward = targetState.ordinal > initialState.ordinal
-                            val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-                            val exitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
-
-                            if (isForward) {
-                                (slideInHorizontally(
-                                    animationSpec = tween(200, easing = enterEasing),
-                                    initialOffsetX = { fullWidth -> (fullWidth * 0.22f).roundToInt() }
-                                ) + fadeIn(animationSpec = tween(150))).togetherWith(
-                                    slideOutHorizontally(
-                                        animationSpec = tween(170, easing = exitEasing),
-                                        targetOffsetX = { fullWidth -> -(fullWidth * 0.15f).roundToInt() }
-                                    ) + fadeOut(animationSpec = tween(120))
-                                )
-                            } else {
-                                (slideInHorizontally(
-                                    animationSpec = tween(200, easing = enterEasing),
-                                    initialOffsetX = { fullWidth -> -(fullWidth * 0.22f).roundToInt() }
-                                ) + fadeIn(animationSpec = tween(150))).togetherWith(
-                                    slideOutHorizontally(
-                                        animationSpec = tween(170, easing = exitEasing),
-                                        targetOffsetX = { fullWidth -> (fullWidth * 0.15f).roundToInt() }
-                                    ) + fadeOut(animationSpec = tween(120))
-                                )
-                            }
+                            fadeIn(animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(animationSpec = tween(durationMillis = 60, easing = FastOutSlowInEasing))
                         },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(currentTab, librarySubView) {
-                                if (librarySubView == LibrarySubView.Root) {
-                                    var totalDragX = 0f
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { totalDragX = 0f },
-                                        onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
-                                        onDragEnd = {
-                                            val idx = tabs.indexOf(currentTab)
-                                            if (totalDragX < -swipeThresholdPx && idx < tabs.size - 1) {
-                                                onNavigateToTab(tabs[idx + 1])
-                                            } else if (totalDragX > swipeThresholdPx && idx > 0) {
-                                                onNavigateToTab(tabs[idx - 1])
-                                            }
-                                        }
-                                    )
-                                }
-                            },
+                        modifier = Modifier.fillMaxSize(),
                         label = "MainTabsAnimatedContent"
                     ) { tab ->
                         when (tab) {
@@ -295,8 +252,6 @@ fun LibraryScreen(
                                 )
                             }
                             MainNavTab.LIBRARY -> {
-                                val (genreMap, genreSummaries) = remember(songs) { GenreHelper.getGenreData(songs) }
-
                                 AnimatedContent(
                                     targetState = librarySubView,
                                     transitionSpec = {

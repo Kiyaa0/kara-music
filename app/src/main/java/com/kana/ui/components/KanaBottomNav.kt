@@ -108,7 +108,6 @@ fun KanaBottomNav(
                             interactionSource = interactionSource,
                             indication = null,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (isSelected) {
                                     onTabReselected?.invoke(tab)
                                 } else {
