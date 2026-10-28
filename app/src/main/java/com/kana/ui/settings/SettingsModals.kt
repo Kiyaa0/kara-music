@@ -398,3 +398,142 @@ fun AboutModalSheet(onDismissRequest: () -> Unit) {
         }
     }
 }
+
+/**
+ * Modal Sheet Pengatur Waktu Tidur (Sleep Timer).
+ */
+@Composable
+fun SleepTimerModalSheet(
+    remainingSeconds: Long?,
+    totalMinutes: Int?,
+    onSetTimer: (Int) -> Unit,
+    onAddMinutes: (Int) -> Unit,
+    onCancelTimer: () -> Unit,
+    onDismissRequest: () -> Unit
+) {
+    BaseSettingsModalSheet(
+        title = "Pengatur Waktu Tidur",
+        iconRes = R.drawable.ic_repeat,
+        onDismissRequest = onDismissRequest
+    ) {
+        if (remainingSeconds != null && remainingSeconds > 0) {
+            val minutes = remainingSeconds / 60
+            val seconds = remainingSeconds % 60
+            val formattedTime = String.format("%02d:%02d", minutes, seconds)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(KanaTheme.colors.surfaceElevated)
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Musik akan otomatis berhenti dalam",
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = formattedTime,
+                    style = KanaTheme.typography.titleScreen.copy(
+                        fontSize = 42.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = KanaTheme.colors.accent
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Akan memudar halus (fade-out) sebelum berhenti",
+                    style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OptionPill(
+                        label = "+5 Menit",
+                        isSelected = false,
+                        onClick = { onAddMinutes(5) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OptionPill(
+                        label = "Batalkan",
+                        isSelected = true,
+                        onClick = {
+                            onCancelTimer()
+                            onDismissRequest()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        } else if (remainingSeconds == -1L) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(KanaTheme.colors.surfaceElevated)
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Timer Berhenti Aktif",
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Berhenti di Akhir Lagu Ini",
+                    style = KanaTheme.typography.titleItem.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = KanaTheme.colors.accent
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                OptionPill(
+                    label = "Batalkan Timer",
+                    isSelected = true,
+                    onClick = {
+                        onCancelTimer()
+                        onDismissRequest()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(15, 30, 45, 60).forEach { mins ->
+                    OptionPill(
+                        label = "$mins Menit",
+                        isSelected = totalMinutes == mins,
+                        onClick = {
+                            onSetTimer(mins)
+                            onDismissRequest()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                OptionPill(
+                    label = "Berhenti di Akhir Lagu Ini",
+                    isSelected = totalMinutes == -1,
+                    onClick = {
+                        onSetTimer(-1)
+                        onDismissRequest()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+

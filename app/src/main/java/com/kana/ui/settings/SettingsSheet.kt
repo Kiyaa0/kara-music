@@ -51,6 +51,11 @@ fun SettingsView(
     isFolderBlacklistEnabled: Boolean = true,
     onOpenFilterSheet: () -> Unit = {},
     onOpenTagEditor: () -> Unit = {},
+    sleepTimerRemainingSeconds: Long? = null,
+    sleepTimerTotalMinutes: Int? = null,
+    onSetSleepTimer: (Int) -> Unit = {},
+    onAddSleepTimerMinutes: (Int) -> Unit = {},
+    onCancelSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showTopInfoSheet by remember { mutableStateOf(false) }
@@ -111,7 +116,12 @@ fun SettingsView(
                 minDurationSeconds = minDurationSeconds,
                 isFolderBlacklistEnabled = isFolderBlacklistEnabled,
                 onOpenFilterSheet = onOpenFilterSheet,
-                onOpenTagEditor = onOpenTagEditor
+                onOpenTagEditor = onOpenTagEditor,
+                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                sleepTimerTotalMinutes = sleepTimerTotalMinutes,
+                onSetSleepTimer = onSetSleepTimer,
+                onAddSleepTimerMinutes = onAddSleepTimerMinutes,
+                onCancelSleepTimer = onCancelSleepTimer
             )
         }
     }
@@ -137,6 +147,11 @@ fun SettingsSheet(
     isFolderBlacklistEnabled: Boolean = true,
     onOpenFilterSheet: () -> Unit = {},
     onOpenTagEditor: () -> Unit = {},
+    sleepTimerRemainingSeconds: Long? = null,
+    sleepTimerTotalMinutes: Int? = null,
+    onSetSleepTimer: (Int) -> Unit = {},
+    onAddSleepTimerMinutes: (Int) -> Unit = {},
+    onCancelSleepTimer: () -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -170,7 +185,12 @@ fun SettingsSheet(
                 minDurationSeconds = minDurationSeconds,
                 isFolderBlacklistEnabled = isFolderBlacklistEnabled,
                 onOpenFilterSheet = onOpenFilterSheet,
-                onOpenTagEditor = onOpenTagEditor
+                onOpenTagEditor = onOpenTagEditor,
+                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                sleepTimerTotalMinutes = sleepTimerTotalMinutes,
+                onSetSleepTimer = onSetSleepTimer,
+                onAddSleepTimerMinutes = onAddSleepTimerMinutes,
+                onCancelSleepTimer = onCancelSleepTimer
             )
         }
     }

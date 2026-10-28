@@ -634,6 +634,11 @@ class MainActivity : ComponentActivity() {
                                 songForTagEditor = null
                                 showTagEditor = true
                             },
+                            sleepTimerRemainingSeconds = playerState.sleepTimerRemainingSeconds,
+                            sleepTimerTotalMinutes = playerState.sleepTimerTotalMinutes,
+                            onSetSleepTimer = { playerController.startSleepTimer(it) },
+                            onAddSleepTimerMinutes = { playerController.addSleepTimerMinutes(it) },
+                            onCancelSleepTimer = { playerController.cancelSleepTimer() },
                             onDismissRequest = { showSettings = false }
                         )
                     }
