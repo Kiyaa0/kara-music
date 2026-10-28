@@ -811,49 +811,51 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-
-                // 3d. Volume Slider (Seamless sync with physical phone volume keys)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_volume_down),
-                        contentDescription = "Volume Down",
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    KanaSlider(
-                        value = currentVolume.toFloat(),
-                        valueRange = 0f..maxVolume.toFloat(),
-                        onValueChange = { newVol ->
-                            val requested = newVol.roundToInt()
-                            val bounded = if (safeVolumeEnabled && requested > safeLimit) safeLimit else requested
-                            currentVolume = bounded
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, bounded, 0)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_volume_up),
-                        contentDescription = "Volume Up",
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // 4. Bottom Action Bar (Lyrics, Dedicated Output Device Route, Queue)
+            // 4. Volume Slider (Seamless sync with physical phone volume keys, positioned at bottom above dock)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_volume_down),
+                    contentDescription = "Volume Down",
+                    tint = KanaTheme.colors.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                KanaSlider(
+                    value = currentVolume.toFloat(),
+                    valueRange = 0f..maxVolume.toFloat(),
+                    onValueChange = { newVol ->
+                        val requested = newVol.roundToInt()
+                        val bounded = if (safeVolumeEnabled && requested > safeLimit) safeLimit else requested
+                        currentVolume = bounded
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, bounded, 0)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_volume_up),
+                    contentDescription = "Volume Up",
+                    tint = KanaTheme.colors.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 5. Bottom Action Bar (Lyrics, Dedicated Output Device Route, Queue)
             // DPI & sizing matched with Poweramp's bottom dock (Height 54dp, Corner 26dp, Icon 24dp)
             Box(
                 modifier = Modifier
