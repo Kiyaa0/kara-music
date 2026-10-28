@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.ui.theme.KanaTheme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
@@ -88,7 +91,11 @@ fun KanaBottomNav(
         ) {
             MainNavTab.entries.forEach { tab ->
                 val isSelected = tab == selectedTab
-                val tint = if (isSelected) KanaTheme.colors.accent else KanaTheme.colors.accent.copy(alpha = 0.48f)
+                val animatedTint by animateColorAsState(
+                    targetValue = if (isSelected) KanaTheme.colors.accent else KanaTheme.colors.accent.copy(alpha = 0.48f),
+                    animationSpec = tween(durationMillis = 160),
+                    label = "NavTabTint"
+                )
                 val interactionSource = remember { MutableInteractionSource() }
                 val isPressed by interactionSource.collectIsPressedAsState()
                 val itemScale by animateFloatAsState(
@@ -96,18 +103,27 @@ fun KanaBottomNav(
                     animationSpec = tween(durationMillis = 80),
                     label = "NavItemScale"
                 )
+                val tabScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.06f else 1.0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "NavTabSelectionScale"
+                )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .graphicsLayer {
-                            scaleX = itemScale
-                            scaleY = itemScale
+                            scaleX = itemScale * tabScale
+                            scaleY = itemScale * tabScale
                         }
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
                             onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (isSelected) {
                                     onTabReselected?.invoke(tab)
                                 } else {
@@ -122,7 +138,7 @@ fun KanaBottomNav(
                     Icon(
                         painter = painterResource(id = tab.iconRes),
                         contentDescription = stringResource(id = tab.titleRes),
-                        tint = tint,
+                        tint = animatedTint,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -133,7 +149,7 @@ fun KanaBottomNav(
                             lineHeight = 13.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                         ),
-                        color = tint,
+                        color = animatedTint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
