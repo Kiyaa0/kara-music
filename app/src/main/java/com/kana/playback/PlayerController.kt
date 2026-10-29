@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.update
 import com.kana.audio.BitPerfectManager
 import com.kana.audio.FileFormatProbe
 import com.kana.library.Song
+import com.kana.widget.KanaWidgetProvider
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -257,6 +258,16 @@ class PlayerController(
                 prevMediaUri = prevUri
             )
         }
+
+        val widgetTitle = metadata?.title?.toString() ?: mediaItem?.localConfiguration?.uri?.lastPathSegment
+        val widgetArtist = metadata?.artist?.toString()
+        KanaWidgetProvider.updateWidget(
+            context = context,
+            title = widgetTitle,
+            artist = widgetArtist,
+            isPlaying = isPlayingOrBuffering,
+            artworkUri = mediaItem?.localConfiguration?.uri
+        )
     }
 
     private fun extractAndSetAudioFormat(tracks: Tracks?, uri: Uri?) {
