@@ -2,12 +2,20 @@ package com.kana.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -47,8 +55,32 @@ class PlayerController(private val context: Context) {
     private var sleepTimerJob: Job? = null
     private var sleepAtEndOfSong: Boolean = false
     private val targetVolume = 0.95f
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private fun checkUsbDacConnected(): Boolean {
+        return try {
+            val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            devices.any { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            _uiState.update { it.copy(isUsbDacConnected = checkUsbDacConnected()) }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            _uiState.update { it.copy(isUsbDacConnected = checkUsbDacConnected()) }
+        }
+    }
 
     init {
+        try {
+            audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
+            _uiState.update { it.copy(isUsbDacConnected = checkUsbDacConnected()) }
+        } catch (_: Exception) {}
         connect()
     }
 
@@ -66,6 +98,7 @@ class PlayerController(private val context: Context) {
                     mediaController = controller
                     setupPlayerListener(controller)
                     updateUiState(controller)
+                    extractAndSetAudioFormat(controller.currentTracks, controller.currentMediaItem?.localConfiguration?.uri)
                     if (controller.isPlaying) {
                         startProgressPolling(controller)
                     }
@@ -79,6 +112,10 @@ class PlayerController(private val context: Context) {
 
     private fun setupPlayerListener(controller: MediaController) {
         controller.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                extractAndSetAudioFormat(tracks, controller.currentMediaItem?.localConfiguration?.uri)
+            }
+
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 _uiState.update { it.copy(shuffleModeEnabled = shuffleModeEnabled) }
             }
@@ -90,6 +127,7 @@ class PlayerController(private val context: Context) {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 _uiState.update { it.copy(errorMessage = null) }
                 updateUiState(controller)
+                extractAndSetAudioFormat(controller.currentTracks, mediaItem?.localConfiguration?.uri)
                 if (sleepAtEndOfSong && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     pause()
                     cancelSleepTimer()
@@ -187,8 +225,81 @@ class PlayerController(private val context: Context) {
                 shuffleModeEnabled = current.shuffleModeEnabled,
                 repeatMode = controller.repeatMode,
                 hasNext = controller.hasNextMediaItem() || (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 1),
-                hasPrevious = controller.hasPreviousMediaItem() || (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 1) || controller.currentPosition > 3000L
+                hasPrevious = controller.hasPreviousMediaItem() || (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 1) || controller.currentPosition > 3000L,
+                audioFormat = if (mediaItem == null) null else current.audioFormat
             )
+        }
+    }
+
+    private fun extractAndSetAudioFormat(tracks: Tracks?, uri: Uri?) {
+        if (tracks == null) {
+            _uiState.update { it.copy(audioFormat = null) }
+            return
+        }
+
+        var selectedAudioFormat: Format? = null
+        for (group in tracks.groups) {
+            if (group.type == C.TRACK_TYPE_AUDIO) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSelected(i)) {
+                        selectedAudioFormat = group.getTrackFormat(i)
+                        break
+                    }
+                }
+            }
+            if (selectedAudioFormat != null) break
+        }
+
+        if (selectedAudioFormat == null) {
+            _uiState.update { it.copy(audioFormat = null) }
+            return
+        }
+
+        val format = selectedAudioFormat
+        scope.launch(Dispatchers.IO) {
+            var sampleRate = format.sampleRate
+            val pcmEncoding = format.pcmEncoding
+            var averageBitrate = if (format.averageBitrate > 0) format.averageBitrate else format.bitrate
+            var sampleMimeType = format.sampleMimeType
+            val containerMimeType = format.containerMimeType
+            var bitsPerSample = -1
+
+            if (uri != null && (sampleRate <= 0 || averageBitrate <= 0 || sampleMimeType == null)) {
+                try {
+                    val retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(context, uri)
+                    if (sampleRate <= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()?.let {
+                            sampleRate = it
+                        }
+                    }
+                    if (averageBitrate <= 0) {
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()?.let {
+                            averageBitrate = it
+                        }
+                    }
+                    if (sampleMimeType == null) {
+                        sampleMimeType = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)?.toIntOrNull()?.let {
+                            bitsPerSample = it
+                        }
+                    }
+                    retriever.release()
+                } catch (_: Exception) {}
+            }
+
+            val trackFormat = AudioTrackFormat(
+                sampleRate = sampleRate,
+                pcmEncoding = pcmEncoding,
+                bitsPerSample = bitsPerSample,
+                sampleMimeType = sampleMimeType,
+                containerMimeType = containerMimeType,
+                averageBitrate = averageBitrate,
+                bitrate = format.bitrate
+            )
+            _uiState.update { it.copy(audioFormat = trackFormat) }
         }
     }
 
@@ -631,6 +742,9 @@ class PlayerController(private val context: Context) {
     }
 
     fun release() {
+        try {
+            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        } catch (_: Exception) {}
         progressJob?.cancel()
         fadeJob?.cancel()
         sleepTimerJob?.cancel()
