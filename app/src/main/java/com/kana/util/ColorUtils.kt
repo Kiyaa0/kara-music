@@ -3,6 +3,7 @@ package com.kana.util
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
 import androidx.palette.graphics.Palette
+import androidx.core.graphics.ColorUtils as AndroidColorUtils
 import kotlin.math.pow
 
 object ColorUtils {
@@ -95,12 +96,14 @@ object ColorUtils {
 
     /**
      * DESIGN.md §5.4:
-     * accent = swatch vibrant -> lightVibrant -> dominant (Palette) -> default #8AB4FF.
-     * Bila kontras terhadap latar < 3:1, pakai putih.
+     * accent = swatch vibrant / lightVibrant / darkVibrant / dominant dari Palette.
+     * Disesuaikan luminansi dan saturasinya dengan tema gelap/terang agar selalu memiliki
+     * kontras yang optimal (tidak pernah putih solid atau warna pucat tak terbaca).
      */
     fun extractAccentColor(
         bitmap: Bitmap?,
-        defaultColor: Color = Color(0xFF8AB4FF)
+        isLight: Boolean = false,
+        defaultColor: Color = if (isLight) Color(0xFF2B5BBD) else Color(0xFF8AB4FF)
     ): Color {
         if (bitmap == null || bitmap.isRecycled) return defaultColor
 
@@ -118,19 +121,37 @@ object ColorUtils {
                 nonHardwareBitmap.recycle()
             }
 
-            val swatch = palette.vibrantSwatch
-                ?: palette.lightVibrantSwatch
-                ?: palette.dominantSwatch
+            val swatch = if (isLight) {
+                palette.darkVibrantSwatch
+                    ?: palette.vibrantSwatch
+                    ?: palette.darkMutedSwatch
+                    ?: palette.dominantSwatch
+                    ?: palette.mutedSwatch
+            } else {
+                palette.vibrantSwatch
+                    ?: palette.lightVibrantSwatch
+                    ?: palette.dominantSwatch
+                    ?: palette.mutedSwatch
+            }
 
             if (swatch != null) {
-                val color = Color(swatch.rgb)
-                val lum = calculateLuminance(
-                    (swatch.rgb shr 16) and 0xFF,
-                    (swatch.rgb shr 8) and 0xFF,
-                    swatch.rgb and 0xFF
-                )
-                val contrast = calculateContrastRatio(lum, 0.05)
-                if (contrast >= 3.0) color else Color.White
+                val hsl = FloatArray(3)
+                AndroidColorUtils.colorToHSL(swatch.rgb, hsl)
+
+                if (isLight) {
+                    // Tema Terang: Pastikan kontras tinggi terhadap latar terang (~0.95 lum)
+                    // Lightness disesuaikan ke rentang 0.28..0.40 dan saturasi dipastikan kaya
+                    hsl[1] = hsl[1].coerceAtLeast(0.60f)
+                    hsl[2] = hsl[2].coerceIn(0.28f, 0.40f)
+                } else {
+                    // Tema Gelap: Pastikan kontras tinggi terhadap latar gelap (~0.05 lum)
+                    // Lightness disesuaikan ke rentang 0.55..0.72 dan saturasi dipastikan hidup
+                    hsl[1] = hsl[1].coerceAtLeast(0.50f)
+                    hsl[2] = hsl[2].coerceIn(0.55f, 0.72f)
+                }
+
+                val adjustedRgb = AndroidColorUtils.HSLToColor(hsl)
+                Color(adjustedRgb)
             } else {
                 defaultColor
             }
@@ -138,4 +159,9 @@ object ColorUtils {
             defaultColor
         }
     }
+
+    fun extractAccentColor(
+        bitmap: Bitmap?,
+        defaultColor: Color
+    ): Color = extractAccentColor(bitmap, isLight = false, defaultColor = defaultColor)
 }

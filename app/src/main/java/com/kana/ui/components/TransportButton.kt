@@ -3,7 +3,9 @@ package com.kana.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -18,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -36,7 +39,11 @@ fun TransportButton(
     hasCircularDisc: Boolean = false,
     isPrimary: Boolean = false,
     containerColor: Color? = null,
-    contentColor: Color? = null
+    containerBrush: Brush? = null,
+    contentColor: Color? = null,
+    glassBorder: BorderStroke? = null,
+    elevation: Dp? = null,
+    spotColor: Color = Color.Black
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -59,14 +66,30 @@ fun TransportButton(
     }
 
     val discModifier = if (hasCircularDisc) {
-        val shadowMod = if (isPrimary) {
+        val shadowMod = if (elevation != null) {
+            Modifier.shadow(elevation = elevation, shape = CircleShape, spotColor = spotColor, ambientColor = spotColor)
+        } else if (isPrimary) {
             Modifier.shadow(elevation = 6.dp, shape = CircleShape)
         } else {
             Modifier
         }
+
+        val backgroundMod = if (containerBrush != null) {
+            Modifier.background(containerBrush)
+        } else {
+            Modifier.background(resolvedContainerColor)
+        }
+
+        val borderMod = if (glassBorder != null) {
+            Modifier.border(glassBorder, CircleShape)
+        } else {
+            Modifier
+        }
+
         shadowMod
             .clip(CircleShape)
-            .background(resolvedContainerColor)
+            .then(backgroundMod)
+            .then(borderMod)
     } else {
         Modifier
     }

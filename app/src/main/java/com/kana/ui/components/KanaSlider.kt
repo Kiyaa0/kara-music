@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.kana.ui.theme.KanaTheme
@@ -34,6 +35,8 @@ fun KanaSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    activeTrackColor: Color? = null,
+    inactiveTrackColor: Color? = null,
     onValueChangeFinished: (() -> Unit)? = null
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -54,6 +57,9 @@ fun KanaSlider(
             0f
         }
     }
+
+    val resolvedActiveColor = activeTrackColor ?: KanaTheme.colors.accent
+    val resolvedInactiveColor = inactiveTrackColor ?: KanaTheme.colors.onBackground.copy(alpha = 0.24f)
 
     Box(
         modifier = modifier
@@ -104,7 +110,7 @@ fun KanaSlider(
                 .fillMaxWidth()
                 .height(trackHeight)
                 .clip(shape)
-                .background(KanaTheme.colors.onBackground.copy(alpha = 0.24f))
+                .background(resolvedInactiveColor)
         )
 
         // Active Track
@@ -113,7 +119,7 @@ fun KanaSlider(
                 .fillMaxWidth(currentFraction)
                 .height(trackHeight)
                 .clip(shape)
-                .background(KanaTheme.colors.accent)
+                .background(resolvedActiveColor)
         )
     }
 }
