@@ -50,6 +50,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kana.R
+import android.widget.Toast
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.kana.library.CustomPlaylist
 import com.kana.library.Album
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
@@ -58,6 +70,7 @@ import com.kana.ui.components.SongRowItem
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumDetailScreen(
     album: Album,
@@ -67,9 +80,14 @@ fun AlbumDetailScreen(
     onPlayAll: () -> Unit,
     onShuffleAll: () -> Unit,
     onBackClick: () -> Unit,
+    onArtistClick: (String) -> Unit = {},
+    customPlaylists: List<CustomPlaylist> = emptyList(),
+    onAddAlbumToPlaylist: (String, List<String>) -> Unit = { _, _ -> },
+    onCreatePlaylist: (String) -> Unit = {},
     onSongOptions: (Song) -> Unit = {},
     onSwipeToQueue: (Song) -> Unit = {},
     isGlassEnabled: Boolean = false,
+    isIndonesian: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackClick)
@@ -77,6 +95,45 @@ fun AlbumDetailScreen(
     val isLight = KanaTheme.colors.isLight
     val albumCoverUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri
     var coverBitmap by remember(albumCoverUri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val context = LocalContext.current
+
+    val totalDurationMs = remember(album.songs) { album.songs.sumOf { it.durationMs } }
+    val albumYear = remember(album.songs) {
+        album.songs.firstNotNullOfOrNull { it.year.takeIf { y -> y.isNotBlank() } }
+    }
+    val formattedDuration = remember(totalDurationMs, isIndonesian) {
+        TimeFormat.formatAlbumDuration(totalDurationMs, isIndonesian = isIndonesian)
+    }
+    val albumSongUris = remember(album.songs) { album.songs.map { it.mediaUri.toString() } }
+
+    var showPlaylistPicker by remember { mutableStateOf(false) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+
+    val favoritePlaylist = remember(customPlaylists) {
+        customPlaylists.find { it.name.equals("Favorit", ignoreCase = true) || it.name.equals("Favorites", ignoreCase = true) }
+    }
+    val isFavorited = remember(favoritePlaylist, albumSongUris) {
+        favoritePlaylist != null && albumSongUris.isNotEmpty() && albumSongUris.all { favoritePlaylist.songUris.contains(it) }
+    }
+
+    fun toggleFavorite() {
+        if (isFavorited) {
+            favoritePlaylist?.let { pl ->
+                val remainingUris = pl.songUris.filterNot { albumSongUris.contains(it) }
+                onAddAlbumToPlaylist(pl.id, remainingUris)
+                Toast.makeText(context, if (isIndonesian) "Dihapus dari Favorit" else "Removed from Favorites", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            if (favoritePlaylist != null) {
+                onAddAlbumToPlaylist(favoritePlaylist.id, albumSongUris)
+                Toast.makeText(context, if (isIndonesian) "Album ditambahkan ke Favorit" else "Album added to Favorites", Toast.LENGTH_SHORT).show()
+            } else {
+                onCreatePlaylist("Favorit")
+                Toast.makeText(context, if (isIndonesian) "Playlist Favorit dibuat" else "Favorites playlist created", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     LaunchedEffect(albumCoverUri, thumbnailLoader, isGlassEnabled) {
         if (isGlassEnabled && albumCoverUri != null && thumbnailLoader != null) {
@@ -260,20 +317,55 @@ fun AlbumDetailScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(KanaTheme.spacing.s4))
+
+                    // Clickable Artist Name
                     Text(
-                        text = "${album.artist} · ${album.songs.size} ${if (album.songs.size > 1) "songs" else "song"}",
-                        style = KanaTheme.typography.body,
+                        text = album.artist,
+                        style = KanaTheme.typography.titleItem.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = KanaTheme.colors.accent
+                        ),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onArtistClick(album.artist) }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    // Metadata: Songs count · Total duration · Release year
+                    val metaText = remember(album.songs, formattedDuration, albumYear, isIndonesian) {
+                        buildString {
+                            val count = album.songs.size
+                            append("$count ${if (isIndonesian) "lagu" else if (count > 1) "songs" else "song"}")
+                            if (formattedDuration.isNotBlank()) {
+                                append(" · ")
+                                append(formattedDuration)
+                            }
+                            if (albumYear != null) {
+                                append(" · ")
+                                append(albumYear)
+                            }
+                        }
+                    }
+                    Text(
+                        text = metaText,
+                        style = KanaTheme.typography.caption.copy(fontSize = 12.5.sp),
                         color = KanaTheme.colors.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.height(KanaTheme.spacing.s24))
+                    Spacer(modifier = Modifier.height(KanaTheme.spacing.s20))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(KanaTheme.spacing.s12),
+                        horizontalArrangement = Arrangement.spacedBy(KanaTheme.spacing.s8),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Button(
@@ -284,19 +376,19 @@ fun AlbumDetailScreen(
                             ),
                             shape = RoundedCornerShape(percent = 50),
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                                .weight(1.15f)
+                                .height(46.dp)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_play),
                                 contentDescription = "Play Album",
                                 tint = Color.White,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
-                            Spacer(modifier = Modifier.width(KanaTheme.spacing.s8))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Play",
-                                style = KanaTheme.typography.titleItem,
+                                style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
                                 color = Color.White
                             )
                         }
@@ -319,20 +411,54 @@ fun AlbumDetailScreen(
                             ),
                             shape = RoundedCornerShape(percent = 50),
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                                .weight(1.15f)
+                                .height(46.dp)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_shuffle),
                                 contentDescription = "Shuffle Album",
                                 tint = KanaTheme.colors.accent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
-                            Spacer(modifier = Modifier.width(KanaTheme.spacing.s8))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Shuffle",
-                                style = KanaTheme.typography.titleItem,
+                                style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
                                 color = KanaTheme.colors.onBackground
+                            )
+                        }
+
+                        // Favorite Button
+                        IconButton(
+                            onClick = { toggleFavorite() },
+                            modifier = Modifier
+                                .size(46.dp)
+                                .border(shuffleBorder, CircleShape)
+                                .clip(CircleShape)
+                                .background(shuffleBg)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                                contentDescription = if (isFavorited) "Favorited" else "Favorite",
+                                tint = if (isFavorited) Color(0xFFEF4444) else KanaTheme.colors.onBackground.copy(alpha = 0.85f),
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        // Add All to Playlist Button
+                        IconButton(
+                            onClick = { showPlaylistPicker = true },
+                            modifier = Modifier
+                                .size(46.dp)
+                                .border(shuffleBorder, CircleShape)
+                                .clip(CircleShape)
+                                .background(shuffleBg)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_playlist_add),
+                                contentDescription = "Add to Playlist",
+                                tint = KanaTheme.colors.accent,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
@@ -369,6 +495,166 @@ fun AlbumDetailScreen(
                     modifier = Modifier.padding(horizontal = KanaTheme.spacing.screenHorizontalLibrary)
                 )
             }
+        }
+    
+        if (showPlaylistPicker) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { showPlaylistPicker = false },
+                sheetState = sheetState,
+                containerColor = KanaTheme.colors.surface,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 32.dp, top = 8.dp)
+                ) {
+                    Text(
+                        text = if (isIndonesian) "Tambahkan Album ke Playlist" else "Add Album to Playlist",
+                        style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                        color = KanaTheme.colors.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showPlaylistPicker = false
+                                showCreatePlaylistDialog = true
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(KanaTheme.colors.accent.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_add),
+                                contentDescription = null,
+                                tint = KanaTheme.colors.accent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = if (isIndonesian) "Buat Playlist Baru" else "Create New Playlist",
+                            style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                            color = KanaTheme.colors.accent
+                        )
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)
+                    ) {
+                        items(customPlaylists) { pl ->
+                            val containsAll = albumSongUris.isNotEmpty() && albumSongUris.all { pl.songUris.contains(it) }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onAddAlbumToPlaylist(pl.id, albumSongUris)
+                                        showPlaylistPicker = false
+                                        Toast.makeText(
+                                            context,
+                                            if (isIndonesian) "Album ditambahkan ke ${pl.name}" else "Album added to ${pl.name}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(KanaTheme.colors.surfaceElevated),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_playlist),
+                                        contentDescription = null,
+                                        tint = if (containsAll) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = pl.name,
+                                        style = KanaTheme.typography.body.copy(fontWeight = FontWeight.Medium),
+                                        color = KanaTheme.colors.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${pl.songUris.size} ${if (isIndonesian) "lagu" else "songs"}",
+                                        style = KanaTheme.typography.caption,
+                                        color = KanaTheme.colors.onSurfaceVariant
+                                    )
+                                }
+                                if (containsAll) {
+                                    Text(
+                                        text = if (isIndonesian) "Ditambahkan" else "Added",
+                                        style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                                        color = KanaTheme.colors.accent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showCreatePlaylistDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showCreatePlaylistDialog = false
+                    newPlaylistName = ""
+                },
+                title = { Text(if (isIndonesian) "Playlist Baru" else "New Playlist") },
+                text = {
+                    OutlinedTextField(
+                        value = newPlaylistName,
+                        onValueChange = { newPlaylistName = it },
+                        label = { Text(if (isIndonesian) "Nama Playlist" else "Playlist Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val trimmed = newPlaylistName.trim()
+                            if (trimmed.isNotBlank()) {
+                                onCreatePlaylist(trimmed)
+                                showCreatePlaylistDialog = false
+                                newPlaylistName = ""
+                                Toast.makeText(context, if (isIndonesian) "Playlist dibuat" else "Playlist created", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.accent)
+                    ) {
+                        Text(if (isIndonesian) "Buat" else "Create", color = Color.White)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showCreatePlaylistDialog = false
+                        newPlaylistName = ""
+                    }) {
+                        Text(if (isIndonesian) "Batal" else "Cancel", color = KanaTheme.colors.onSurfaceVariant)
+                    }
+                }
+            )
         }
     }
 }

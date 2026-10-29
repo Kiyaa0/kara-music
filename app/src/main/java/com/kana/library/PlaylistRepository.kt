@@ -108,4 +108,29 @@ class PlaylistRepository(context: Context) {
         }
         savePlaylists(updated)
     }
+
+    fun addSongsToPlaylist(playlistId: String, songUris: List<String>) {
+        val updated = _playlists.value.map { pl ->
+            if (pl.id == playlistId) {
+                val newUris = pl.songUris.toMutableList()
+                for (u in songUris) {
+                    if (!newUris.contains(u)) {
+                        newUris.add(u)
+                    }
+                }
+                pl.copy(songUris = newUris)
+            } else pl
+        }
+        savePlaylists(updated)
+    }
+
+    fun removeSongsFromPlaylist(playlistId: String, songUris: List<String>) {
+        val uriSet = songUris.toSet()
+        val updated = _playlists.value.map { pl ->
+            if (pl.id == playlistId) {
+                pl.copy(songUris = pl.songUris.filterNot { uriSet.contains(it) })
+            } else pl
+        }
+        savePlaylists(updated)
+    }
 }

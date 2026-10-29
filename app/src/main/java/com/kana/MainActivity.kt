@@ -590,6 +590,19 @@ class MainActivity : ComponentActivity() {
                                 currentPlayingUri = playerState.mediaUri,
                                 thumbnailLoader = thumbnailLoader,
                                 isGlassEnabled = isGlassEnabled,
+                                customPlaylists = customPlaylists,
+                                onArtistClick = { artistName ->
+                                    selectedAlbum = null
+                                    currentTab = MainNavTab.LIBRARY
+                                    librarySubView = LibrarySubView.ArtistDetail(artistName)
+                                },
+                                onAddAlbumToPlaylist = { plId, uris ->
+                                    playlistRepo.addSongsToPlaylist(plId, uris)
+                                },
+                                onCreatePlaylist = { name ->
+                                    playlistRepo.createPlaylist(name)
+                                },
+                                isIndonesian = currentLanguage == AppLanguage.INDONESIAN,
                                 onSongClick = { idx: Int, _: Song ->
                                     playSongList(album.songs, idx, sourceAlbum = album)
                                 },
