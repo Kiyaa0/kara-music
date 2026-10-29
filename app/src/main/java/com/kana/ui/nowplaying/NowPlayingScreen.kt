@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
@@ -17,6 +19,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,6 +40,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,8 +64,10 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -90,7 +98,6 @@ import com.kana.ui.components.CoverArt
 import com.kana.ui.components.KanaSlider
 import com.kana.ui.components.StatusChip
 import com.kana.ui.components.TransportButton
-import com.kana.ui.theme.ADAPTIVE_BLUR_DP
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.ColorUtils
 import com.kana.util.TimeFormat
@@ -159,6 +166,39 @@ fun NowPlayingScreen(
         onDispose {
             context.unregisterReceiver(receiver)
         }
+    }
+
+    fun checkUsbDacOutput(): Boolean {
+        return try {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+                it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+            }
+        } catch (_: Exception) {
+            playerUiState.isUsbDacConnected
+        }
+    }
+
+    var isUsbDacOutput by remember { mutableStateOf(checkUsbDacOutput()) }
+
+    DisposableEffect(audioManager) {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                isUsbDacOutput = checkUsbDacOutput()
+            }
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                isUsbDacOutput = checkUsbDacOutput()
+            }
+        }
+        audioManager.registerAudioDeviceCallback(callback, null)
+        isUsbDacOutput = checkUsbDacOutput()
+        onDispose {
+            audioManager.unregisterAudioDeviceCallback(callback)
+        }
+    }
+
+    val audioBadgeText = remember(playerUiState.audioFormat, playerUiState.mediaUri, isUsbDacOutput) {
+        playerUiState.audioFormat?.formatBadgeText(playerUiState.mediaUri, isUsbDacOutput)
     }
 
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -326,9 +366,9 @@ fun NowPlayingScreen(
 
     val isLight = appearanceMode == AppearanceMode.LIGHT
     val defaultAccent = KanaTheme.colors.accent
-    val songAccent = remember(coverBitmap) {
+    val songAccent = remember(coverBitmap, isLight) {
         if (coverBitmap != null) {
-            ColorUtils.extractAccentColor(coverBitmap, defaultAccent)
+            ColorUtils.extractAccentColor(coverBitmap, isLight, defaultAccent)
         } else {
             defaultAccent
         }
@@ -339,32 +379,54 @@ fun NowPlayingScreen(
         label = "NowPlayingSongAccent"
     )
 
-    val baseScrim = remember(coverBitmap) {
-        if (coverBitmap != null) {
-            (ColorUtils.ensureContrast(coverBitmap!!) * 0.65f).coerceIn(0.15f, 0.45f)
-        } else {
-            0.20f
-        }
-    }
-
     val nowPlayingBackgroundModifier = if (isGlassEnabled) {
         val baseTop = if (isLight) Color(0xFFF7F8FD) else Color(0xFF10121D)
         val baseBottom = if (isLight) Color(0xFFE9EDF5) else Color(0xFF06070B)
         Modifier
             .background(Brush.verticalGradient(listOf(baseTop, baseBottom)))
+            // Upper accent bloom (glow through frosted glass)
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        animatedSongAccent.copy(alpha = if (isLight) 0.18f else 0.28f),
-                        animatedSongAccent.copy(alpha = if (isLight) 0.05f else 0.08f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.22f else 0.32f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.06f else 0.10f),
                         Color.Transparent
                     ),
-                    radius = screenWidthPx * 1.3f,
-                    center = Offset(screenWidthPx * 0.5f, screenHeightPx * 0.35f)
+                    radius = screenWidthPx * 1.35f,
+                    center = Offset(screenWidthPx * 0.70f, screenHeightPx * 0.28f)
+                )
+            )
+            // Lower accent ambient counter-glow (caustics behind controls)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        animatedSongAccent.copy(alpha = if (isLight) 0.14f else 0.22f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.04f else 0.06f),
+                        Color.Transparent
+                    ),
+                    radius = screenWidthPx * 1.1f,
+                    center = Offset(screenWidthPx * 0.25f, screenHeightPx * 0.78f)
                 )
             )
     } else {
         Modifier.background(KanaTheme.colors.background)
+    }
+
+    val sheetGlassBorder = if (isGlassEnabled) {
+        Modifier.border(
+            width = 1.2.dp,
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.White.copy(alpha = if (isLight) 0.90f else 0.45f),
+                    0.08f to Color.White.copy(alpha = if (isLight) 0.40f else 0.15f),
+                    0.30f to Color.Transparent,
+                    1.00f to Color.Transparent
+                )
+            ),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        )
+    } else {
+        Modifier
     }
 
     Box(
@@ -377,6 +439,7 @@ fun NowPlayingScreen(
             )
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .then(nowPlayingBackgroundModifier)
+            .then(sheetGlassBorder)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = {
@@ -425,65 +488,48 @@ fun NowPlayingScreen(
                 )
             }
     ) {
-        // --- Layer 1 & 2: Background ---
+        // --- Layer 1 & 2: Background (Bersih tanpa cover blur di music player) ---
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(nowPlayingBackgroundModifier)
         ) {
-            if (!fullCoverArtEnabled) {
-                Crossfade(
-                    targetState = coverBitmap,
-                    animationSpec = tween(durationMillis = 600),
-                    label = "AlbumArtBackgroundCrossfade",
-                    modifier = Modifier.fillMaxSize()
-                ) { bmp ->
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = 1.35f
-                                    scaleY = 1.35f
-                                    alpha = if (isGlassEnabled) 0.45f else 0.98f
-                                }
-                                .blur(if (isGlassEnabled) 36.dp else ADAPTIVE_BLUR_DP)
-                        )
-                    }
-                }
-
-                // Scrim overlay
-                val scrimColors = if (isGlassEnabled) {
-                    if (isLight) {
-                        listOf(
-                            Color.White.copy(alpha = 0.50f),
-                            Color.White.copy(alpha = 0.72f)
-                        )
-                    } else {
-                        listOf(
-                            Color.Black.copy(alpha = 0.30f),
-                            Color.Black.copy(alpha = 0.65f)
-                        )
-                    }
-                } else if (isLight) {
-                    listOf(
-                        Color.White.copy(alpha = 0.38f),
-                        Color.White.copy(alpha = 0.58f)
-                    )
-                } else {
-                    listOf(
-                        Color.Black.copy(alpha = (baseScrim - 0.05f).coerceAtLeast(0.15f)),
-                        Color.Black.copy(alpha = (baseScrim + 0.10f).coerceAtMost(0.48f))
-                    )
-                }
-
+            // Authentic Frosted Glass Diagonal Specular Sheen & Glare Overlay
+            if (isGlassEnabled) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.verticalGradient(colors = scrimColors))
+                        .background(
+                            Brush.linearGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.White.copy(alpha = if (isLight) 0.24f else 0.09f),
+                                    0.18f to Color.White.copy(alpha = if (isLight) 0.12f else 0.04f),
+                                    0.42f to Color.Transparent,
+                                    0.68f to Color.White.copy(alpha = if (isLight) 0.06f else 0.02f),
+                                    1.00f to Color.Transparent
+                                ),
+                                start = Offset(0f, 0f),
+                                end = Offset(screenWidthPx * 1.2f, screenHeightPx * 0.85f)
+                            )
+                        )
+                )
+
+                // Top Refractive Highlight Line
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 28.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = if (isLight) 0.85f else 0.35f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
                 )
             }
         }
@@ -581,7 +627,10 @@ fun NowPlayingScreen(
                             bitmap = currentBitmap,
                             translationX = autoSlideOffset.value,
                             scale = coverScale,
-                            isFullBleed = isFullBleed
+                            isFullBleed = isFullBleed,
+                            isGlassEnabled = isGlassEnabled,
+                            isLight = isLight,
+                            accentColor = animatedSongAccent
                         )
                         val outgoingOffset = if (autoSlideDirection == 1) {
                             autoSlideOffset.value - slideDist
@@ -592,7 +641,10 @@ fun NowPlayingScreen(
                             bitmap = outgoingBitmap,
                             translationX = outgoingOffset,
                             scale = coverScale,
-                            isFullBleed = isFullBleed
+                            isFullBleed = isFullBleed,
+                            isGlassEnabled = isGlassEnabled,
+                            isLight = isLight,
+                            accentColor = animatedSongAccent
                         )
                     } else {
                         val activeOffset = dragOffsetX.value
@@ -602,7 +654,10 @@ fun NowPlayingScreen(
                                 bitmap = nextBitmap,
                                 translationX = activeOffset + slideDist,
                                 scale = coverScale,
-                                isFullBleed = isFullBleed
+                                isFullBleed = isFullBleed,
+                                isGlassEnabled = isGlassEnabled,
+                                isLight = isLight,
+                                accentColor = animatedSongAccent
                             )
                         }
 
@@ -611,7 +666,10 @@ fun NowPlayingScreen(
                                 bitmap = prevBitmap,
                                 translationX = activeOffset - slideDist,
                                 scale = coverScale,
-                                isFullBleed = isFullBleed
+                                isFullBleed = isFullBleed,
+                                isGlassEnabled = isGlassEnabled,
+                                isLight = isLight,
+                                accentColor = animatedSongAccent
                             )
                         }
 
@@ -619,47 +677,58 @@ fun NowPlayingScreen(
                             bitmap = currentBitmap,
                             translationX = activeOffset,
                             scale = coverScale,
-                            isFullBleed = isFullBleed
+                            isFullBleed = isFullBleed,
+                            isGlassEnabled = isGlassEnabled,
+                            isLight = isLight,
+                            accentColor = animatedSongAccent
                         )
                     }
                 }
             }
         }
 
-        // --- FULL COVER ART WITH FADE (Edge-to-Edge at Top) ---
+        // --- FULL COVER ART WITH FADE (Edge-to-Edge at Top with Zero Gap) ---
         if (fullCoverArtEnabled) {
+            val screenWidth = LocalConfiguration.current.screenWidthDp.dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.96f)
+                    .height(screenWidth * 1.05f)
                     .align(Alignment.TopCenter)
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             ) {
                 CoverCarouselContent(
                     isFullBleed = true,
                     carouselModifier = Modifier.fillMaxSize()
                 )
 
-                // Smooth vertical fade into background color
-                val fadeBottomColor = if (isGlassEnabled) {
-                    if (isLight) Color(0xFFE9EDF5) else Color(0xFF06070B)
+                // Smooth vertical fade into the background (optimized for glass and standard modes)
+                val fadeOverlayStops = if (isGlassEnabled) {
+                    val glassFadeTone = if (isLight) Color.White else Color.Black
+                    arrayOf(
+                        0.00f to Color.Transparent,
+                        0.40f to Color.Transparent,
+                        0.62f to glassFadeTone.copy(alpha = if (isLight) 0.35f else 0.30f),
+                        0.80f to glassFadeTone.copy(alpha = if (isLight) 0.65f else 0.58f),
+                        0.94f to glassFadeTone.copy(alpha = if (isLight) 0.88f else 0.82f),
+                        1.00f to (if (isLight) Color.White.copy(alpha = 0.95f) else Color.Black.copy(alpha = 0.90f))
+                    )
                 } else {
-                    KanaTheme.colors.background
+                    val bg = KanaTheme.colors.background
+                    arrayOf(
+                        0.00f to Color.Transparent,
+                        0.36f to Color.Transparent,
+                        0.60f to bg.copy(alpha = 0.40f),
+                        0.80f to bg.copy(alpha = 0.80f),
+                        0.94f to bg.copy(alpha = 0.98f),
+                        1.00f to bg
+                    )
                 }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.00f to Color.Transparent,
-                                    0.32f to Color.Transparent,
-                                    0.58f to fadeBottomColor.copy(alpha = 0.38f),
-                                    0.78f to fadeBottomColor.copy(alpha = 0.78f),
-                                    0.92f to fadeBottomColor.copy(alpha = 0.96f),
-                                    1.00f to fadeBottomColor
-                                )
-                            )
-                        )
+                        .background(Brush.verticalGradient(colorStops = fadeOverlayStops))
                 )
 
                 if (isGlassEnabled) {
@@ -678,21 +747,6 @@ fun NowPlayingScreen(
                             )
                     )
                 }
-
-                // Top scrim behind status bar and top drag handle for crystal-clear readability
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(84.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.40f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
             }
         }
 
@@ -718,28 +772,27 @@ fun NowPlayingScreen(
                         .size(width = 36.dp, height = 4.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(
-                            if (fullCoverArtEnabled) Color.White.copy(alpha = 0.45f)
+                            if (isGlassEnabled) animatedSongAccent.copy(alpha = if (isLight) 0.50f else 0.40f)
+                            else if (fullCoverArtEnabled) Color.White.copy(alpha = 0.45f)
                             else KanaTheme.colors.onBackground.copy(alpha = 0.28f)
                         )
                 )
             }
 
             // Subtitle under top drag handle
-            val headerText = activePlaylistName ?: if (fullCoverArtEnabled) "Playing from Local Music" else null
+            val headerText = activePlaylistName
             if (headerText != null) {
                 Row(
                     modifier = Modifier.padding(top = 1.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (activePlaylistName != null) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_playlist),
-                            contentDescription = null,
-                            tint = if (fullCoverArtEnabled) Color.White.copy(alpha = 0.85f) else KanaTheme.colors.accent,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                    }
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_playlist),
+                        contentDescription = null,
+                        tint = if (isGlassEnabled) animatedSongAccent else (if (fullCoverArtEnabled) Color.White.copy(alpha = 0.85f) else KanaTheme.colors.accent),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = headerText,
                         style = KanaTheme.typography.caption.copy(
@@ -747,7 +800,7 @@ fun NowPlayingScreen(
                             fontSize = 11.sp,
                             letterSpacing = 0.4.sp
                         ),
-                        color = if (fullCoverArtEnabled) Color.White.copy(alpha = 0.85f) else KanaTheme.colors.accent,
+                        color = if (isGlassEnabled) animatedSongAccent else (if (fullCoverArtEnabled) Color.White.copy(alpha = 0.85f) else KanaTheme.colors.accent),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -765,9 +818,13 @@ fun NowPlayingScreen(
                 // Bring Title & Artist close to the Album Cover
                 Spacer(modifier = Modifier.height(14.dp))
             } else {
-                // Full Cover Mode: Artwork is at the top with fade; push controls to the fade boundary
+                // Full Cover Mode: Artwork spans to the top; spacer matches cover height precisely
                 val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-                Spacer(modifier = Modifier.height((screenWidth - 100.dp).coerceAtLeast(140.dp)))
+                val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val headerOffset = if (headerText != null) 25.dp else 0.dp
+                val coverSpacerHeight = (screenWidth * 1.05f - statusBarTop - 18.dp - headerOffset).coerceAtLeast(100.dp)
+                Spacer(modifier = Modifier.height(coverSpacerHeight))
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
             // 3. Middle Controls Group (Centered with balanced breathing room between Title, Seek Bar, and Player)
@@ -810,15 +867,40 @@ fun NowPlayingScreen(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
+                            .shadow(
+                                elevation = if (isGlassEnabled) 3.dp else 0.dp,
+                                shape = CircleShape,
+                                spotColor = Color.Black.copy(alpha = 0.15f)
+                            )
                             .clip(CircleShape)
-                            .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
+                            .then(
+                                if (isGlassEnabled) {
+                                    Modifier.border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = if (isLight) 0.80f else 0.35f),
+                                                animatedSongAccent.copy(alpha = 0.35f)
+                                            )
+                                        ),
+                                        shape = CircleShape
+                                    )
+                                } else Modifier
+                            )
+                            .background(
+                                if (isGlassEnabled) {
+                                    if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
+                                } else {
+                                    KanaTheme.colors.accent.copy(alpha = 0.15f)
+                                }
+                            )
                             .clickable { onOpenSongInfo() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_more_vert),
                             contentDescription = "Song Details and Audio Info",
-                            tint = KanaTheme.colors.accent,
+                            tint = if (isGlassEnabled) animatedSongAccent else KanaTheme.colors.accent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -839,6 +921,10 @@ fun NowPlayingScreen(
                     KanaSlider(
                         value = currentPos.toFloat(),
                         valueRange = 0f..totalDurationMs.toFloat(),
+                        activeTrackColor = if (isGlassEnabled) animatedSongAccent else null,
+                        inactiveTrackColor = if (isGlassEnabled) {
+                            if (isLight) animatedSongAccent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.18f)
+                        } else null,
                         onValueChange = { newPos ->
                             isUserScrubbing = true
                             scrubPositionMs = newPos
@@ -857,126 +943,304 @@ fun NowPlayingScreen(
                         Text(
                             text = TimeFormat.formatMs(currentPos),
                             style = KanaTheme.typography.caption,
-                            color = KanaTheme.colors.onSurfaceVariant
+                            color = if (isGlassEnabled) {
+                                if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
+                            } else KanaTheme.colors.onSurfaceVariant
                         )
-                        if (fullCoverArtEnabled) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_equalizer),
-                                    contentDescription = null,
-                                    tint = KanaTheme.colors.accent,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Hi-Res Lossless",
-                                    style = KanaTheme.typography.caption.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = KanaTheme.colors.accent
-                                )
-                            }
-                        }
                         val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
                         Text(
                             text = TimeFormat.formatMsRemaining(remainingMs),
                             style = KanaTheme.typography.caption,
-                            color = KanaTheme.colors.onSurfaceVariant
+                            color = if (isGlassEnabled) {
+                                if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
+                            } else KanaTheme.colors.onSurfaceVariant
                         )
                     }
                 }
 
-                // 3c. Transport Controls
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                // 3c. Transport Controls & Audio Quality Badge
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    IconButton(
-                        onClick = onShuffleToggle,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (playerUiState.shuffleModeEnabled) animatedSongAccent.copy(alpha = 0.18f)
-                                else Color.Transparent
+                    val shuffleRepeatInactiveTint = if (isLight) Color(0xFF5E6278) else Color.White.copy(alpha = 0.55f)
+                    val isShuffleActive = playerUiState.shuffleModeEnabled
+
+                    val sideBtnBrush = if (isGlassEnabled) {
+                        if (isLight) {
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.85f),
+                                    animatedSongAccent.copy(alpha = 0.12f)
+                                )
                             )
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_shuffle),
-                            contentDescription = "Shuffle",
-                            tint = if (playerUiState.shuffleModeEnabled) {
-                                animatedSongAccent
-                            } else {
-                                animatedSongAccent.copy(alpha = 0.55f)
-                            },
-                            modifier = Modifier.size(22.dp)
+                        } else {
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.18f),
+                                    animatedSongAccent.copy(alpha = 0.14f)
+                                )
+                            )
+                        }
+                    } else null
+
+                    val sideBtnBorder = if (isGlassEnabled) {
+                        BorderStroke(
+                            1.2.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (isLight) 0.95f else 0.42f),
+                                    animatedSongAccent.copy(alpha = if (isLight) 0.35f else 0.28f)
+                                )
+                            )
                         )
+                    } else null
+
+                    val sideBtnContent = if (isGlassEnabled) {
+                        if (isLight) animatedSongAccent else Color.White
+                    } else {
+                        KanaTheme.colors.accent
                     }
 
-                    TransportButton(
-                        iconRes = R.drawable.ic_skip_previous,
-                        onClick = { onPrevious(false) },
-                        targetSize = 56.dp,
-                        iconSize = 32.dp,
-                        hasCircularDisc = true,
-                        isPrimary = false,
-                        containerColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = 0.16f) else null,
-                        contentColor = if (isGlassEnabled) animatedSongAccent else null,
-                        contentDescription = "Previous"
+                    val playBtnContainer = if (isGlassEnabled) animatedSongAccent else KanaTheme.colors.accent
+                    val playBtnLum = ColorUtils.calculateLuminance(
+                        (playBtnContainer.red * 255).roundToInt(),
+                        (playBtnContainer.green * 255).roundToInt(),
+                        (playBtnContainer.blue * 255).roundToInt()
                     )
+                    val playBtnContent = if (playBtnLum > 0.42) Color(0xFF10121D) else Color.White
 
-                    TransportButton(
-                        iconRes = if (playerUiState.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                        onClick = onPlayPause,
-                        targetSize = 72.dp,
-                        iconSize = 44.dp,
-                        hasCircularDisc = true,
-                        isPrimary = true,
-                        containerColor = if (isGlassEnabled) animatedSongAccent else null,
-                        contentColor = if (isGlassEnabled) Color.White else null,
-                        contentDescription = if (playerUiState.isPlaying) "Pause" else "Play"
-                    )
-
-                    TransportButton(
-                        iconRes = R.drawable.ic_skip_next,
-                        onClick = onNext,
-                        targetSize = 56.dp,
-                        iconSize = 32.dp,
-                        hasCircularDisc = true,
-                        isPrimary = false,
-                        containerColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = 0.16f) else null,
-                        contentColor = if (isGlassEnabled) animatedSongAccent else null,
-                        contentDescription = "Next"
-                    )
-
-                    val isRepeatActive = playerUiState.repeatMode != 0
-                    val isRepeatOne = playerUiState.repeatMode == 1
-                    IconButton(
-                        onClick = onRepeatToggle,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isRepeatActive) animatedSongAccent.copy(alpha = 0.18f)
-                                else Color.Transparent
+                    val playBtnBrush = if (isGlassEnabled) {
+                        Brush.verticalGradient(
+                            listOf(
+                                playBtnContainer.copy(alpha = 0.95f),
+                                playBtnContainer
                             )
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                id = if (isRepeatOne) R.drawable.ic_repeat_one else R.drawable.ic_repeat
-                            ),
-                            contentDescription = "Repeat",
-                            tint = if (isRepeatActive) {
-                                animatedSongAccent
-                            } else {
-                                animatedSongAccent.copy(alpha = 0.55f)
-                            },
-                            modifier = Modifier.size(22.dp)
                         )
+                    } else null
+
+                    val playBtnBorder = if (isGlassEnabled) {
+                        BorderStroke(
+                            1.5.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (isLight) 0.90f else 0.65f),
+                                    Color.White.copy(alpha = if (isLight) 0.35f else 0.18f)
+                                )
+                            )
+                        )
+                    } else null
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        IconButton(
+                            onClick = onShuffleToggle,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isGlassEnabled && isShuffleActive) {
+                                        Modifier.border(
+                                            1.dp,
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = if (isLight) 0.70f else 0.35f),
+                                                    Color.Transparent
+                                                )
+                                            ),
+                                            CircleShape
+                                        )
+                                    } else Modifier
+                                )
+                                .background(
+                                    if (isShuffleActive) {
+                                        if (isGlassEnabled) {
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    animatedSongAccent.copy(alpha = if (isLight) 0.22f else 0.28f),
+                                                    animatedSongAccent.copy(alpha = if (isLight) 0.10f else 0.14f)
+                                                )
+                                            )
+                                        } else {
+                                            Brush.linearGradient(listOf(animatedSongAccent.copy(alpha = 0.18f), animatedSongAccent.copy(alpha = 0.18f)))
+                                        }
+                                    } else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                                )
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_shuffle),
+                                contentDescription = "Shuffle",
+                                tint = if (isShuffleActive) animatedSongAccent else shuffleRepeatInactiveTint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        TransportButton(
+                            iconRes = R.drawable.ic_skip_previous,
+                            onClick = { onPrevious(false) },
+                            targetSize = 56.dp,
+                            iconSize = 32.dp,
+                            hasCircularDisc = true,
+                            isPrimary = false,
+                            containerBrush = sideBtnBrush,
+                            containerColor = if (!isGlassEnabled) KanaTheme.colors.surfaceElevated else null,
+                            glassBorder = sideBtnBorder,
+                            elevation = if (isGlassEnabled) (if (isLight) 4.dp else 2.dp) else null,
+                            spotColor = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.35f),
+                            contentColor = sideBtnContent,
+                            contentDescription = "Previous"
+                        )
+
+                        TransportButton(
+                            iconRes = if (playerUiState.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                            onClick = onPlayPause,
+                            targetSize = 72.dp,
+                            iconSize = 44.dp,
+                            hasCircularDisc = true,
+                            isPrimary = true,
+                            containerBrush = playBtnBrush,
+                            containerColor = if (!isGlassEnabled) playBtnContainer else null,
+                            glassBorder = playBtnBorder,
+                            elevation = if (isGlassEnabled) 12.dp else 6.dp,
+                            spotColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = 0.50f) else Color.Black,
+                            contentColor = playBtnContent,
+                            contentDescription = if (playerUiState.isPlaying) "Pause" else "Play"
+                        )
+
+                        TransportButton(
+                            iconRes = R.drawable.ic_skip_next,
+                            onClick = onNext,
+                            targetSize = 56.dp,
+                            iconSize = 32.dp,
+                            hasCircularDisc = true,
+                            isPrimary = false,
+                            containerBrush = sideBtnBrush,
+                            containerColor = if (!isGlassEnabled) KanaTheme.colors.surfaceElevated else null,
+                            glassBorder = sideBtnBorder,
+                            elevation = if (isGlassEnabled) (if (isLight) 4.dp else 2.dp) else null,
+                            spotColor = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.35f),
+                            contentColor = sideBtnContent,
+                            contentDescription = "Next"
+                        )
+
+                        val isRepeatActive = playerUiState.repeatMode != 0
+                        val isRepeatOne = playerUiState.repeatMode == 1
+                        IconButton(
+                            onClick = onRepeatToggle,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isGlassEnabled && isRepeatActive) {
+                                        Modifier.border(
+                                            1.dp,
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = if (isLight) 0.70f else 0.35f),
+                                                    Color.Transparent
+                                                )
+                                            ),
+                                            CircleShape
+                                        )
+                                    } else Modifier
+                                )
+                                .background(
+                                    if (isRepeatActive) {
+                                        if (isGlassEnabled) {
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    animatedSongAccent.copy(alpha = if (isLight) 0.22f else 0.28f),
+                                                    animatedSongAccent.copy(alpha = if (isLight) 0.10f else 0.14f)
+                                                )
+                                            )
+                                        } else {
+                                            Brush.linearGradient(listOf(animatedSongAccent.copy(alpha = 0.18f), animatedSongAccent.copy(alpha = 0.18f)))
+                                        }
+                                    } else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                                )
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    id = if (isRepeatOne) R.drawable.ic_repeat_one else R.drawable.ic_repeat
+                                ),
+                                contentDescription = "Repeat",
+                                tint = if (isRepeatActive) animatedSongAccent else shuffleRepeatInactiveTint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    // Audio Quality Badge (Tepat di bawah play button pas tengah)
+                    if (!audioBadgeText.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val badgeGlassBorder = if (isGlassEnabled) {
+                            Modifier.border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (isLight) 0.95f else 0.40f),
+                                        Color.White.copy(alpha = if (isLight) 0.30f else 0.10f)
+                                    )
+                                ),
+                                shape = RoundedCornerShape(100.dp)
+                            )
+                        } else {
+                            Modifier
+                        }
+
+                        val badgeBackground = if (isGlassEnabled) {
+                            if (isLight) {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.82f),
+                                        animatedSongAccent.copy(alpha = 0.12f)
+                                    )
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.16f),
+                                        animatedSongAccent.copy(alpha = 0.14f)
+                                    )
+                                )
+                            }
+                        } else {
+                            val flatColor = if (isLight) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.12f)
+                            Brush.linearGradient(listOf(flatColor, flatColor))
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .shadow(
+                                    elevation = if (isGlassEnabled) 3.dp else 0.dp,
+                                    shape = RoundedCornerShape(100.dp),
+                                    spotColor = Color.Black.copy(alpha = if (isLight) 0.08f else 0.20f)
+                                )
+                                .clip(RoundedCornerShape(100.dp))
+                                .then(badgeGlassBorder)
+                                .background(badgeBackground)
+                                .padding(horizontal = 12.dp, vertical = 4.5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = audioBadgeText,
+                                style = KanaTheme.typography.caption.copy(
+                                    fontSize = 12.sp
+                                ),
+                                color = if (isGlassEnabled) {
+                                    if (isLight) animatedSongAccent else Color.White.copy(alpha = 0.88f)
+                                } else {
+                                    if (isLight) Color(0xFF222533).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.85f)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -990,18 +1254,49 @@ fun NowPlayingScreen(
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_volume_down),
-                    contentDescription = "Volume Down",
-                    tint = animatedSongAccent,
-                    modifier = Modifier.size(18.dp)
-                )
+                val volumeIconTint = if (isLight) Color(0xFF383D50) else animatedSongAccent
+
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .then(
+                            if (isGlassEnabled) {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = if (isLight) 0.80f else 0.28f),
+                                                animatedSongAccent.copy(alpha = 0.30f)
+                                            )
+                                        ),
+                                        shape = CircleShape
+                                    )
+                                    .background(
+                                        if (isLight) Color.White.copy(alpha = 0.65f) else animatedSongAccent.copy(alpha = 0.12f)
+                                    )
+                            } else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_volume_down),
+                        contentDescription = "Volume Down",
+                        tint = volumeIconTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.width(10.dp))
 
                 KanaSlider(
                     value = currentVolume.toFloat(),
                     valueRange = 0f..maxVolume.toFloat(),
+                    activeTrackColor = if (isGlassEnabled) animatedSongAccent else null,
+                    inactiveTrackColor = if (isGlassEnabled) {
+                        if (isLight) animatedSongAccent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.18f)
+                    } else null,
                     onValueChange = { newVol ->
                         val requested = newVol.roundToInt()
                         val bounded = if (safeVolumeEnabled && requested > safeLimit) safeLimit else requested
@@ -1013,12 +1308,37 @@ fun NowPlayingScreen(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_volume_up),
-                    contentDescription = "Volume Up",
-                    tint = animatedSongAccent,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .then(
+                            if (isGlassEnabled) {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = if (isLight) 0.80f else 0.28f),
+                                                animatedSongAccent.copy(alpha = 0.30f)
+                                            )
+                                        ),
+                                        shape = CircleShape
+                                    )
+                                    .background(
+                                        if (isLight) Color.White.copy(alpha = 0.65f) else animatedSongAccent.copy(alpha = 0.12f)
+                                    )
+                            } else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_volume_up),
+                        contentDescription = "Volume Up",
+                        tint = volumeIconTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1028,12 +1348,12 @@ fun NowPlayingScreen(
             val dockShape = RoundedCornerShape(26.dp)
             val dockGlassBorder = if (isGlassEnabled) {
                 Modifier.border(
-                    width = 1.dp,
+                    width = 1.2.dp,
                     brush = Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (isLight) 0.85f else 0.28f),
-                            animatedSongAccent.copy(alpha = 0.38f),
-                            Color.White.copy(alpha = if (isLight) 0.25f else 0.08f)
+                            Color.White.copy(alpha = if (isLight) 0.98f else 0.50f),
+                            animatedSongAccent.copy(alpha = if (isLight) 0.30f else 0.45f),
+                            Color.White.copy(alpha = if (isLight) 0.45f else 0.12f)
                         )
                     ),
                     shape = dockShape
@@ -1042,20 +1362,164 @@ fun NowPlayingScreen(
                 Modifier
             }
 
+            val dockBackground = if (isGlassEnabled) {
+                if (isLight) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.88f),
+                            Color(0xFFF2F5FB).copy(alpha = 0.72f)
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF1B1E2E).copy(alpha = 0.82f),
+                            Color(0xFF0D0F18).copy(alpha = 0.68f)
+                        )
+                    )
+                }
+            } else {
+                val flatColor = if (isLight) KanaTheme.colors.surface.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.40f)
+                Brush.linearGradient(listOf(flatColor, flatColor))
+            }
+
+            var waveOriginX by remember { mutableFloatStateOf(0.5f) }
+            val waveProgress = remember { Animatable(0f) }
+            val waveAlpha = remember { Animatable(0f) }
+
+            val triggerGlassWave: (Float) -> Unit = { originFraction ->
+                waveOriginX = originFraction
+                coroutineScope.launch {
+                    waveProgress.snapTo(0f)
+                    waveAlpha.snapTo(1f)
+                    launch {
+                        waveProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(
+                                durationMillis = 550,
+                                easing = CubicBezierEasing(0.10f, 0.90f, 0.20f, 1.0f)
+                            )
+                        )
+                    }
+                    launch {
+                        delay(100)
+                        waveAlpha.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(
+                                durationMillis = 450,
+                                easing = FastOutLinearInEasing
+                            )
+                        )
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(dockShape)
-                    .then(dockGlassBorder)
-                    .background(
-                        if (isGlassEnabled) {
-                            if (isLight) Color.White.copy(alpha = 0.72f) else Color(0xFF141624).copy(alpha = 0.65f)
+                    .shadow(
+                        elevation = if (isGlassEnabled) 12.dp else (if (isLight) 6.dp else 0.dp),
+                        shape = dockShape,
+                        spotColor = if (isGlassEnabled) {
+                            if (isLight) Color.Black.copy(alpha = 0.10f) else animatedSongAccent.copy(alpha = 0.25f)
                         } else {
-                            if (isLight) KanaTheme.colors.surface.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.40f)
+                            if (isLight) Color.Black.copy(alpha = 0.08f) else Color.Transparent
                         }
                     )
+                    .clip(dockShape)
+                    .then(dockGlassBorder)
+                    .background(dockBackground)
                     .padding(horizontal = 16.dp, vertical = 2.dp)
             ) {
+                // Glass Specular Refraction Top Highlight Line
+                if (isGlassEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 24.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = if (isLight) 0.85f else 0.40f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                }
+
+                // Interactive Glass Reflection Wave ("Gelombang Pantulan Kaca") on click
+                if (isGlassEnabled && waveAlpha.value > 0.01f) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(dockShape)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val centerX = w * waveOriginX
+                        val centerY = h * 0.5f
+                        val maxRadius = w * 0.95f
+                        val currentRadius = maxRadius * waveProgress.value
+                        val alpha = waveAlpha.value
+
+                        if (currentRadius > 1f) {
+                            // 1. Concentric luminous glass reflection wave ring
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Transparent,
+                                        0.55f to Color.Transparent,
+                                        0.75f to animatedSongAccent.copy(alpha = (if (isLight) 0.35f else 0.45f) * alpha),
+                                        0.88f to Color.White.copy(alpha = (if (isLight) 0.90f else 0.75f) * alpha),
+                                        0.95f to Color.White.copy(alpha = (if (isLight) 0.60f else 0.50f) * alpha),
+                                        1.00f to Color.Transparent
+                                    ),
+                                    center = Offset(centerX, centerY),
+                                    radius = currentRadius
+                                ),
+                                center = Offset(centerX, centerY),
+                                radius = currentRadius
+                            )
+
+                            // 2. Inner caustic tint fill
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        animatedSongAccent.copy(alpha = (if (isLight) 0.22f else 0.28f) * alpha),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(centerX, centerY),
+                                    radius = currentRadius * 0.65f
+                                ),
+                                center = Offset(centerX, centerY),
+                                radius = currentRadius * 0.65f
+                            )
+                        }
+
+                        // 3. Specular Bevel Flash along the top reflection rim
+                        val sweepOffset = (waveProgress.value * 2f - 1f) * (w * 0.4f)
+                        val sweepX = centerX + sweepOffset
+                        val sweepWidth = w * 0.35f
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = (if (isLight) 0.95f else 0.70f) * alpha),
+                                    Color.Transparent
+                                ),
+                                startX = (sweepX - sweepWidth * 0.5f).coerceAtLeast(0f),
+                                endX = (sweepX + sweepWidth * 0.5f).coerceAtMost(w)
+                            ),
+                            topLeft = Offset(0f, 0f),
+                            size = Size(w, 2.5f)
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1064,42 +1528,50 @@ fun NowPlayingScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val isLyricsSynced = (lyricsState as? LyricsUiState.Success)?.lyrics?.isSynced == true
+                    val isOutputDac = outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard
+                    val dockInactiveTint = if (isGlassEnabled) {
+                        if (isLight) animatedSongAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.65f)
+                    } else {
+                        if (isLight) Color(0xFF4C5065) else Color.White.copy(alpha = 0.70f)
+                    }
+
                     IconButton(
-                        onClick = onOpenLyrics,
+                        onClick = {
+                            if (isGlassEnabled) triggerGlassWave(0.20f)
+                            onOpenLyrics()
+                        },
                         modifier = Modifier.size(46.dp)
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_lyrics),
                             contentDescription = "Lyrics and Info",
-                            tint = if (isLyricsSynced) animatedSongAccent else animatedSongAccent.copy(alpha = 0.70f),
+                            tint = if (isLyricsSynced) animatedSongAccent else dockInactiveTint,
                             modifier = Modifier.size(24.dp)
                         )
                     }
 
                     IconButton(
-                        onClick = onOpenOutput,
+                        onClick = {
+                            if (isGlassEnabled) triggerGlassWave(0.50f)
+                            onOpenOutput()
+                        },
                         modifier = Modifier.size(46.dp)
                     ) {
                         Icon(
                             painter = painterResource(
-                                id = if (outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard) {
-                                    R.drawable.ic_usb
-                                } else {
-                                    R.drawable.ic_speaker
-                                }
+                                id = if (isOutputDac) R.drawable.ic_usb else R.drawable.ic_speaker
                             ),
                             contentDescription = "Output Device Route",
-                            tint = if (outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard) {
-                                animatedSongAccent
-                            } else {
-                                animatedSongAccent.copy(alpha = 0.70f)
-                            },
+                            tint = if (isOutputDac) animatedSongAccent else dockInactiveTint,
                             modifier = Modifier.size(24.dp)
                         )
                     }
 
                     IconButton(
-                        onClick = onOpenQueue,
+                        onClick = {
+                            if (isGlassEnabled) triggerGlassWave(0.80f)
+                            onOpenQueue()
+                        },
                         modifier = Modifier.size(46.dp)
                     ) {
                         Icon(
@@ -1121,6 +1593,9 @@ private fun NowPlayingCoverCard(
     translationX: Float,
     scale: Float,
     isFullBleed: Boolean = false,
+    isGlassEnabled: Boolean = false,
+    isLight: Boolean = false,
+    accentColor: Color = Color.Transparent,
     modifier: Modifier = Modifier
 ) {
     val cardModifier = if (isFullBleed) {
@@ -1128,11 +1603,37 @@ private fun NowPlayingCoverCard(
             .fillMaxSize()
             .graphicsLayer {
                 this.translationX = translationX
-                this.scaleX = scale
-                this.scaleY = scale
+                this.scaleX = 1.0f
+                this.scaleY = 1.0f
             }
-            .background(KanaTheme.colors.background)
+            .background(
+                if (bitmap == null) {
+                    Brush.verticalGradient(
+                        listOf(
+                            KanaTheme.colors.surfaceElevated,
+                            KanaTheme.colors.background
+                        )
+                    )
+                } else {
+                    Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                }
+            )
     } else {
+        val glassCardBorder = if (isGlassEnabled) {
+            Modifier.border(
+                width = 1.2.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isLight) 0.85f else 0.40f),
+                        Color.White.copy(alpha = if (isLight) 0.25f else 0.08f)
+                    )
+                ),
+                shape = RoundedCornerShape(20.dp)
+            )
+        } else {
+            Modifier
+        }
+
         modifier
             .fillMaxSize()
             .graphicsLayer {
@@ -1140,9 +1641,14 @@ private fun NowPlayingCoverCard(
                 this.scaleX = scale
                 this.scaleY = scale
             }
-            .shadow(18.dp, RoundedCornerShape(20.dp))
+            .shadow(
+                elevation = if (isGlassEnabled) 20.dp else 18.dp,
+                shape = RoundedCornerShape(20.dp),
+                spotColor = if (isGlassEnabled) accentColor.copy(alpha = 0.35f) else Color.Black
+            )
             .clip(RoundedCornerShape(20.dp))
             .background(KanaTheme.colors.surfaceElevated)
+            .then(glassCardBorder)
     }
 
     Box(
@@ -1161,7 +1667,7 @@ private fun NowPlayingCoverCard(
                 painter = painterResource(id = R.drawable.ic_music_note),
                 contentDescription = "Cover Art Placeholder",
                 tint = KanaTheme.colors.accent.copy(alpha = 0.45f),
-                modifier = Modifier.fillMaxSize(0.4f)
+                modifier = Modifier.size(if (isFullBleed) 64.dp else 48.dp)
             )
         }
     }
