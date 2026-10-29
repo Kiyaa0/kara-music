@@ -375,34 +375,50 @@ class MainActivity : ComponentActivity() {
                                         .background(Brush.verticalGradient(colors = fadeScrimColors))
                                 )
 
-                                // 4. Ambient Caustic Accents
+                                // 4. Ambient Aurora & Diffuse Glow (Pendaran warna ambient dari sudut atas, memudar halus ke dasar gelap sesuai referensi)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .background(
-                                            Brush.radialGradient(
-                                                colors = listOf(
-                                                    animatedSongAccent.copy(alpha = if (isLightMode) 0.16f else 0.24f),
-                                                    animatedSongAccent.copy(alpha = if (isLightMode) 0.04f else 0.08f),
-                                                    Color.Transparent
-                                                ),
-                                                radius = 900f,
-                                                center = Offset(250f, 400f)
+                                            Brush.verticalGradient(
+                                                colorStops = arrayOf(
+                                                    0.00f to animatedSongAccent.copy(alpha = if (isLightMode) 0.30f else 0.40f),
+                                                    0.32f to animatedSongAccent.copy(alpha = if (isLightMode) 0.16f else 0.22f),
+                                                    0.62f to animatedSongAccent.copy(alpha = if (isLightMode) 0.04f else 0.06f),
+                                                    1.00f to Color.Transparent
+                                                )
                                             )
                                         )
                                         .background(
                                             Brush.radialGradient(
                                                 colors = listOf(
-                                                    animatedSongAccent.copy(alpha = if (isLightMode) 0.12f else 0.18f),
+                                                    animatedSongAccent.copy(alpha = if (isLightMode) 0.24f else 0.34f),
+                                                    animatedSongAccent.copy(alpha = if (isLightMode) 0.08f else 0.12f),
                                                     Color.Transparent
                                                 ),
-                                                radius = 1100f,
-                                                center = Offset(800f, 1600f)
+                                                radius = 1600f,
+                                                center = Offset(200f, 250f)
                                             )
                                         )
                                 )
 
-                                // 5. Frosted Glass Diagonal Specular Sheen
+                                // 5. Bottom Grounding Scrim (Menjaga area bawah tetap gelap pekat & bersih seperti referensi)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colorStops = arrayOf(
+                                                    0.00f to Color.Transparent,
+                                                    0.50f to Color.Transparent,
+                                                    0.82f to (if (isLightMode) Color(0xFFE9EDF5).copy(alpha = 0.35f) else Color(0xFF07080C).copy(alpha = 0.50f)),
+                                                    1.00f to (if (isLightMode) Color(0xFFE9EDF5).copy(alpha = 0.65f) else Color(0xFF07080C).copy(alpha = 0.75f))
+                                                )
+                                            )
+                                        )
+                                )
+
+                                // 6. Frosted Glass Diagonal Specular Sheen
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
