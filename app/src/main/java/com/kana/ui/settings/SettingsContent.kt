@@ -66,9 +66,9 @@ fun SettingsContent(
     onToggleFullCoverArt: (Boolean) -> Unit = {},
     isGlassEnabled: Boolean = false,
     onToggleGlass: (Boolean) -> Unit = {},
+    onOpenAppearanceMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var showAppearanceSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showSettingsEditorSheet by remember { mutableStateOf(false) }
     var showDeveloperSheet by remember { mutableStateOf(false) }
@@ -111,7 +111,7 @@ fun SettingsContent(
                 title = "Tampilan & Gaya",
                 subtitle = "$themeSubtitle · $glassSubtitle · $coverStyleSubtitle",
                 iconRes = R.drawable.ic_palette,
-                onClick = { showAppearanceSheet = true }
+                onClick = onOpenAppearanceMenu
             )
         }
 
@@ -257,18 +257,7 @@ fun SettingsContent(
         }
     }
 
-    // Modal Bottom Sheets
-    if (showAppearanceSheet) {
-        AppearanceModalSheet(
-            currentMode = currentMode,
-            onModeSelected = { onModeSelected(it) },
-            isGlassEnabled = isGlassEnabled,
-            onToggleGlass = onToggleGlass,
-            fullCoverArtEnabled = fullCoverArtEnabled,
-            onToggleFullCoverArt = onToggleFullCoverArt,
-            onDismissRequest = { showAppearanceSheet = false }
-        )
-    }
+
 
     if (showLanguageSheet) {
         LanguageModalSheet(

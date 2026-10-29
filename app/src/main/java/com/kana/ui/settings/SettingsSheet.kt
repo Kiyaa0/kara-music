@@ -1,5 +1,7 @@
 package com.kana.ui.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,11 @@ import com.kana.settings.AppLanguage
 import com.kana.settings.AppearanceMode
 import com.kana.ui.theme.KanaTheme
 
+enum class SettingsSubScreen {
+    MAIN,
+    APPEARANCE
+}
+
 /**
  * Full-page Settings screen displayed when the Settings tab is selected in the bottom navigation.
  */
@@ -63,74 +70,101 @@ fun SettingsView(
     modifier: Modifier = Modifier
 ) {
     var showTopInfoSheet by remember { mutableStateOf(false) }
+    var currentSubScreen by remember { mutableStateOf(SettingsSubScreen.MAIN) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = 16.dp,
-            bottom = KanaTheme.spacing.bottomListScrollPadding,
-            start = 16.dp,
-            end = 16.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        // Top header with title and info button (matching AxManager / Modern M3 settings style)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(id = R.string.settings),
-                    style = KanaTheme.typography.titleScreen.copy(
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold
+    BackHandler(enabled = currentSubScreen != SettingsSubScreen.MAIN) {
+        currentSubScreen = SettingsSubScreen.MAIN
+    }
+
+    AnimatedContent(
+        targetState = currentSubScreen,
+        label = "SettingsScreenTransition"
+    ) { subScreen ->
+        when (subScreen) {
+            SettingsSubScreen.MAIN -> {
+                LazyColumn(
+                    modifier = modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = 16.dp,
+                        bottom = KanaTheme.spacing.bottomListScrollPadding,
+                        start = 16.dp,
+                        end = 16.dp
                     ),
-                    color = KanaTheme.colors.onBackground
-                )
-
-                IconButton(
-                    onClick = { showTopInfoSheet = true },
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(KanaTheme.colors.surfaceElevated)
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_info),
-                        contentDescription = "Settings Info",
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    // Top header with title and info button (matching AxManager / Modern M3 settings style)
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.settings),
+                                style = KanaTheme.typography.titleScreen.copy(
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = KanaTheme.colors.onBackground
+                            )
+
+                            IconButton(
+                                onClick = { showTopInfoSheet = true },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(KanaTheme.colors.surfaceElevated)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_info),
+                                    contentDescription = "Settings Info",
+                                    tint = KanaTheme.colors.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        SettingsContent(
+                            currentMode = currentMode,
+                            onModeSelected = onModeSelected,
+                            currentLanguage = currentLanguage,
+                            onLanguageSelected = onLanguageSelected,
+                            directOutputEnabled = directOutputEnabled,
+                            onToggleDirectOutput = onToggleDirectOutput,
+                            minDurationSeconds = minDurationSeconds,
+                            isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                            onOpenFilterSheet = onOpenFilterSheet,
+                            onOpenTagEditor = onOpenTagEditor,
+                            sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                            sleepTimerTotalMinutes = sleepTimerTotalMinutes,
+                            onSetSleepTimer = onSetSleepTimer,
+                            onAddSleepTimerMinutes = onAddSleepTimerMinutes,
+                            onCancelSleepTimer = onCancelSleepTimer,
+                            fullCoverArtEnabled = fullCoverArtEnabled,
+                            onToggleFullCoverArt = onToggleFullCoverArt,
+                            isGlassEnabled = isGlassEnabled,
+                            onToggleGlass = onToggleGlass,
+                            onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE }
+                        )
+                    }
                 }
             }
-        }
-
-        item {
-            SettingsContent(
-                currentMode = currentMode,
-                onModeSelected = onModeSelected,
-                currentLanguage = currentLanguage,
-                onLanguageSelected = onLanguageSelected,
-                directOutputEnabled = directOutputEnabled,
-                onToggleDirectOutput = onToggleDirectOutput,
-                minDurationSeconds = minDurationSeconds,
-                isFolderBlacklistEnabled = isFolderBlacklistEnabled,
-                onOpenFilterSheet = onOpenFilterSheet,
-                onOpenTagEditor = onOpenTagEditor,
-                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
-                sleepTimerTotalMinutes = sleepTimerTotalMinutes,
-                onSetSleepTimer = onSetSleepTimer,
-                onAddSleepTimerMinutes = onAddSleepTimerMinutes,
-                onCancelSleepTimer = onCancelSleepTimer,
-                fullCoverArtEnabled = fullCoverArtEnabled,
-                onToggleFullCoverArt = onToggleFullCoverArt,
-                isGlassEnabled = isGlassEnabled,
-                onToggleGlass = onToggleGlass
-            )
+            SettingsSubScreen.APPEARANCE -> {
+                AppearanceMenuView(
+                    currentMode = currentMode,
+                    onModeSelected = onModeSelected,
+                    isGlassEnabled = isGlassEnabled,
+                    onToggleGlass = onToggleGlass,
+                    fullCoverArtEnabled = fullCoverArtEnabled,
+                    onToggleFullCoverArt = onToggleFullCoverArt,
+                    onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                    modifier = modifier
+                )
+            }
         }
     }
 
@@ -167,47 +201,77 @@ fun SettingsSheet(
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var currentSubScreen by remember { mutableStateOf(SettingsSubScreen.MAIN) }
+
+    BackHandler(enabled = currentSubScreen != SettingsSubScreen.MAIN) {
+        currentSubScreen = SettingsSubScreen.MAIN
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = KanaTheme.colors.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = KanaTheme.colors.background,
+        contentColor = KanaTheme.colors.onBackground
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp)
-        ) {
-            Text(
-                text = stringResource(id = R.string.settings),
-                style = KanaTheme.typography.titleScreen,
-                color = KanaTheme.colors.onBackground,
-                modifier = Modifier.padding(bottom = 16.dp)
-            )
+        AnimatedContent(
+            targetState = currentSubScreen,
+            label = "SettingsSheetScreenTransition"
+        ) { subScreen ->
+            when (subScreen) {
+                SettingsSubScreen.MAIN -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 32.dp)
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.settings),
+                            style = KanaTheme.typography.titleScreen,
+                            color = KanaTheme.colors.onBackground,
+                            modifier = Modifier.padding(bottom = 16.dp)
+                        )
 
-            SettingsContent(
-                currentMode = currentMode,
-                onModeSelected = onModeSelected,
-                currentLanguage = currentLanguage,
-                onLanguageSelected = onLanguageSelected,
-                directOutputEnabled = directOutputEnabled,
-                onToggleDirectOutput = onToggleDirectOutput,
-                minDurationSeconds = minDurationSeconds,
-                isFolderBlacklistEnabled = isFolderBlacklistEnabled,
-                onOpenFilterSheet = onOpenFilterSheet,
-                onOpenTagEditor = onOpenTagEditor,
-                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
-                sleepTimerTotalMinutes = sleepTimerTotalMinutes,
-                onSetSleepTimer = onSetSleepTimer,
-                onAddSleepTimerMinutes = onAddSleepTimerMinutes,
-                onCancelSleepTimer = onCancelSleepTimer,
-                fullCoverArtEnabled = fullCoverArtEnabled,
-                onToggleFullCoverArt = onToggleFullCoverArt,
-                isGlassEnabled = isGlassEnabled,
-                onToggleGlass = onToggleGlass
-            )
+                        SettingsContent(
+                            currentMode = currentMode,
+                            onModeSelected = onModeSelected,
+                            currentLanguage = currentLanguage,
+                            onLanguageSelected = onLanguageSelected,
+                            directOutputEnabled = directOutputEnabled,
+                            onToggleDirectOutput = onToggleDirectOutput,
+                            minDurationSeconds = minDurationSeconds,
+                            isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                            onOpenFilterSheet = onOpenFilterSheet,
+                            onOpenTagEditor = onOpenTagEditor,
+                            sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                            sleepTimerTotalMinutes = sleepTimerTotalMinutes,
+                            onSetSleepTimer = onSetSleepTimer,
+                            onAddSleepTimerMinutes = onAddSleepTimerMinutes,
+                            onCancelSleepTimer = onCancelSleepTimer,
+                            fullCoverArtEnabled = fullCoverArtEnabled,
+                            onToggleFullCoverArt = onToggleFullCoverArt,
+                            isGlassEnabled = isGlassEnabled,
+                            onToggleGlass = onToggleGlass,
+                            onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE }
+                        )
+                    }
+                }
+                SettingsSubScreen.APPEARANCE -> {
+                    AppearanceMenuView(
+                        currentMode = currentMode,
+                        onModeSelected = onModeSelected,
+                        isGlassEnabled = isGlassEnabled,
+                        onToggleGlass = onToggleGlass,
+                        fullCoverArtEnabled = fullCoverArtEnabled,
+                        onToggleFullCoverArt = onToggleFullCoverArt,
+                        onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 32.dp)
+                    )
+                }
+            }
         }
     }
 }
