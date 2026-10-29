@@ -359,6 +359,8 @@ fun LibraryScreen(
                                         PlaylistsView(
                                             playlists = customPlaylists,
                                             songs = songs,
+                                            mostPlayedSongs = mostPlayedSongs,
+                                            recentlyPlayedSongs = recentlyPlayedSongs,
                                             thumbnailLoader = thumbnailLoader,
                                             activePlaylistId = activePlaylistId,
                                             lastPlayedPlaylistId = lastPlayedPlaylistId,
@@ -1002,6 +1004,8 @@ private fun SubViewHeader(
 private fun PlaylistsView(
     playlists: List<CustomPlaylist>,
     songs: List<Song>,
+    mostPlayedSongs: List<Song> = emptyList(),
+    recentlyPlayedSongs: List<Song> = emptyList(),
     thumbnailLoader: ThumbnailLoader?,
     activePlaylistId: String? = null,
     lastPlayedPlaylistId: String? = null,
@@ -1048,6 +1052,33 @@ private fun PlaylistsView(
         )
     }
 
+    // Smart Playlists data
+    val smartTopTracks = remember(mostPlayedSongs) {
+        CustomPlaylist("smart_top_tracks", "Sering Diputar", mostPlayedSongs.map { it.mediaUri.toString() })
+    }
+    val recentlyAddedSongs = remember(songs) {
+        songs.sortedByDescending { it.id }.take(50)
+    }
+    val smartRecentlyAdded = remember(recentlyAddedSongs) {
+        CustomPlaylist("smart_recently_added", "Baru Ditambahkan", recentlyAddedSongs.map { it.mediaUri.toString() })
+    }
+    val losslessSongs = remember(songs) {
+        songs.filter {
+            it.filePath.endsWith(".flac", ignoreCase = true) ||
+            it.filePath.endsWith(".wav", ignoreCase = true) ||
+            it.filePath.endsWith(".alac", ignoreCase = true) ||
+            it.filePath.endsWith(".aiff", ignoreCase = true) ||
+            it.filePath.endsWith(".dsf", ignoreCase = true) ||
+            it.filePath.endsWith(".dff", ignoreCase = true)
+        }
+    }
+    val smartLossless = remember(losslessSongs) {
+        CustomPlaylist("smart_lossless", "Koleksi Hi-Res (Lossless)", losslessSongs.map { it.mediaUri.toString() })
+    }
+    val favoritePlaylist = remember(playlists) {
+        playlists.find { it.name.equals("Favorit", ignoreCase = true) || it.name.equals("Favorites", ignoreCase = true) }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
@@ -1061,19 +1092,225 @@ private fun PlaylistsView(
             )
         }
 
+        // Section: Smart Playlists (Playlist Otomatis)
+        item {
+            Text(
+                text = "Playlist Otomatis",
+                style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                color = KanaTheme.colors.onBackground,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 6.dp)
+            )
+        }
+
+        // 1. Favorit
+        item {
+            val favCount = favoritePlaylist?.songUris?.size ?: 0
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        val pl = favoritePlaylist ?: CustomPlaylist("smart_favorites", "Favorit", emptyList())
+                        onPlaylistClick(pl)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFEF4444).copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_favorite),
+                        contentDescription = "Favorit",
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Favorit",
+                        style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold),
+                        color = KanaTheme.colors.onBackground
+                    )
+                    Text(
+                        text = "$favCount lagu",
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // 2. Sering Diputar
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPlaylistClick(smartTopTracks) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFF59E0B).copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_flash),
+                        contentDescription = "Sering Diputar",
+                        tint = Color(0xFFF59E0B),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sering Diputar",
+                        style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold),
+                        color = KanaTheme.colors.onBackground
+                    )
+                    Text(
+                        text = "${mostPlayedSongs.size} lagu paling sering didengar",
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // 3. Baru Ditambahkan
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPlaylistClick(smartRecentlyAdded) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF10B981).copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_sync),
+                        contentDescription = "Baru Ditambahkan",
+                        tint = Color(0xFF10B981),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Baru Ditambahkan",
+                        style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold),
+                        color = KanaTheme.colors.onBackground
+                    )
+                    Text(
+                        text = "${recentlyAddedSongs.size} lagu terbaru",
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // 4. Koleksi Hi-Res (Lossless)
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPlaylistClick(smartLossless) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(KanaTheme.colors.accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_speaker),
+                        contentDescription = "Hi-Res Lossless",
+                        tint = KanaTheme.colors.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Koleksi Hi-Res (Lossless)",
+                        style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold),
+                        color = KanaTheme.colors.onBackground
+                    )
+                    Text(
+                        text = "${losslessSongs.size} lagu FLAC / WAV",
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Section: Custom Playlists (Playlist Kustom)
+        item {
+            Text(
+                text = "Playlist Kustom",
+                style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                color = KanaTheme.colors.onBackground,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp)
+            )
+        }
+
         // New playlist card button
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showCreateDialog = true }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(KanaTheme.colors.accent.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1081,7 +1318,7 @@ private fun PlaylistsView(
                         painter = painterResource(id = R.drawable.ic_add),
                         contentDescription = "New Playlist",
                         tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
 
