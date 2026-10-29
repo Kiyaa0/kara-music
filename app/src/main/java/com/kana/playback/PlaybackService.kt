@@ -7,6 +7,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.kana.KanaApp
 
 class PlaybackService : MediaSessionService() {
 
@@ -35,6 +36,11 @@ class PlaybackService : MediaSessionService() {
                                             "sampleRate=${format.sampleRate}, " +
                                             "channelCount=${format.channelCount}, " +
                                             "pcmEncoding=${format.pcmEncoding}"
+                                )
+                                (application as? KanaApp)?.container?.bitPerfectManager?.verifyAudioTrackFormat(
+                                    format.sampleRate,
+                                    format.pcmEncoding,
+                                    format.channelCount
                                 )
                             }
                         }
@@ -90,6 +96,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        (application as? KanaApp)?.container?.bitPerfectManager?.clearBitPerfect()
         mediaSession?.run {
             player.release()
             release()

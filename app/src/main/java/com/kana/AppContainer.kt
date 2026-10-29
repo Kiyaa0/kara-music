@@ -44,7 +44,7 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
     }
 
     override val playerController: PlayerController by lazy {
-        PlayerController(context)
+        PlayerController(context, bitPerfectManager)
     }
 
     override val mediaStoreRepository: MediaStoreRepository by lazy {

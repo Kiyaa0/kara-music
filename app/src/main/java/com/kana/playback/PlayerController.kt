@@ -30,11 +30,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.kana.audio.BitPerfectManager
+import com.kana.audio.FileFormatProbe
 import com.kana.library.Song
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class PlayerController(private val context: Context) {
+class PlayerController(
+    private val context: Context,
+    private val bitPerfectManager: BitPerfectManager? = null
+) {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -114,6 +120,20 @@ class PlayerController(private val context: Context) {
         controller.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 extractAndSetAudioFormat(tracks, controller.currentMediaItem?.localConfiguration?.uri)
+                for (group in tracks.groups) {
+                    if (group.type == C.TRACK_TYPE_AUDIO) {
+                        for (i in 0 until group.length) {
+                            if (group.isTrackSelected(i)) {
+                                val format = group.getTrackFormat(i)
+                                bitPerfectManager?.verifyAudioTrackFormat(
+                                    format.sampleRate,
+                                    format.pcmEncoding,
+                                    format.channelCount
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -127,7 +147,9 @@ class PlayerController(private val context: Context) {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 _uiState.update { it.copy(errorMessage = null) }
                 updateUiState(controller)
-                extractAndSetAudioFormat(controller.currentTracks, mediaItem?.localConfiguration?.uri)
+                val uri = mediaItem?.localConfiguration?.uri
+                probeAndApplyBitPerfect(uri)
+                extractAndSetAudioFormat(controller.currentTracks, uri)
                 if (sleepAtEndOfSong && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     pause()
                     cancelSleepTimer()
@@ -303,7 +325,18 @@ class PlayerController(private val context: Context) {
         }
     }
 
+    fun probeAndApplyBitPerfect(uri: Uri?) {
+        if (uri == null || bitPerfectManager == null) return
+        scope.launch(Dispatchers.IO) {
+            val audioInfo = FileFormatProbe.probe(context, uri)
+            withContext(Dispatchers.Main) {
+                bitPerfectManager.onTrackSelected(audioInfo)
+            }
+        }
+    }
+
     fun playSingleMedia(uri: Uri, title: String? = null, artist: String? = null) {
+        probeAndApplyBitPerfect(uri)
         val controller = mediaController ?: return
         val mediaItem = MediaItem.Builder()
             .setUri(uri)
@@ -363,6 +396,7 @@ class PlayerController(private val context: Context) {
         val targetIndex = if (shouldShuffle) 0 else validIndex
 
         val selectedSong = activeSongs[targetIndex]
+        probeAndApplyBitPerfect(selectedSong.mediaUri)
         _uiState.update { current ->
             current.copy(
                 currentItemTitle = selectedSong.title,
