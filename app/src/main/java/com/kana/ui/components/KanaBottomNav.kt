@@ -391,7 +391,7 @@ fun KanaBottomNav(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .padding(horizontal = 8.dp, bottom = 2.dp),
+                    .padding(start = 8.dp, end = 8.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {

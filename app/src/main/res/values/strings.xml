@@ -97,4 +97,6 @@
     <string name="added_to_playlist">Added to %1$s</string>
     <string name="song_options">Song Options</string>
     <string name="select_playlist">Select Playlist</string>
+    <string name="no_track_selected">No track selected</string>
+    <string name="unknown_artist">Unknown Artist</string>
 </resources>

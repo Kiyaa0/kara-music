@@ -97,4 +97,6 @@
     <string name="added_to_playlist">Ditambahkan ke %1$s</string>
     <string name="song_options">Opsi Lagu</string>
     <string name="select_playlist">Pilih Daftar Putar</string>
+    <string name="no_track_selected">Tidak ada lagu terpilih</string>
+    <string name="unknown_artist">Artis Tidak Dikenal</string>
 </resources>
