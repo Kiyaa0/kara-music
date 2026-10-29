@@ -23,6 +23,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import com.kana.util.ColorUtils
+import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +75,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.kana.settings.AppLanguage
+import com.kana.settings.AppearanceMode
 import java.util.Locale
 import com.kana.ui.theme.KanaTheme
 
@@ -133,18 +143,22 @@ class MainActivity : ComponentActivity() {
             val playCounts by playHistoryRepo.playCounts.collectAsStateWithLifecycle()
 
             val defaultAccent = KanaTheme.colors.accent
+            val isLightMode = mode == AppearanceMode.LIGHT
             var currentSongAccent by remember { mutableStateOf(defaultAccent) }
+            var currentSongCoverBitmap by remember { mutableStateOf<Bitmap?>(null) }
             val currentPlayingUri = playerState.mediaUri
 
-            LaunchedEffect(currentPlayingUri, thumbnailLoader) {
+            LaunchedEffect(currentPlayingUri, thumbnailLoader, isLightMode) {
                 if (currentPlayingUri != null && thumbnailLoader != null) {
-                    val bm = thumbnailLoader.loadThumbnail(currentPlayingUri, sizeDp = 120)
+                    val bm = thumbnailLoader.loadThumbnail(currentPlayingUri, sizeDp = 360)
+                    currentSongCoverBitmap = bm
                     currentSongAccent = if (bm != null) {
-                        ColorUtils.extractAccentColor(bm, defaultAccent)
+                        ColorUtils.extractAccentColor(bm, isLightMode, defaultAccent)
                     } else {
                         defaultAccent
                     }
                 } else {
+                    currentSongCoverBitmap = null
                     currentSongAccent = defaultAccent
                 }
             }
@@ -293,6 +307,130 @@ class MainActivity : ComponentActivity() {
             ) {
                 KanaTheme(mode = mode) {
                     Box(modifier = Modifier.fillMaxSize()) {
+                        // --- Main Menu Background Layer (Cover Art ~80% Clarity + Frosted Fade Scrim) ---
+                        if (isGlassEnabled) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                // 1. Base gradient
+                                val baseTop = if (isLightMode) Color(0xFFF7F8FD) else Color(0xFF10121D)
+                                val baseBottom = if (isLightMode) Color(0xFFE9EDF5) else Color(0xFF06070B)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Brush.verticalGradient(listOf(baseTop, baseBottom)))
+                                )
+
+                                // 2. Cover Art Background with ~80% clarity (full bleed)
+                                Crossfade(
+                                    targetState = currentSongCoverBitmap,
+                                    animationSpec = tween(durationMillis = 500),
+                                    label = "MainMenuCoverArtBackgroundCrossfade",
+                                    modifier = Modifier.fillMaxSize()
+                                ) { bmp ->
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer {
+                                                    scaleX = 1.25f
+                                                    scaleY = 1.25f
+                                                    alpha = 0.80f // 80% kejelasan sesuai instruksi
+                                                }
+                                                .blur(26.dp)
+                                        )
+                                    }
+                                }
+
+                                // 3. Overlay opacity sekitar 60% sesuai tema (TIDAK TRANSPARAN)
+                                val themeOverlayColor = if (isLightMode) {
+                                    Color.White.copy(alpha = 0.60f)
+                                } else {
+                                    Color(0xFF0F111A).copy(alpha = 0.60f)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(themeOverlayColor)
+                                )
+
+                                // Subtle grounding gradient (atas dan bawah sedikit lebih tegas)
+                                val fadeScrimColors = if (isLightMode) {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.12f),
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.18f)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.15f),
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.20f)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Brush.verticalGradient(colors = fadeScrimColors))
+                                )
+
+                                // 4. Ambient Caustic Accents
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(
+                                                    animatedSongAccent.copy(alpha = if (isLightMode) 0.16f else 0.24f),
+                                                    animatedSongAccent.copy(alpha = if (isLightMode) 0.04f else 0.08f),
+                                                    Color.Transparent
+                                                ),
+                                                radius = 900f,
+                                                center = Offset(250f, 400f)
+                                            )
+                                        )
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(
+                                                    animatedSongAccent.copy(alpha = if (isLightMode) 0.12f else 0.18f),
+                                                    Color.Transparent
+                                                ),
+                                                radius = 1100f,
+                                                center = Offset(800f, 1600f)
+                                            )
+                                        )
+                                )
+
+                                // 5. Frosted Glass Diagonal Specular Sheen
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.linearGradient(
+                                                colorStops = arrayOf(
+                                                    0.00f to Color.White.copy(alpha = if (isLightMode) 0.20f else 0.08f),
+                                                    0.20f to Color.White.copy(alpha = if (isLightMode) 0.08f else 0.03f),
+                                                    0.45f to Color.Transparent,
+                                                    0.70f to Color.White.copy(alpha = if (isLightMode) 0.05f else 0.02f),
+                                                    1.00f to Color.Transparent
+                                                ),
+                                                start = Offset(0f, 0f),
+                                                end = Offset(1000f, 1500f)
+                                            )
+                                        )
+                                )
+                            }
+                        }
+
+                        if (!isGlassEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(KanaTheme.colors.background)
+                            )
+                        }
+
                         // Main Content Pages (Library / Albums / Songs & Search)
                         LibraryScreen(
                             currentTab = currentTab,
@@ -402,6 +540,7 @@ class MainActivity : ComponentActivity() {
                                 album = album,
                                 currentPlayingUri = playerState.mediaUri,
                                 thumbnailLoader = thumbnailLoader,
+                                isGlassEnabled = isGlassEnabled,
                                 onSongClick = { idx: Int, _: Song ->
                                     playSongList(album.songs, idx)
                                 },
@@ -450,6 +589,8 @@ class MainActivity : ComponentActivity() {
                                     onPlayPause = { playerController.playPause() },
                                     onNext = { playerController.seekToNext() },
                                     onClick = { showNowPlaying = true },
+                                    isGlassEnabled = isGlassEnabled,
+                                    songAccent = animatedSongAccent,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }

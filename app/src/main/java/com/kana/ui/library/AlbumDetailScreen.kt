@@ -54,14 +54,17 @@ fun AlbumDetailScreen(
     onBackClick: () -> Unit,
     onSongOptions: (Song) -> Unit = {},
     onSwipeToQueue: (Song) -> Unit = {},
+    isGlassEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackClick)
 
+    val backgroundModifier = if (isGlassEnabled) Modifier else Modifier.background(KanaTheme.colors.background)
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(KanaTheme.colors.background)
+            .then(backgroundModifier)
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

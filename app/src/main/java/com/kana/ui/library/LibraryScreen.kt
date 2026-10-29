@@ -197,23 +197,7 @@ fun LibraryScreen(
 
     val isLight = KanaTheme.colors.isLight
     val backgroundModifier = if (isGlassEnabled) {
-        val baseBottom = if (isLight) Color(0xFFEFF2F8) else Color(0xFF07080E)
-        val baseTop = if (isLight) Color(0xFFF9FAFD) else Color(0xFF10121C)
         Modifier
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(baseTop, baseBottom)
-                )
-            )
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        songAccent.copy(alpha = if (isLight) 0.12f else 0.20f),
-                        songAccent.copy(alpha = if (isLight) 0.04f else 0.07f),
-                        Color.Transparent
-                    )
-                )
-            )
     } else {
         Modifier.background(KanaTheme.colors.background)
     }
