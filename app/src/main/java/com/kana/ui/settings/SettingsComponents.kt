@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,8 +31,11 @@ import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.ui.theme.KanaTheme
 
+val LocalIsGlassSettings = compositionLocalOf { false }
+
 /**
  * Container grup kategori dengan judul sub-header di atas kartu bersudut membulat.
+ * Di tema glass, latar belakang menyatu halus (translucent frosted glass) dengan wallpaper lagu.
  */
 @Composable
 fun SettingsCategoryGroup(
@@ -41,14 +46,14 @@ fun SettingsCategoryGroup(
 ) {
     val isLight = KanaTheme.colors.isLight
     val containerBg = if (isGlass) {
-        if (isLight) Color.White.copy(alpha = 0.55f) else Color(0xFF1E2130).copy(alpha = 0.50f)
+        if (isLight) Color.White.copy(alpha = 0.42f) else Color(0xFF121420).copy(alpha = 0.30f)
     } else {
         KanaTheme.colors.surfaceElevated
     }
     val containerBorder = if (isGlass) {
         BorderStroke(
             1.dp,
-            if (isLight) Color.White.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.12f)
+            if (isLight) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.12f)
         )
     } else null
 
@@ -63,18 +68,20 @@ fun SettingsCategoryGroup(
             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp, top = 2.dp)
         )
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (containerBorder != null) {
-                        Modifier.border(containerBorder, RoundedCornerShape(22.dp))
-                    } else Modifier
-                )
-                .clip(RoundedCornerShape(22.dp))
-                .background(containerBg)
-        ) {
-            content()
+        CompositionLocalProvider(LocalIsGlassSettings provides isGlass) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (containerBorder != null) {
+                            Modifier.border(containerBorder, RoundedCornerShape(22.dp))
+                        } else Modifier
+                    )
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(containerBg)
+            ) {
+                content()
+            }
         }
     }
 }
@@ -171,16 +178,27 @@ fun SettingMenuItem(
 }
 
 /**
- * Garis pemisah hairline tipis yang rata dengan teks konten item.
+ * Garis pemisah tipis sekitar 2px yang memisahkan antar menu dan menyatu halus di semua tema.
  */
 @Composable
-fun SettingDivider() {
+fun SettingDivider(
+    modifier: Modifier = Modifier,
+    isGlass: Boolean = LocalIsGlassSettings.current
+) {
+    val isLight = KanaTheme.colors.isLight
+    val dividerColor = if (isGlass) {
+        if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+    } else {
+        if (isLight) Color.Black.copy(alpha = 0.07f) else KanaTheme.colors.outline.copy(alpha = 0.35f)
+    }
+
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(0.6.dp)
-            .padding(start = 70.dp, end = 16.dp)
-            .background(KanaTheme.colors.outline)
+            .padding(horizontal = 16.dp)
+            .height(2.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(dividerColor)
     )
 }
 

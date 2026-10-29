@@ -1,5 +1,6 @@
 package com.kana.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,13 +106,28 @@ fun AppearanceMenuView(
             }
         }
 
+        val isLight = KanaTheme.colors.isLight
+        val sectionBg = if (isGlassEnabled) {
+            if (isLight) Color.White.copy(alpha = 0.42f) else Color(0xFF121420).copy(alpha = 0.30f)
+        } else {
+            KanaTheme.colors.surface
+        }
+        val sectionBorder = if (isGlassEnabled) {
+            BorderStroke(
+                1.dp,
+                if (isLight) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.12f)
+            )
+        } else null
+        val sectionShape = RoundedCornerShape(20.dp)
+
         // Section 1: TEMA WARNA DASAR
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(KanaTheme.colors.surface)
+                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+                    .clip(sectionShape)
+                    .background(sectionBg)
                     .padding(16.dp)
             ) {
                 Text(
@@ -154,8 +170,9 @@ fun AppearanceMenuView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(KanaTheme.colors.surface)
+                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+                    .clip(sectionShape)
+                    .background(sectionBg)
                     .padding(16.dp)
             ) {
                 Text(
@@ -194,8 +211,9 @@ fun AppearanceMenuView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(KanaTheme.colors.surface)
+                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+                    .clip(sectionShape)
+                    .background(sectionBg)
                     .padding(16.dp)
             ) {
                 Text(

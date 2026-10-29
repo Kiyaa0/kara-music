@@ -174,15 +174,15 @@ fun KanaBottomNav(
                     if (isLight) {
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.84f),
-                                Color.White.copy(alpha = 0.70f)
+                                Color.White.copy(alpha = 0.68f),
+                                Color.White.copy(alpha = 0.52f)
                             )
                         )
                     } else {
                         Brush.verticalGradient(
                             listOf(
-                                Color(0xFF181B28).copy(alpha = 0.80f),
-                                Color(0xFF0F1018).copy(alpha = 0.72f)
+                                Color(0xFF141724).copy(alpha = 0.60f),
+                                Color(0xFF0C0E16).copy(alpha = 0.48f)
                             )
                         )
                     }
@@ -359,12 +359,12 @@ fun KanaBottomNav(
                     }
                 }
 
-                // --- 2. Bar Durasi di antara Menu & MiniPlayer (Gap 14px di kiri dan kanan) ---
+                // --- 2. Bar Durasi di antara Menu & MiniPlayer (Gap 14px di kiri dan kanan, baris tipis 2px) ---
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 2.dp)
-                        .height(2.5.dp)
+                        .height(2.dp)
                         .clip(RoundedCornerShape(percent = 50))
                         .background(
                             if (isGlassEnabled) {
