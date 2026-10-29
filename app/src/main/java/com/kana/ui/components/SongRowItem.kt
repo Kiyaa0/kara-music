@@ -75,54 +75,61 @@ fun SongRowItem(
     val swipeThresholdPx = with(density) { 76.dp.toPx() }
     val maxDragPx = with(density) { 140.dp.toPx() }
     var hasHapticTriggered by remember { mutableStateOf(false) }
+    val isDragging = abs(dragOffsetX.value) > 1f
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .then(
+                if (isDragging) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier
+            )
     ) {
         // --- Layer 1: Swipe Action Background (Vibrant Green on the right side) ---
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF10B981))
-                .padding(end = 20.dp)
-                .graphicsLayer {
-                    val currentVal = dragOffsetX.value
-                    alpha = if (currentVal < -2f) {
-                        (abs(currentVal) / swipeThresholdPx).coerceIn(0f, 1f)
-                    } else 0f
-                },
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        if (isDragging) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF10B981))
+                    .padding(end = 20.dp)
+                    .graphicsLayer {
+                        val currentVal = dragOffsetX.value
+                        alpha = if (currentVal < -2f) {
+                            (abs(currentVal) / swipeThresholdPx).coerceIn(0f, 1f)
+                        } else 0f
+                    },
+                contentAlignment = Alignment.CenterEnd
             ) {
-                Text(
-                    text = "Antrian",
-                    style = KanaTheme.typography.titleItem.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    ),
-                    color = Color.White
-                )
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_queue),
-                    contentDescription = "Tambahkan ke Antrian",
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Antrian",
+                        style = KanaTheme.typography.titleItem.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        ),
+                        color = Color.White
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_queue),
+                        contentDescription = "Tambahkan ke Antrian",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
 
-        // --- Layer 2: Foreground Song Card (Draggable, Clickable, LongClickable) ---
+        // --- Layer 2: Foreground Song Row (Draggable, Clickable, LongClickable) ---
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .offset { IntOffset(dragOffsetX.value.roundToInt(), 0) }
-                .background(KanaTheme.colors.background)
+                .then(
+                    if (isDragging) Modifier.background(KanaTheme.colors.background) else Modifier
+                )
                 .pointerInput(song) {
                     detectHorizontalDragGestures(
                         onDragStart = {
