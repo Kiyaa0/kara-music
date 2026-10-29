@@ -1,7 +1,10 @@
 package com.kana.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,9 +30,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,13 +74,100 @@ fun AlbumDetailScreen(
 ) {
     BackHandler(onBack = onBackClick)
 
-    val backgroundModifier = if (isGlassEnabled) Modifier else Modifier.background(KanaTheme.colors.background)
+    val isLight = KanaTheme.colors.isLight
+    val albumCoverUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri
+    var coverBitmap by remember(albumCoverUri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+
+    LaunchedEffect(albumCoverUri, thumbnailLoader, isGlassEnabled) {
+        if (isGlassEnabled && albumCoverUri != null && thumbnailLoader != null) {
+            coverBitmap = thumbnailLoader.loadThumbnail(albumCoverUri, 300)
+        }
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(backgroundModifier)
+            .background(KanaTheme.colors.background)
     ) {
+        if (isGlassEnabled) {
+            // 1. Base Gradient
+            val baseTop = if (isLight) Color(0xFFF7F8FD) else Color(0xFF10121D)
+            val baseBottom = if (isLight) Color(0xFFE9EDF5) else Color(0xFF06070B)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(baseTop, baseBottom)))
+            )
+
+            // 2. Cover Art Background (80% opacity, blurred)
+            if (coverBitmap != null) {
+                Image(
+                    bitmap = coverBitmap!!.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = 0.80f
+                            scaleX = 1.15f
+                            scaleY = 1.15f
+                        }
+                        .blur(26.dp)
+                )
+            }
+
+            // 3. Theme overlay 60%
+            val themeOverlayColor = if (isLight) {
+                Color.White.copy(alpha = 0.60f)
+            } else {
+                Color(0xFF0F111A).copy(alpha = 0.60f)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(themeOverlayColor)
+            )
+
+            // 4. Subtle vertical grounding scrim
+            val fadeScrimColors = if (isLight) {
+                listOf(
+                    Color.White.copy(alpha = 0.12f),
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.18f)
+                )
+            } else {
+                listOf(
+                    Color.Black.copy(alpha = 0.15f),
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.20f)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(colors = fadeScrimColors))
+            )
+
+            // 5. Frosted Glass Diagonal Specular Sheen
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color.White.copy(alpha = if (isLight) 0.20f else 0.08f),
+                                0.20f to Color.White.copy(alpha = if (isLight) 0.08f else 0.03f),
+                                0.45f to Color.Transparent,
+                                0.70f to Color.White.copy(alpha = if (isLight) 0.05f else 0.02f),
+                                1.00f to Color.Transparent
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(1000f, 1500f)
+                        )
+                    )
+            )
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
@@ -85,11 +187,23 @@ fun AlbumDetailScreen(
                             .height(48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val backBtnBg = if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.15f)
+                        } else {
+                            KanaTheme.colors.surfaceElevated
+                        }
+                        val backBtnBorder = if (isGlassEnabled) {
+                            BorderStroke(1.dp, if (isLight) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.20f))
+                        } else null
+
                         IconButton(
                             onClick = onBackClick,
                             modifier = Modifier
+                                .then(
+                                    if (backBtnBorder != null) Modifier.border(backBtnBorder, CircleShape) else Modifier
+                                )
                                 .clip(CircleShape)
-                                .background(KanaTheme.colors.surfaceElevated)
+                                .background(backBtnBg)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_arrow_back),
@@ -142,7 +256,7 @@ fun AlbumDetailScreen(
                             onClick = onPlayAll,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = KanaTheme.colors.accent,
-                                contentColor = KanaTheme.colors.background
+                                contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(percent = 50),
                             modifier = Modifier
@@ -152,17 +266,33 @@ fun AlbumDetailScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_play),
                                 contentDescription = "Play Album",
+                                tint = Color.White,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(KanaTheme.spacing.s8))
                             Text(
                                 text = "Play",
-                                style = KanaTheme.typography.titleItem
+                                style = KanaTheme.typography.titleItem,
+                                color = Color.White
                             )
                         }
 
+                        val shuffleBg = if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.10f)
+                        } else Color.Transparent
+                        val shuffleBorder = BorderStroke(
+                            1.dp,
+                            if (isGlassEnabled) {
+                                if (isLight) Color.White.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.25f)
+                            } else KanaTheme.colors.outline
+                        )
+
                         OutlinedButton(
                             onClick = onShuffleAll,
+                            border = shuffleBorder,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = shuffleBg
+                            ),
                             shape = RoundedCornerShape(percent = 50),
                             modifier = Modifier
                                 .weight(1f)
@@ -189,7 +319,11 @@ fun AlbumDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(0.5.dp)
-                            .background(KanaTheme.colors.outline)
+                            .background(
+                                if (isGlassEnabled) {
+                                    if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+                                } else KanaTheme.colors.outline
+                            )
                     )
                 }
             }
