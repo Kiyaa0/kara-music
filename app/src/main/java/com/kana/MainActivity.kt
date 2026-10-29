@@ -57,7 +57,6 @@ import com.kana.library.CustomPlaylist
 import com.kana.library.Song
 import com.kana.ui.components.KanaBottomNav
 import com.kana.ui.components.MainNavTab
-import com.kana.ui.components.MiniPlayer
 import com.kana.ui.components.SongActionSheet
 import com.kana.ui.library.AlbumDetailScreen
 import com.kana.ui.library.LibraryScreen
@@ -583,60 +582,60 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Bottom Section: Floating MiniPlayer + Floating Bottom Navigation Bar
-                    if (!showNowPlaying) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                        ) {
-                            if (playerState.mediaUri != null) {
-                                val progress = if (playerState.durationMs > 0) {
-                                    playerState.currentPositionMs.toFloat() / playerState.durationMs
-                                } else 0f
+                    // Bottom Section: Unified Floating Dock (MiniPlayer + Bar Durasi + Navigation Bar)
+                    AnimatedVisibility(
+                        visible = !showNowPlaying,
+                        enter = slideInVertically(
+                            animationSpec = tween(300, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
+                            initialOffsetY = { fullHeight -> fullHeight }
+                        ) + fadeIn(animationSpec = tween(220)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(260, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
+                            targetOffsetY = { fullHeight -> fullHeight }
+                        ) + fadeOut(animationSpec = tween(180)),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                    ) {
+                        val progress = if (playerState.durationMs > 0) {
+                            playerState.currentPositionMs.toFloat() / playerState.durationMs
+                        } else 0f
 
-                                MiniPlayer(
-                                    title = playerState.currentItemTitle,
-                                    artist = playerState.currentItemArtist,
-                                    artworkUri = playerState.mediaUri,
-                                    thumbnailLoader = thumbnailLoader,
-                                    isPlaying = playerState.isPlaying,
-                                    progressFraction = progress,
-                                    onPlayPause = { playerController.playPause() },
-                                    onNext = { playerController.seekToNext() },
-                                    onClick = { showNowPlaying = true },
-                                    isGlassEnabled = isGlassEnabled,
-                                    songAccent = animatedSongAccent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-
-                            KanaBottomNav(
-                                selectedTab = currentTab,
-                                onTabSelected = { tab ->
-                                    selectedAlbum = null
-                                    currentTab = tab
-                                },
-                                onTabReselected = { tab ->
-                                    selectedAlbum = null
-                                    if (tab == MainNavTab.LIBRARY) {
-                                        librarySubView = when (librarySubView) {
-                                            is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
-                                            is LibrarySubView.Playlists -> LibrarySubView.Root
-                                            is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
-                                            is LibrarySubView.Albums -> LibrarySubView.Root
-                                            is LibrarySubView.GenreDetail -> LibrarySubView.Genres
-                                            is LibrarySubView.Genres -> LibrarySubView.Root
-                                            is LibrarySubView.FolderDetail -> LibrarySubView.Folders
-                                            is LibrarySubView.Folders -> LibrarySubView.Root
-                                            else -> LibrarySubView.Root
-                                        }
+                        KanaBottomNav(
+                            selectedTab = currentTab,
+                            onTabSelected = { tab ->
+                                selectedAlbum = null
+                                currentTab = tab
+                            },
+                            onTabReselected = { tab ->
+                                selectedAlbum = null
+                                if (tab == MainNavTab.LIBRARY) {
+                                    librarySubView = when (librarySubView) {
+                                        is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
+                                        is LibrarySubView.Playlists -> LibrarySubView.Root
+                                        is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
+                                        is LibrarySubView.Albums -> LibrarySubView.Root
+                                        is LibrarySubView.GenreDetail -> LibrarySubView.Genres
+                                        is LibrarySubView.Genres -> LibrarySubView.Root
+                                        is LibrarySubView.FolderDetail -> LibrarySubView.Folders
+                                        is LibrarySubView.Folders -> LibrarySubView.Root
+                                        else -> LibrarySubView.Root
                                     }
-                                },
-                                isGlassEnabled = isGlassEnabled,
-                                songAccent = animatedSongAccent
-                            )
-                        }
+                                }
+                            },
+                            isGlassEnabled = isGlassEnabled,
+                            songAccent = animatedSongAccent,
+                            hasTrack = playerState.mediaUri != null,
+                            trackTitle = playerState.currentItemTitle,
+                            trackArtist = playerState.currentItemArtist,
+                            trackArtworkUri = playerState.mediaUri,
+                            thumbnailLoader = thumbnailLoader,
+                            isPlaying = playerState.isPlaying,
+                            progressFraction = progress,
+                            onPlayPause = { playerController.playPause() },
+                            onNext = { playerController.seekToNext() },
+                            onMiniPlayerClick = { showNowPlaying = true }
+                        )
                     }
 
                     // Dimmed backdrop behind NowPlaying Overlay
@@ -662,13 +661,13 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(
                         visible = showNowPlaying,
                         enter = slideInVertically(
-                            animationSpec = tween(240, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
+                            animationSpec = tween(300, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
                             initialOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeIn(animationSpec = tween(180)),
+                        ) + fadeIn(animationSpec = tween(220)),
                         exit = slideOutVertically(
-                            animationSpec = tween(200, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
+                            animationSpec = tween(260, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
                             targetOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeOut(animationSpec = tween(150))
+                        ) + fadeOut(animationSpec = tween(180))
                     ) {
                         NowPlayingScreen(
                             playerUiState = playerState,

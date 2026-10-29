@@ -1,6 +1,8 @@
 package com.kana.ui.components
 
+import android.net.Uri
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,10 +52,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
+import com.kana.library.ThumbnailLoader
+import com.kana.ui.components.CoverArt
 import com.kana.ui.theme.KanaTheme
 import kotlinx.coroutines.launch
 
@@ -69,6 +76,10 @@ enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
     }
 }
 
+/**
+ * Unified Floating Dock: Menggabungkan MiniPlayer, Bar Durasi melintang (gap 14dp),
+ * dan Tab Navigasi Menu Bawah dalam satu kesatuan kapsul terapung yang harmonis.
+ */
 @Composable
 fun KanaBottomNav(
     selectedTab: MainNavTab,
@@ -76,9 +87,19 @@ fun KanaBottomNav(
     onTabReselected: ((MainNavTab) -> Unit)? = null,
     isGlassEnabled: Boolean = false,
     songAccent: Color = KanaTheme.colors.accent,
+    hasTrack: Boolean = false,
+    trackTitle: String? = null,
+    trackArtist: String? = null,
+    trackArtworkUri: Uri? = null,
+    thumbnailLoader: ThumbnailLoader? = null,
+    isPlaying: Boolean = false,
+    progressFraction: Float = 0f,
+    onPlayPause: () -> Unit = {},
+    onNext: () -> Unit = {},
+    onMiniPlayerClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val navShape = RoundedCornerShape(30.dp)
+    val navShape = RoundedCornerShape(32.dp)
     val haptic = LocalHapticFeedback.current
     val isLight = KanaTheme.colors.isLight
     val scope = rememberCoroutineScope()
@@ -139,7 +160,7 @@ fun KanaBottomNav(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
             .shadow(
                 elevation = if (isGlassEnabled) 16.dp else 12.dp,
                 shape = navShape,
@@ -153,22 +174,22 @@ fun KanaBottomNav(
                     if (isLight) {
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.82f),
-                                Color.White.copy(alpha = 0.68f)
+                                Color.White.copy(alpha = 0.84f),
+                                Color.White.copy(alpha = 0.70f)
                             )
                         )
                     } else {
                         Brush.verticalGradient(
                             listOf(
-                                Color(0xFF181B28).copy(alpha = 0.76f),
-                                Color(0xFF0F1018).copy(alpha = 0.68f)
+                                Color(0xFF181B28).copy(alpha = 0.80f),
+                                Color(0xFF0F1018).copy(alpha = 0.72f)
                             )
                         )
                     }
                 } else {
                     SolidColor(
-                        if (isLight) KanaTheme.colors.surface.copy(alpha = 0.96f)
-                        else KanaTheme.colors.surfaceElevated.copy(alpha = 0.96f)
+                        if (isLight) KanaTheme.colors.surface.copy(alpha = 0.98f)
+                        else KanaTheme.colors.surfaceElevated.copy(alpha = 0.98f)
                     )
                 }
             )
@@ -249,86 +270,204 @@ fun KanaBottomNav(
             )
         }
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
         ) {
-            MainNavTab.entries.forEach { tab ->
-                val isSelected = tab == selectedTab
-                val activeTabColor = if (isGlassEnabled) songAccent else KanaTheme.colors.accent
-                val inactiveTabColor = if (isGlassEnabled) {
-                    if (isLight) Color(0xFF5A6075).copy(alpha = 0.65f) else Color(0xFF9DA4B9).copy(alpha = 0.60f)
-                } else {
-                    KanaTheme.colors.accent.copy(alpha = 0.48f)
+            // --- 1. Bagian MiniPlayer (Menyatu di bagian atas dock) ---
+            if (hasTrack) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clickable(onClick = onMiniPlayerClick)
+                        .padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Cover art di kiri (bar full secara proporsional)
+                    CoverArt(
+                        artworkUri = trackArtworkUri,
+                        thumbnailLoader = thumbnailLoader,
+                        cornerRadius = 14.dp,
+                        sizeDp = 48,
+                        modifier = Modifier.size(44.dp)
+                    )
+
+                    // Center Music Player (Judul dan artis terpusat di tengah)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = trackTitle ?: stringResource(id = R.string.no_track_selected),
+                            style = KanaTheme.typography.titleItem.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            ),
+                            color = KanaTheme.colors.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = trackArtist ?: stringResource(id = R.string.unknown_artist),
+                            style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
+                            color = KanaTheme.colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    // Kontrol Play/Pause & Next di kanan
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(
+                            onClick = onPlayPause,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = if (isGlassEnabled) songAccent else KanaTheme.colors.accent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onNext,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_skip_next),
+                                contentDescription = "Next",
+                                tint = if (isGlassEnabled) songAccent.copy(alpha = 0.85f) else KanaTheme.colors.onBackground.copy(alpha = 0.85f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
 
-                val animatedTint by animateColorAsState(
-                    targetValue = if (isSelected) activeTabColor else inactiveTabColor,
-                    animationSpec = tween(durationMillis = 160),
-                    label = "NavTabTint"
-                )
-                val interactionSource = remember { MutableInteractionSource() }
-                val isPressed by interactionSource.collectIsPressedAsState()
-                val itemScale by animateFloatAsState(
-                    targetValue = if (isPressed) 0.88f else 1.0f,
-                    animationSpec = tween(durationMillis = 80),
-                    label = "NavItemScale"
-                )
-                val tabScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.06f else 1.0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "NavTabSelectionScale"
-                )
-
-                Column(
+                // --- 2. Bar Durasi di antara Menu & MiniPlayer (Gap 14px di kiri dan kanan) ---
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer {
-                            scaleX = itemScale * tabScale
-                            scaleY = itemScale * tabScale
-                        }
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                triggerGlassWave(tab)
-                                if (isSelected) {
-                                    onTabReselected?.invoke(tab)
-                                } else {
-                                    onTabSelected(tab)
-                                }
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 2.dp)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(
+                            if (isGlassEnabled) {
+                                if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+                            } else {
+                                KanaTheme.colors.outline.copy(alpha = 0.35f)
                             }
                         )
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        painter = painterResource(id = tab.iconRes),
-                        contentDescription = stringResource(id = tab.titleRes),
-                        tint = animatedTint,
-                        modifier = Modifier.size(24.dp)
+                    if (progressFraction > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction = progressFraction.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(if (isGlassEnabled) songAccent else KanaTheme.colors.accent)
+                        )
+                    }
+                }
+            }
+
+            // --- 3. Menu Navigasi Bawah (Tabs) ---
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .padding(horizontal = 8.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MainNavTab.entries.forEach { tab ->
+                    val isSelected = tab == selectedTab
+                    val activeTabColor = if (isGlassEnabled) songAccent else KanaTheme.colors.accent
+                    val inactiveTabColor = if (isGlassEnabled) {
+                        if (isLight) Color(0xFF5A6075).copy(alpha = 0.65f) else Color(0xFF9DA4B9).copy(alpha = 0.60f)
+                    } else {
+                        KanaTheme.colors.accent.copy(alpha = 0.48f)
+                    }
+
+                    val animatedTint by animateColorAsState(
+                        targetValue = if (isSelected) activeTabColor else inactiveTabColor,
+                        animationSpec = tween(durationMillis = 160),
+                        label = "NavTabTint"
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(id = tab.titleRes),
-                        style = KanaTheme.typography.caption.copy(
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val itemScale by animateFloatAsState(
+                        targetValue = if (isPressed) 0.88f else 1.0f,
+                        animationSpec = tween(durationMillis = 80),
+                        label = "NavItemScale"
+                    )
+                    val tabScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.06f else 1.0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
                         ),
-                        color = animatedTint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        label = "NavTabSelectionScale"
                     )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer {
+                                scaleX = itemScale * tabScale
+                                scaleY = itemScale * tabScale
+                            }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    triggerGlassWave(tab)
+                                    if (isSelected) {
+                                        onTabReselected?.invoke(tab)
+                                    } else {
+                                        onTabSelected(tab)
+                                    }
+                                }
+                            )
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = tab.iconRes),
+                            contentDescription = stringResource(id = tab.titleRes),
+                            tint = animatedTint,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(id = tab.titleRes),
+                            style = KanaTheme.typography.caption.copy(
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = animatedTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

@@ -215,16 +215,7 @@ fun NowPlayingScreen(
     }
 
     val performDismiss: () -> Unit = {
-        coroutineScope.launch {
-            offsetY.animateTo(
-                targetValue = screenHeightPx,
-                animationSpec = tween(
-                    durationMillis = 200,
-                    easing = FastOutLinearInEasing
-                )
-            )
-            onClose()
-        }
+        onClose()
     }
 
     // Intercept hardware/gesture back button to cleanly slide down Now Playing
@@ -446,13 +437,7 @@ fun NowPlayingScreen(
                         val shouldDismiss = offsetY.value > dismissThresholdPx
                         coroutineScope.launch {
                             if (shouldDismiss) {
-                                offsetY.animateTo(
-                                    targetValue = screenHeightPx,
-                                    animationSpec = tween(
-                                        durationMillis = 180,
-                                        easing = FastOutLinearInEasing
-                                    )
-                                )
+                                offsetY.snapTo(0f)
                                 onClose()
                             } else {
                                 offsetY.animateTo(
