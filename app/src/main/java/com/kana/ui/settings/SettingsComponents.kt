@@ -1,5 +1,6 @@
 package com.kana.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,8 +36,22 @@ import com.kana.ui.theme.KanaTheme
 fun SettingsCategoryGroup(
     title: String,
     modifier: Modifier = Modifier,
+    isGlass: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isLight = KanaTheme.colors.isLight
+    val containerBg = if (isGlass) {
+        if (isLight) Color.White.copy(alpha = 0.55f) else Color(0xFF1E2130).copy(alpha = 0.50f)
+    } else {
+        KanaTheme.colors.surfaceElevated
+    }
+    val containerBorder = if (isGlass) {
+        BorderStroke(
+            1.dp,
+            if (isLight) Color.White.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.12f)
+        )
+    } else null
+
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = title,
@@ -51,8 +66,13 @@ fun SettingsCategoryGroup(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (containerBorder != null) {
+                        Modifier.border(containerBorder, RoundedCornerShape(22.dp))
+                    } else Modifier
+                )
                 .clip(RoundedCornerShape(22.dp))
-                .background(KanaTheme.colors.surfaceElevated)
+                .background(containerBg)
         ) {
             content()
         }

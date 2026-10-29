@@ -85,7 +85,8 @@ fun SettingsContent(
         // 1. KATEGORI UMUM (BAHASA & TAMPILAN)
         // ==========================================
         SettingsCategoryGroup(
-            title = stringResource(id = R.string.general)
+            title = stringResource(id = R.string.general),
+            isGlass = isGlassEnabled
         ) {
             // Bahasa
             SettingMenuItem(
@@ -119,7 +120,8 @@ fun SettingsContent(
         // 2. KATEGORI PUSTAKA & METADATA
         // ==========================================
         SettingsCategoryGroup(
-            title = "Pustaka Musik & Metadata"
+            title = "Pustaka Musik & Metadata",
+            isGlass = isGlassEnabled
         ) {
             // Filter Pustaka & Blacklist
             SettingMenuItem(
@@ -144,7 +146,8 @@ fun SettingsContent(
         // 2. KATEGORI AUDIO & PEMUTARAN (AUDIOPHILE)
         // ==========================================
         SettingsCategoryGroup(
-            title = stringResource(id = R.string.audio_playback)
+            title = stringResource(id = R.string.audio_playback),
+            isGlass = isGlassEnabled
         ) {
             // Opsi Output Tanpa Mixer (Bypass Android Mixer / Direct Output Murni)
             SettingMenuItem(
@@ -225,7 +228,8 @@ fun SettingsContent(
         // 3. KATEGORI LAINNYA & SISTEM (MORE)
         // ==========================================
         SettingsCategoryGroup(
-            title = stringResource(id = R.string.more)
+            title = stringResource(id = R.string.more),
+            isGlass = isGlassEnabled
         ) {
             // Editor Pengaturan
             SettingMenuItem(
