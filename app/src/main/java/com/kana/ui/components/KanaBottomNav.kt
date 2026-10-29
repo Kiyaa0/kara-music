@@ -39,6 +39,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -96,6 +103,7 @@ fun KanaBottomNav(
     progressFraction: Float = 0f,
     onPlayPause: () -> Unit = {},
     onNext: () -> Unit = {},
+    onPrevious: () -> Unit = {},
     onMiniPlayerClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -103,6 +111,12 @@ fun KanaBottomNav(
     val haptic = LocalHapticFeedback.current
     val isLight = KanaTheme.colors.isLight
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 36.dp.toPx() }
+    val miniDragOffsetX = remember { Animatable(0f) }
+    var totalDragX by remember { mutableFloatStateOf(0f) }
+    var totalDragY by remember { mutableFloatStateOf(0f) }
+    var isDragConsumed by remember { mutableStateOf(false) }
 
     // Interactive glass reflection ripple wave state
     var waveOriginX by remember { mutableFloatStateOf(0.5f) }
@@ -286,7 +300,79 @@ fun KanaBottomNav(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
-                        .clickable(onClick = onMiniPlayerClick)
+                        .offset { IntOffset(miniDragOffsetX.value.roundToInt(), 0) }
+                        .pointerInput(hasTrack) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    totalDragX = 0f
+                                    totalDragY = 0f
+                                    isDragConsumed = false
+                                },
+                                onDragEnd = {
+                                    val absX = abs(totalDragX)
+                                    val absY = abs(totalDragY)
+                                    if (!isDragConsumed) {
+                                        if (absY > absX && totalDragY < -swipeThresholdPx) {
+                                            // Swipe Up -> Buka Now Playing
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onMiniPlayerClick()
+                                        } else if (absX > absY) {
+                                            if (totalDragX < -swipeThresholdPx) {
+                                                // Swipe Left -> Lagu Selanjutnya (Next)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onNext()
+                                            } else if (totalDragX > swipeThresholdPx) {
+                                                // Swipe Right -> Lagu Sebelumnya (Previous)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onPrevious()
+                                            }
+                                        }
+                                    }
+                                    scope.launch {
+                                        miniDragOffsetX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        )
+                                    }
+                                    totalDragX = 0f
+                                    totalDragY = 0f
+                                    isDragConsumed = false
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        miniDragOffsetX.animateTo(0f)
+                                    }
+                                    totalDragX = 0f
+                                    totalDragY = 0f
+                                    isDragConsumed = false
+                                },
+                                onDrag = { change, dragAmount ->
+                                    totalDragX += dragAmount.x
+                                    totalDragY += dragAmount.y
+
+                                    // Instant responsive swipe up
+                                    if (!isDragConsumed && totalDragY < -with(density) { 42.dp.toPx() } && abs(totalDragY) > abs(totalDragX)) {
+                                        isDragConsumed = true
+                                        change.consume()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onMiniPlayerClick()
+                                    } else if (abs(totalDragX) > abs(totalDragY)) {
+                                        change.consume()
+                                        scope.launch {
+                                            miniDragOffsetX.snapTo((totalDragX * 0.35f).coerceIn(-70f, 70f))
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onMiniPlayerClick
+                        )
                         .padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

@@ -15,6 +15,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +59,7 @@ fun MiniPlayer(
     progressFraction: Float = 0f,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit = {},
     onClick: () -> Unit,
     isGlassEnabled: Boolean = false,
     songAccent: Color = KanaTheme.colors.accent,
@@ -46,6 +67,14 @@ fun MiniPlayer(
 ) {
     val cardShape = RoundedCornerShape(22.dp)
     val isLight = KanaTheme.colors.isLight
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 36.dp.toPx() }
+    val dragOffsetX = remember { Animatable(0f) }
+    var totalDragX by remember { mutableFloatStateOf(0f) }
+    var totalDragY by remember { mutableFloatStateOf(0f) }
+    var isDragConsumed by remember { mutableStateOf(false) }
 
     val glassBorderModifier = if (isGlassEnabled) {
         Modifier.border(
@@ -103,7 +132,73 @@ fun MiniPlayer(
                     SolidColor(KanaTheme.colors.surfaceElevated.copy(alpha = 0.96f))
                 }
             )
-            .clickable(onClick = onClick)
+.offset { IntOffset(dragOffsetX.value.roundToInt(), 0) }
+            .pointerInput(title, artist) {
+                detectDragGestures(
+                    onDragStart = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                        isDragConsumed = false
+                    },
+                    onDragEnd = {
+                        val absX = abs(totalDragX)
+                        val absY = abs(totalDragY)
+                        if (!isDragConsumed) {
+                            if (absY > absX && totalDragY < -swipeThresholdPx) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onClick()
+                            } else if (absX > absY) {
+                                if (totalDragX < -swipeThresholdPx) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onNext()
+                                } else if (totalDragX > swipeThresholdPx) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPrevious()
+                                }
+                            }
+                        }
+                        scope.launch {
+                            dragOffsetX.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
+                        }
+                        totalDragX = 0f
+                        totalDragY = 0f
+                        isDragConsumed = false
+                    },
+                    onDragCancel = {
+                        scope.launch { dragOffsetX.animateTo(0f) }
+                        totalDragX = 0f
+                        totalDragY = 0f
+                        isDragConsumed = false
+                    },
+                    onDrag = { change, dragAmount ->
+                        totalDragX += dragAmount.x
+                        totalDragY += dragAmount.y
+
+                        if (!isDragConsumed && totalDragY < -with(density) { 42.dp.toPx() } && abs(totalDragY) > abs(totalDragX)) {
+                            isDragConsumed = true
+                            change.consume()
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClick()
+                        } else if (abs(totalDragX) > abs(totalDragY)) {
+                            change.consume()
+                            scope.launch {
+                                dragOffsetX.snapTo((totalDragX * 0.35f).coerceIn(-70f, 70f))
+                            }
+                        }
+                    }
+                )
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
     ) {
         // Authentic cut-glass top highlight bevel
         if (isGlassEnabled) {

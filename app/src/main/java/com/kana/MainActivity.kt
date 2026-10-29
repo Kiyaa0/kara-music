@@ -681,6 +681,7 @@ class MainActivity : ComponentActivity() {
                             progressFraction = progress,
                             onPlayPause = { playerController.playPause() },
                             onNext = { playerController.seekToNext() },
+                            onPrevious = { playerController.seekToPrevious(forcePreviousTrack = true) },
                             onMiniPlayerClick = { showNowPlaying = true }
                         )
                     }
