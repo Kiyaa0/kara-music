@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
+import com.kana.lyrics.RomajiConverter
 import com.kana.lyrics.LyricLine
 import com.kana.lyrics.LyricsData
 import com.kana.lyrics.LyricsRepository
@@ -111,6 +112,7 @@ fun LyricsScreen(
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var showOffsetControls by remember { mutableStateOf(false) }
+    var showRomaji by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val lrcPickerLauncher = rememberLauncherForActivityResult(
@@ -205,9 +207,11 @@ fun LyricsScreen(
                 artist = playerUiState.currentItemArtist ?: "",
                 lyricsSource = (lyricsState as? LyricsUiState.Success)?.lyrics?.source ?: LyricsSource.NONE,
                 timeOffsetMs = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L,
+                showRomaji = showRomaji,
                 onClose = onClose,
                 onOpenSearch = { showSearchDialog = true },
                 onToggleOffset = { showOffsetControls = !showOffsetControls },
+                onToggleRomaji = { showRomaji = !showRomaji },
                 onPickLrc = { lrcPickerLauncher.launch("*/*") }
             )
 
@@ -257,6 +261,7 @@ fun LyricsScreen(
                                 lines = data.lines,
                                 currentPositionMs = playerUiState.currentPositionMs,
                                 timeOffsetMs = data.timeOffsetMs,
+                                showRomaji = showRomaji,
                                 onSeekTo = onSeekTo
                             )
                         } else {
@@ -322,9 +327,11 @@ private fun LyricsHeader(
     artist: String,
     lyricsSource: LyricsSource,
     timeOffsetMs: Long,
+    showRomaji: Boolean = false,
     onClose: () -> Unit,
     onOpenSearch: () -> Unit,
     onToggleOffset: () -> Unit,
+    onToggleRomaji: () -> Unit = {},
     onPickLrc: () -> Unit
 ) {
     Row(
@@ -421,6 +428,23 @@ private fun LyricsHeader(
             Spacer(modifier = Modifier.width(6.dp))
 
             IconButton(
+                onClick = onToggleRomaji,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(if (showRomaji) KanaTheme.colors.accent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.35f))
+            ) {
+                Text(
+                    text = "あ/A",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            IconButton(
                 onClick = onToggleOffset,
                 modifier = Modifier
                     .size(38.dp)
@@ -508,6 +532,7 @@ private fun SyncedLyricsList(
     lines: List<LyricLine>,
     currentPositionMs: Long,
     timeOffsetMs: Long,
+    showRomaji: Boolean = false,
     onSeekTo: (Long) -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -610,13 +635,28 @@ private fun SyncedLyricsList(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                         }
-                        Text(
-                            text = item.text.ifBlank { "..." },
-                            color = textColor,
-                            fontSize = if (isActive) 25.sp else 21.sp,
-                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                            lineHeight = if (isActive) 35.sp else 30.sp
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.text.ifBlank { "..." },
+                                color = textColor,
+                                fontSize = if (isActive) 25.sp else 21.sp,
+                                fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                lineHeight = if (isActive) 35.sp else 30.sp
+                            )
+                            if (showRomaji) {
+                                val romaji = remember(item.text) { RomajiConverter.toRomaji(item.text) }
+                                if (romaji.isNotBlank() && romaji != item.text) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = romaji,
+                                        color = textColor.copy(alpha = if (isActive) 0.85f else 0.45f),
+                                        fontSize = if (isActive) 15.sp else 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        lineHeight = if (isActive) 21.sp else 18.sp
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -662,6 +702,7 @@ private fun SyncedLyricsList(
 @Composable
 private fun PlainLyricsView(
     plainLyrics: String,
+    showRomaji: Boolean = false,
     onSearchSynced: () -> Unit,
     onPickLrc: () -> Unit
 ) {
@@ -712,14 +753,28 @@ private fun PlainLyricsView(
         ) {
             val lines = plainLyrics.lines()
             itemsIndexed(lines) { _, line ->
-                Text(
-                    text = line.ifBlank { " " },
-                    color = Color.White.copy(alpha = 0.90f),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 30.sp,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    Text(
+                        text = line.ifBlank { " " },
+                        color = Color.White.copy(alpha = 0.90f),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 30.sp
+                    )
+                    if (showRomaji) {
+                        val romaji = remember(line) { RomajiConverter.toRomaji(line) }
+                        if (romaji.isNotBlank() && romaji != line) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = romaji,
+                                color = Color.White.copy(alpha = 0.60f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
+                                lineHeight = 20.sp
+                            )
+                        }
+                    }
+                }
             }
         }
     }
