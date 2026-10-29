@@ -99,5 +99,7 @@ data class PlayerUiState(
     val sleepTimerRemainingSeconds: Long? = null,
     val sleepTimerTotalMinutes: Int? = null,
     val audioFormat: AudioTrackFormat? = null,
-    val isUsbDacConnected: Boolean = false
+    val isUsbDacConnected: Boolean = false,
+    val nextMediaUri: Uri? = null,
+    val prevMediaUri: Uri? = null
 )

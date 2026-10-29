@@ -249,15 +249,19 @@ fun NowPlayingScreen(
         } else null
     }
 
-    val prevSong = remember(queue, currentIndex, playerUiState.repeatMode) {
-        if (queue.isEmpty() || currentIndex == -1) null
+    val prevSong = remember(queue, currentIndex, playerUiState.prevMediaUri, playerUiState.repeatMode) {
+        if (playerUiState.prevMediaUri != null) {
+            queue.find { it.mediaUri == playerUiState.prevMediaUri }
+        } else if (queue.isEmpty() || currentIndex == -1) null
         else if (currentIndex > 0) queue[currentIndex - 1]
         else if (playerUiState.repeatMode == Player.REPEAT_MODE_ALL && queue.size > 1) queue.last()
         else null
     }
 
-    val nextSong = remember(queue, currentIndex, playerUiState.repeatMode) {
-        if (queue.isEmpty() || currentIndex == -1) null
+    val nextSong = remember(queue, currentIndex, playerUiState.nextMediaUri, playerUiState.repeatMode) {
+        if (playerUiState.nextMediaUri != null) {
+            queue.find { it.mediaUri == playerUiState.nextMediaUri }
+        } else if (queue.isEmpty() || currentIndex == -1) null
         else if (currentIndex < queue.lastIndex) queue[currentIndex + 1]
         else if (playerUiState.repeatMode == Player.REPEAT_MODE_ALL && queue.size > 1) queue.first()
         else null

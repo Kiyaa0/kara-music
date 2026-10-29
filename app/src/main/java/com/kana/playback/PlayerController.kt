@@ -169,18 +169,12 @@ class PlayerController(
 
                     if (repeatMode == Player.REPEAT_MODE_ONE) {
                         controller.seekTo(0L)
-                        controller.prepare()
                         controller.play()
-                    } else if (repeatMode == Player.REPEAT_MODE_ALL) {
-                        // Loop entire queue with fresh reshuffle if shuffle is active
-                        if (shuffleOn && originalSongs.isNotEmpty()) {
-                            val reshuffled = originalSongs.shuffled()
-                            _currentQueue.value = reshuffled
-                            controller.setMediaItems(reshuffled.map { toMediaItem(it) }, 0, 0L)
-                        } else {
-                            controller.seekToDefaultPosition(0)
-                        }
-                        controller.prepare()
+                    } else if (repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
+                        val firstIdx = if (shuffleOn && !controller.currentTimeline.isEmpty) {
+                            controller.currentTimeline.getFirstWindowIndex(true).coerceAtLeast(0)
+                        } else 0
+                        controller.seekToDefaultPosition(firstIdx)
                         controller.play()
                     } else {
                         Log.d("Kana", "Playback completed: reached end of queue")
@@ -236,6 +230,16 @@ class PlayerController(
         val position = controller.currentPosition.coerceAtLeast(0L)
         val isPlayingOrBuffering = controller.isPlaying || (controller.playWhenReady && controller.playbackState == Player.STATE_BUFFERING)
 
+        val nextIdx = controller.nextMediaItemIndex
+        val nextUri = if (nextIdx != C.INDEX_UNSET && nextIdx in 0 until controller.mediaItemCount) {
+            controller.getMediaItemAt(nextIdx).localConfiguration?.uri
+        } else null
+
+        val prevIdx = controller.previousMediaItemIndex
+        val prevUri = if (prevIdx != C.INDEX_UNSET && prevIdx in 0 until controller.mediaItemCount) {
+            controller.getMediaItemAt(prevIdx).localConfiguration?.uri
+        } else null
+
         _uiState.update { current ->
             current.copy(
                 currentItemTitle = metadata?.title?.toString() ?: mediaItem?.localConfiguration?.uri?.lastPathSegment,
@@ -244,11 +248,13 @@ class PlayerController(
                 mediaUri = mediaItem?.localConfiguration?.uri,
                 currentPositionMs = position,
                 durationMs = duration,
-                shuffleModeEnabled = current.shuffleModeEnabled,
+                shuffleModeEnabled = controller.shuffleModeEnabled,
                 repeatMode = controller.repeatMode,
                 hasNext = controller.hasNextMediaItem() || (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 1),
                 hasPrevious = controller.hasPreviousMediaItem() || (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 1) || controller.currentPosition > 3000L,
-                audioFormat = if (mediaItem == null) null else current.audioFormat
+                audioFormat = if (mediaItem == null) null else current.audioFormat,
+                nextMediaUri = nextUri,
+                prevMediaUri = prevUri
             )
         }
     }
@@ -376,26 +382,18 @@ class PlayerController(
     ) {
         val controller = mediaController ?: return
         if (songs.isEmpty()) return
-        val validIndex = startIndex.coerceIn(0, songs.lastIndex)
-        // Store the original list in its natural sequential order
-        originalSongs = songs
         val shouldShuffle = startWithShuffle || _uiState.value.shuffleModeEnabled
-        val currentRepeat = _uiState.value.repeatMode
-
-        val activeSongs = if (shouldShuffle) {
-            val selected = songs[validIndex]
-            val rest = songs.filterIndexed { idx, _ -> idx != validIndex }.shuffled()
-            listOf(selected) + rest
+        val validIndex = if (startWithShuffle && startIndex == 0) {
+            songs.indices.random()
         } else {
-            songs
+            startIndex.coerceIn(0, songs.lastIndex)
         }
-        _currentQueue.value = activeSongs
-
-        val mediaItems = activeSongs.map { toMediaItem(it) }
+        originalSongs = songs
+        _currentQueue.value = songs
         originalQueue = songs.map { toMediaItem(it) }
-        val targetIndex = if (shouldShuffle) 0 else validIndex
 
-        val selectedSong = activeSongs[targetIndex]
+        val currentRepeat = _uiState.value.repeatMode
+        val selectedSong = songs[validIndex]
         probeAndApplyBitPerfect(selectedSong.mediaUri)
         _uiState.update { current ->
             current.copy(
@@ -409,7 +407,8 @@ class PlayerController(
             )
         }
 
-        controller.setMediaItems(mediaItems, targetIndex, 0L)
+        controller.setMediaItems(originalQueue, validIndex, 0L)
+        controller.shuffleModeEnabled = shouldShuffle
         controller.repeatMode = currentRepeat
         controller.prepare()
         controller.play()
@@ -546,7 +545,6 @@ class PlayerController(
     fun seekToNext() {
         val controller = mediaController ?: return
         val repeatMode = controller.repeatMode
-        val shuffleOn = _uiState.value.shuffleModeEnabled
 
         if (repeatMode == Player.REPEAT_MODE_ONE) {
             controller.seekTo(0L)
@@ -554,15 +552,11 @@ class PlayerController(
         } else if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
             controller.play()
-        } else if (repeatMode == Player.REPEAT_MODE_ALL) {
-            if (shuffleOn && originalSongs.isNotEmpty()) {
-                val reshuffled = originalSongs.shuffled()
-                _currentQueue.value = reshuffled
-                controller.setMediaItems(reshuffled.map { toMediaItem(it) }, 0, 0L)
-            } else {
-                controller.seekToDefaultPosition(0)
-            }
-            controller.prepare()
+        } else if (repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
+            val firstIdx = if (controller.shuffleModeEnabled && !controller.currentTimeline.isEmpty) {
+                controller.currentTimeline.getFirstWindowIndex(true).coerceAtLeast(0)
+            } else 0
+            controller.seekToDefaultPosition(firstIdx)
             controller.play()
         }
         _uiState.update { it.copy(isPlaying = true) }
@@ -578,7 +572,10 @@ class PlayerController(
             controller.seekToPreviousMediaItem()
             controller.play()
         } else if (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
-            controller.seekToDefaultPosition(controller.mediaItemCount - 1)
+            val lastIdx = if (controller.shuffleModeEnabled && !controller.currentTimeline.isEmpty) {
+                controller.currentTimeline.getLastWindowIndex(true).coerceAtLeast(0)
+            } else controller.mediaItemCount - 1
+            controller.seekToDefaultPosition(lastIdx)
             controller.play()
         } else {
             controller.seekTo(0L)
@@ -590,37 +587,8 @@ class PlayerController(
 
     fun toggleShuffle() {
         val controller = mediaController ?: return
-        val currentMediaItem = controller.currentMediaItem
-        val currentPos = controller.currentPosition
-        val isCurrentlyPlaying = controller.isPlaying || controller.playWhenReady
-        val newShuffle = !_uiState.value.shuffleModeEnabled
-
-        val songsPool = if (originalSongs.isNotEmpty()) originalSongs else _currentQueue.value
-
-        if (songsPool.isNotEmpty()) {
-            val currentUri = currentMediaItem?.localConfiguration?.uri
-            val currentSong = songsPool.find { it.mediaUri == currentUri }
-                ?: _currentQueue.value.find { it.mediaUri == currentUri }
-                ?: songsPool.first()
-
-            if (newShuffle) {
-                // Turning Shuffle ON: Keep current playing song at index 0, shuffle the rest
-                val remainingShuffled = songsPool.filter { it.mediaUri != currentSong.mediaUri }.shuffled()
-                val newActiveQueue = listOf(currentSong) + remainingShuffled
-                _currentQueue.value = newActiveQueue
-                controller.setMediaItems(newActiveQueue.map { toMediaItem(it) }, 0, currentPos)
-            } else {
-                // Turning Shuffle OFF: Revert to original sequential order, keep current track position
-                val originalIndex = songsPool.indexOfFirst { it.mediaUri == currentSong.mediaUri }.coerceAtLeast(0)
-                _currentQueue.value = songsPool
-                controller.setMediaItems(songsPool.map { toMediaItem(it) }, originalIndex, currentPos)
-            }
-
-            if (isCurrentlyPlaying) {
-                controller.play()
-            }
-        }
-
+        val newShuffle = !controller.shuffleModeEnabled
+        controller.shuffleModeEnabled = newShuffle
         _uiState.update { it.copy(shuffleModeEnabled = newShuffle) }
         updateUiState(controller)
     }
