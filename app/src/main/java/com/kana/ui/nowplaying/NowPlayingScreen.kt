@@ -114,6 +114,7 @@ fun NowPlayingScreen(
     onNext: () -> Unit,
     onPrevious: (force: Boolean) -> Unit = {},
     onClose: () -> Unit,
+    onCoverClick: () -> Unit = onClose,
     onSeekTo: (Long) -> Unit = {},
     onShuffleToggle: () -> Unit = {},
     onRepeatToggle: () -> Unit = {},
@@ -619,7 +620,8 @@ fun NowPlayingScreen(
                             isFullBleed = isFullBleed,
                             isGlassEnabled = isGlassEnabled,
                             isLight = isLight,
-                            accentColor = animatedSongAccent
+                            accentColor = animatedSongAccent,
+                            onClick = { onCoverClick() }
                         )
                         val outgoingOffset = if (autoSlideDirection == 1) {
                             autoSlideOffset.value - slideDist
@@ -669,7 +671,12 @@ fun NowPlayingScreen(
                             isFullBleed = isFullBleed,
                             isGlassEnabled = isGlassEnabled,
                             isLight = isLight,
-                            accentColor = animatedSongAccent
+                            accentColor = animatedSongAccent,
+                            onClick = {
+                                if (!isUserDragging && abs(dragOffsetX.value) < 5f) {
+                                    onCoverClick()
+                                }
+                            }
                         )
                     }
                 }
@@ -812,7 +819,16 @@ fun NowPlayingScreen(
                 val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val headerOffset = if (headerText != null) 25.dp else 0.dp
                 val coverSpacerHeight = (screenWidth * 1.05f - statusBarTop - 18.dp - headerOffset).coerceAtLeast(100.dp)
-                Spacer(modifier = Modifier.height(coverSpacerHeight))
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(coverSpacerHeight)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onCoverClick
+                        )
+                )
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
@@ -1585,8 +1601,17 @@ private fun NowPlayingCoverCard(
     isGlassEnabled: Boolean = false,
     isLight: Boolean = false,
     accentColor: Color = Color.Transparent,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val clickableModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onClick
+        )
+    } else Modifier
+
     val cardModifier = if (isFullBleed) {
         modifier
             .fillMaxSize()
@@ -1595,6 +1620,7 @@ private fun NowPlayingCoverCard(
                 this.scaleX = 1.0f
                 this.scaleY = 1.0f
             }
+            .then(clickableModifier)
             .background(
                 if (bitmap == null) {
                     Brush.verticalGradient(
@@ -1636,6 +1662,7 @@ private fun NowPlayingCoverCard(
                 spotColor = if (isGlassEnabled) accentColor.copy(alpha = 0.35f) else Color.Black
             )
             .clip(RoundedCornerShape(20.dp))
+            .then(clickableModifier)
             .background(KanaTheme.colors.surfaceElevated)
             .then(glassCardBorder)
     }

@@ -78,6 +78,15 @@ import com.kana.settings.AppearanceMode
 import java.util.Locale
 import com.kana.ui.theme.KanaTheme
 
+sealed class PlaybackOrigin {
+    object None : PlaybackOrigin()
+    data class FromAlbum(val album: Album) : PlaybackOrigin()
+    data class FromPlaylist(val playlist: CustomPlaylist) : PlaybackOrigin()
+    data class FromArtist(val artistName: String) : PlaybackOrigin()
+    data class FromGenre(val genreName: String) : PlaybackOrigin()
+    data class FromFolder(val folderName: String) : PlaybackOrigin()
+}
+
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -199,6 +208,7 @@ class MainActivity : ComponentActivity() {
             var showQueue by remember { mutableStateOf(false) }
             var showOutput by remember { mutableStateOf(false) }
             var selectedAlbum by remember { mutableStateOf<Album?>(null) }
+            var playbackOrigin by remember { mutableStateOf<PlaybackOrigin>(PlaybackOrigin.None) }
             val currentQueue by playerController.currentQueue.collectAsStateWithLifecycle()
             var songForActionSheet by remember { mutableStateOf<Song?>(null) }
             var actionSheetPlaylistContext by remember { mutableStateOf<String?>(null) }
@@ -257,6 +267,10 @@ class MainActivity : ComponentActivity() {
                 list: List<Song>,
                 startIndex: Int,
                 sourcePlaylist: CustomPlaylist? = null,
+                sourceAlbum: Album? = null,
+                sourceArtist: String? = null,
+                sourceGenre: String? = null,
+                sourceFolder: String? = null,
                 startWithShuffle: Boolean = false
             ) {
                 if (list.isEmpty()) return
@@ -271,8 +285,22 @@ class MainActivity : ComponentActivity() {
                 if (sourcePlaylist != null) {
                     activePlaylistId = sourcePlaylist.id
                     playlistRepo.setLastPlayedPlaylistId(sourcePlaylist.id)
+                    playbackOrigin = PlaybackOrigin.FromPlaylist(sourcePlaylist)
+                } else if (sourceAlbum != null) {
+                    activePlaylistId = null
+                    playbackOrigin = PlaybackOrigin.FromAlbum(sourceAlbum)
+                } else if (sourceArtist != null) {
+                    activePlaylistId = null
+                    playbackOrigin = PlaybackOrigin.FromArtist(sourceArtist)
+                } else if (sourceGenre != null) {
+                    activePlaylistId = null
+                    playbackOrigin = PlaybackOrigin.FromGenre(sourceGenre)
+                } else if (sourceFolder != null) {
+                    activePlaylistId = null
+                    playbackOrigin = PlaybackOrigin.FromFolder(sourceFolder)
                 } else {
                     activePlaylistId = null
+                    playbackOrigin = PlaybackOrigin.None
                 }
                 val targetIdx = list.indexOf(targetSong).coerceAtLeast(0)
                 playerController.playSongList(list, targetIdx, startWithShuffle = startWithShuffle)
@@ -472,7 +500,13 @@ class MainActivity : ComponentActivity() {
                             playSongList(songs, index)
                         },
                         onPlaySongList = { list, index, startWithShuffle ->
-                            playSongList(list, index, startWithShuffle = startWithShuffle)
+                            val currentSub = librarySubView
+                            when (currentSub) {
+                                is LibrarySubView.ArtistDetail -> playSongList(list, index, sourceArtist = currentSub.artistName, startWithShuffle = startWithShuffle)
+                                is LibrarySubView.GenreDetail -> playSongList(list, index, sourceGenre = currentSub.genreName, startWithShuffle = startWithShuffle)
+                                is LibrarySubView.FolderDetail -> playSongList(list, index, sourceFolder = currentSub.folderName, startWithShuffle = startWithShuffle)
+                                else -> playSongList(list, index, startWithShuffle = startWithShuffle)
+                            }
                         },
                         onPlaySongListWithPlaylist = { list, index, sourcePl, startWithShuffle ->
                             playSongList(list, index, sourcePlaylist = sourcePl, startWithShuffle = startWithShuffle)
@@ -557,13 +591,13 @@ class MainActivity : ComponentActivity() {
                                 thumbnailLoader = thumbnailLoader,
                                 isGlassEnabled = isGlassEnabled,
                                 onSongClick = { idx: Int, _: Song ->
-                                    playSongList(album.songs, idx)
+                                    playSongList(album.songs, idx, sourceAlbum = album)
                                 },
                                 onPlayAll = {
-                                    playSongList(album.songs, 0)
+                                    playSongList(album.songs, 0, sourceAlbum = album)
                                 },
                                 onShuffleAll = {
-                                    playSongList(album.songs, 0, startWithShuffle = true)
+                                    playSongList(album.songs, 0, sourceAlbum = album, startWithShuffle = true)
                                 },
                                 onBackClick = { selectedAlbum = null },
                                 onSongOptions = { song ->
@@ -679,6 +713,46 @@ class MainActivity : ComponentActivity() {
                             onNext = { playerController.seekToNext() },
                             onPrevious = { force -> playerController.seekToPrevious(forcePreviousTrack = force) },
                             onClose = { showNowPlaying = false },
+                            onCoverClick = {
+                                showNowPlaying = false
+                                when (val origin = playbackOrigin) {
+                                    is PlaybackOrigin.FromAlbum -> {
+                                        selectedAlbum = origin.album
+                                        currentTab = MainNavTab.LIBRARY
+                                    }
+                                    is PlaybackOrigin.FromPlaylist -> {
+                                        selectedAlbum = null
+                                        librarySubView = LibrarySubView.PlaylistDetail(origin.playlist)
+                                        currentTab = MainNavTab.LIBRARY
+                                    }
+                                    is PlaybackOrigin.FromArtist -> {
+                                        selectedAlbum = null
+                                        librarySubView = LibrarySubView.ArtistDetail(origin.artistName)
+                                        currentTab = MainNavTab.LIBRARY
+                                    }
+                                    is PlaybackOrigin.FromGenre -> {
+                                        selectedAlbum = null
+                                        librarySubView = LibrarySubView.GenreDetail(origin.genreName)
+                                        currentTab = MainNavTab.LIBRARY
+                                    }
+                                    is PlaybackOrigin.FromFolder -> {
+                                        selectedAlbum = null
+                                        librarySubView = LibrarySubView.FolderDetail(origin.folderName)
+                                        currentTab = MainNavTab.LIBRARY
+                                    }
+                                    is PlaybackOrigin.None -> {
+                                        val currentUri = playerState.mediaUri
+                                        val currentSongObj = songs.find { it.mediaUri == currentUri }
+                                        val matchedAlbum = albums.find {
+                                            (currentSongObj != null && it.id == currentSongObj.albumId) ||
+                                            (currentSongObj != null && it.title.equals(currentSongObj.album, ignoreCase = true))
+                                        }
+                                        if (matchedAlbum != null && selectedAlbum == null && currentTab == MainNavTab.LIBRARY) {
+                                            selectedAlbum = matchedAlbum
+                                        }
+                                    }
+                                }
+                            },
                             onSeekTo = { pos -> playerController.seekTo(pos) },
                             onShuffleToggle = { playerController.toggleShuffle() },
                             onRepeatToggle = { playerController.toggleRepeat() },
