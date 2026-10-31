@@ -48,7 +48,7 @@ class DacChipDetectorTest {
             manufacturer = "FiiO"
         )
         assertNotNull(info)
-        assertEquals("Dual ESS Sabre ES9069Q + THX AAA 78+", info?.chipName)
+        assertEquals("Dual ESS Sabre ES9069Q + Dual THX AAA 78+", info?.chipName)
     }
 
     @Test
