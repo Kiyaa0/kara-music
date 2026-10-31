@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -172,7 +173,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val animatedSongAccent by animateColorAsState(
-                targetValue = if (isGlassEnabled) currentSongAccent else defaultAccent,
+                targetValue = currentSongAccent,
                 animationSpec = tween(durationMillis = 350),
                 label = "MainSongAccent"
             )
@@ -189,6 +190,39 @@ class MainActivity : ComponentActivity() {
                     playCounts.entries
                         .sortedByDescending { it.value }
                         .mapNotNull { songMap[it.key] }
+                }
+            }
+
+            val favoritePlaylist = remember(customPlaylists) {
+                customPlaylists.find { it.name.equals("Favorit", ignoreCase = true) || it.name.equals("Favorites", ignoreCase = true) }
+            }
+
+            val isCurrentSongFavorited = remember(favoritePlaylist, playerState.mediaUri) {
+                val uriStr = playerState.mediaUri?.toString()
+                if (uriStr != null && favoritePlaylist != null) {
+                    favoritePlaylist.songUris.contains(uriStr)
+                } else false
+            }
+
+            val toggleFavoriteSong: (Song?) -> Unit = { targetSong ->
+                val songUri = targetSong?.mediaUri?.toString() ?: playerState.mediaUri?.toString()
+                val songTitle = targetSong?.title ?: playerState.currentItemTitle ?: "Lagu"
+                if (songUri != null) {
+                    val currentFav = customPlaylists.find { it.name.equals("Favorit", ignoreCase = true) || it.name.equals("Favorites", ignoreCase = true) }
+                    if (currentFav != null) {
+                        val isFav = currentFav.songUris.contains(songUri)
+                        if (isFav) {
+                            playlistRepo.removeSongFromPlaylist(currentFav.id, songUri)
+                            Toast.makeText(this@MainActivity, "\"$songTitle\" dihapus dari Favorit", Toast.LENGTH_SHORT).show()
+                        } else {
+                            playlistRepo.addSongToPlaylist(currentFav.id, songUri)
+                            Toast.makeText(this@MainActivity, "\"$songTitle\" ditambahkan ke Favorit", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        val newFav = playlistRepo.createPlaylist("Favorit")
+                        playlistRepo.addSongToPlaylist(newFav.id, songUri)
+                        Toast.makeText(this@MainActivity, "\"$songTitle\" ditambahkan ke Favorit", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
 
@@ -253,7 +287,7 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(playerState.errorMessage) {
                 playerState.errorMessage?.let { msg ->
-                    android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
                     playerController.clearError()
                 }
             }
@@ -564,10 +598,10 @@ class MainActivity : ComponentActivity() {
                         },
                         onSwipeToQueue = { song ->
                             playerController.addToQueue(song)
-                            android.widget.Toast.makeText(
+                            Toast.makeText(
                                 this@MainActivity,
                                 getString(R.string.added_to_queue, song.title),
-                                android.widget.Toast.LENGTH_SHORT
+                                Toast.LENGTH_SHORT
                             ).show()
                         }
                     )
@@ -619,10 +653,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onSwipeToQueue = { song ->
                                     playerController.addToQueue(song)
-                                    android.widget.Toast.makeText(
+                                    Toast.makeText(
                                         this@MainActivity,
                                         getString(R.string.added_to_queue, song.title),
-                                        android.widget.Toast.LENGTH_SHORT
+                                        Toast.LENGTH_SHORT
                                     ).show()
                                 }
                             )
@@ -682,7 +716,9 @@ class MainActivity : ComponentActivity() {
                             onPlayPause = { playerController.playPause() },
                             onNext = { playerController.seekToNext() },
                             onPrevious = { playerController.seekToPrevious(forcePreviousTrack = true) },
-                            onMiniPlayerClick = { showNowPlaying = true }
+                            onMiniPlayerClick = { showNowPlaying = true },
+                            isFavorited = isCurrentSongFavorited,
+                            onToggleFavorite = { toggleFavoriteSong(null) }
                         )
                     }
 
@@ -778,7 +814,12 @@ class MainActivity : ComponentActivity() {
                             appearanceMode = mode,
                             safeVolumeEnabled = safeVolumeEnabled,
                             fullCoverArtEnabled = fullCoverArtEnabled,
-                            isGlassEnabled = isGlassEnabled
+                            isGlassEnabled = isGlassEnabled,
+                            isFavorited = isCurrentSongFavorited,
+                            onToggleFavorite = { toggleFavoriteSong(null) },
+                            onSetSleepTimer = { playerController.startSleepTimer(it) },
+                            onAddSleepTimerMinutes = { playerController.addSleepTimerMinutes(it) },
+                            onCancelSleepTimer = { playerController.cancelSleepTimer() }
                         )
                     }
 

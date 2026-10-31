@@ -23,6 +23,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +99,8 @@ import com.kana.ui.components.CoverArt
 import com.kana.ui.components.KanaSlider
 import com.kana.ui.components.StatusChip
 import com.kana.ui.components.TransportButton
+import com.kana.ui.settings.SleepTimerModalSheet
+import com.kana.ui.theme.ADAPTIVE_BLUR_DP
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.ColorUtils
 import com.kana.util.TimeFormat
@@ -128,6 +131,11 @@ fun NowPlayingScreen(
     safeVolumeEnabled: Boolean = true,
     fullCoverArtEnabled: Boolean = false,
     isGlassEnabled: Boolean = false,
+    isFavorited: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
+    onSetSleepTimer: (Int) -> Unit = {},
+    onAddSleepTimerMinutes: (Int) -> Unit = {},
+    onCancelSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -138,6 +146,7 @@ fun NowPlayingScreen(
     var maxVolume by remember {
         mutableIntStateOf(audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1))
     }
+    var showSleepTimerSheet by remember { mutableStateOf(false) }
 
     val safeLimit = remember(maxVolume, safeVolumeEnabled) {
         if (safeVolumeEnabled) (maxVolume * 0.75f).roundToInt().coerceAtLeast(1) else maxVolume
@@ -370,10 +379,18 @@ fun NowPlayingScreen(
         }
     }
     val animatedSongAccent by animateColorAsState(
-        targetValue = if (isGlassEnabled) songAccent else defaultAccent,
+        targetValue = songAccent,
         animationSpec = tween(durationMillis = 350),
         label = "NowPlayingSongAccent"
     )
+
+    val baseScrim = remember(coverBitmap) {
+        if (coverBitmap != null) {
+            (ColorUtils.ensureContrast(coverBitmap) * 0.65f).coerceIn(0.15f, 0.45f)
+        } else {
+            0.20f
+        }
+    }
 
     val nowPlayingBackgroundModifier = if (isGlassEnabled) {
         val baseTop = if (isLight) Color(0xFFF7F8FD) else Color(0xFF10121D)
@@ -478,12 +495,70 @@ fun NowPlayingScreen(
                 )
             }
     ) {
-        // --- Layer 1 & 2: Background (Bersih tanpa cover blur di music player) ---
+        // --- Layer 1 & 2: Vibrant Blurred Album Art Background ---
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(nowPlayingBackgroundModifier)
         ) {
+            if (!fullCoverArtEnabled) {
+                Crossfade(
+                    targetState = coverBitmap,
+                    animationSpec = tween(durationMillis = 600),
+                    label = "AlbumArtBackgroundCrossfade",
+                    modifier = Modifier.fillMaxSize()
+                ) { bmp ->
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = 1.35f
+                                    scaleY = 1.35f
+                                    alpha = if (isGlassEnabled) 0.45f else 0.98f
+                                }
+                                .blur(if (isGlassEnabled) 36.dp else ADAPTIVE_BLUR_DP)
+                        )
+                    }
+                }
+
+                // Scrim overlay
+                val scrimColors = if (isGlassEnabled) {
+                    if (isLight) {
+                        listOf(
+                            Color.White.copy(alpha = 0.50f),
+                            Color.White.copy(alpha = 0.72f)
+                        )
+                    } else {
+                        listOf(
+                            Color.Black.copy(alpha = 0.30f),
+                            Color.Black.copy(alpha = 0.55f)
+                        )
+                    }
+                } else {
+                    if (isLight) {
+                        listOf(
+                            Color.White.copy(alpha = 0.38f),
+                            Color.White.copy(alpha = 0.58f)
+                        )
+                    } else {
+                        listOf(
+                            Color.Black.copy(alpha = (baseScrim - 0.05f).coerceAtLeast(0.15f)),
+                            Color.Black.copy(alpha = (baseScrim + 0.10f).coerceAtMost(0.48f))
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(colors = scrimColors))
+                )
+            }
+
             // Authentic Frosted Glass Diagonal Specular Sheen & Glare Overlay
             if (isGlassEnabled) {
                 Box(
@@ -866,12 +941,62 @@ fun NowPlayingScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Quick Favorite Button (Individual song)
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .shadow(
+                                elevation = if (isGlassEnabled) 3.dp else 0.dp,
+                                shape = CircleShape,
+                                spotColor = if (isFavorited) Color(0xFFEF4444).copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.15f)
+                            )
+                            .clip(CircleShape)
+                            .then(
+                                if (isGlassEnabled) {
+                                    Modifier.border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = if (isLight) 0.80f else 0.35f),
+                                                (if (isFavorited) Color(0xFFEF4444) else animatedSongAccent).copy(alpha = 0.35f)
+                                            )
+                                        ),
+                                        shape = CircleShape
+                                    )
+                                } else Modifier
+                            )
+                            .background(
+                                if (isGlassEnabled) {
+                                    if (isFavorited) {
+                                        Color(0xFFEF4444).copy(alpha = if (isLight) 0.16f else 0.25f)
+                                    } else {
+                                        if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
+                                    }
+                                } else {
+                                    if (isFavorited) Color(0xFFEF4444).copy(alpha = 0.15f) else animatedSongAccent.copy(alpha = 0.15f)
+                                }
+                            )
+                            .clickable { onToggleFavorite() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                            ),
+                            contentDescription = if (isFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
+                            tint = if (isFavorited) Color(0xFFEF4444) else animatedSongAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     // Song Details / Audio Info circular button (3-dots button)
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .shadow(
                                 elevation = if (isGlassEnabled) 3.dp else 0.dp,
                                 shape = CircleShape,
@@ -896,7 +1021,7 @@ fun NowPlayingScreen(
                                 if (isGlassEnabled) {
                                     if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
                                 } else {
-                                    KanaTheme.colors.accent.copy(alpha = 0.15f)
+                                    animatedSongAccent.copy(alpha = 0.15f)
                                 }
                             )
                             .clickable { onOpenSongInfo() },
@@ -905,7 +1030,7 @@ fun NowPlayingScreen(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_more_vert),
                             contentDescription = "Song Details and Audio Info",
-                            tint = if (isGlassEnabled) animatedSongAccent else KanaTheme.colors.accent,
+                            tint = animatedSongAccent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1534,15 +1659,17 @@ fun NowPlayingScreen(
                 ) {
                     val isLyricsSynced = (lyricsState as? LyricsUiState.Success)?.lyrics?.isSynced == true
                     val isOutputDac = outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard
+                    val isSleepTimerActive = (playerUiState.sleepTimerRemainingSeconds ?: 0L) > 0L || playerUiState.sleepTimerRemainingSeconds == -1L
                     val dockInactiveTint = if (isGlassEnabled) {
                         if (isLight) animatedSongAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.65f)
                     } else {
                         if (isLight) Color(0xFF4C5065) else Color.White.copy(alpha = 0.70f)
                     }
 
+                    // 1. Lyrics
                     IconButton(
                         onClick = {
-                            if (isGlassEnabled) triggerGlassWave(0.20f)
+                            if (isGlassEnabled) triggerGlassWave(0.12f)
                             onOpenLyrics()
                         },
                         modifier = Modifier.size(46.dp)
@@ -1555,9 +1682,10 @@ fun NowPlayingScreen(
                         )
                     }
 
+                    // 2. Output Device
                     IconButton(
                         onClick = {
-                            if (isGlassEnabled) triggerGlassWave(0.50f)
+                            if (isGlassEnabled) triggerGlassWave(0.38f)
                             onOpenOutput()
                         },
                         modifier = Modifier.size(46.dp)
@@ -1572,9 +1700,37 @@ fun NowPlayingScreen(
                         )
                     }
 
+                    // 3. Sleep Timer (Pindahan dari Settings ke Now Playing)
                     IconButton(
                         onClick = {
-                            if (isGlassEnabled) triggerGlassWave(0.80f)
+                            if (isGlassEnabled) triggerGlassWave(0.62f)
+                            showSleepTimerSheet = true
+                        },
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_timer),
+                                contentDescription = "Pengatur Waktu Tidur",
+                                tint = if (isSleepTimerActive) animatedSongAccent else dockInactiveTint,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            if (isSleepTimerActive) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(animatedSongAccent)
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Queue
+                    IconButton(
+                        onClick = {
+                            if (isGlassEnabled) triggerGlassWave(0.88f)
                             onOpenQueue()
                         },
                         modifier = Modifier.size(46.dp)
@@ -1588,6 +1744,17 @@ fun NowPlayingScreen(
                     }
                 }
             }
+        }
+
+        if (showSleepTimerSheet) {
+            SleepTimerModalSheet(
+                remainingSeconds = playerUiState.sleepTimerRemainingSeconds,
+                totalMinutes = playerUiState.sleepTimerTotalMinutes,
+                onSetTimer = onSetSleepTimer,
+                onAddMinutes = onAddSleepTimerMinutes,
+                onCancelTimer = onCancelSleepTimer,
+                onDismissRequest = { showSleepTimerSheet = false }
+            )
         }
     }
 }
