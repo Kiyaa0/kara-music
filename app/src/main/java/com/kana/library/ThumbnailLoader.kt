@@ -28,6 +28,11 @@ class ThumbnailLoader(private val context: Context) {
     fun getCachedThumbnail(uri: Uri?, sizeDp: Int = 160): Bitmap? {
         if (uri == null) return null
         return memoryCache.get("${uri}_$sizeDp")
+            ?: memoryCache.get("${uri}_320")
+            ?: memoryCache.get("${uri}_160")
+            ?: memoryCache.get("${uri}_240")
+            ?: memoryCache.get("${uri}_360")
+            ?: memoryCache.get("${uri}_48")
     }
 
     fun isFailed(uri: Uri?, sizeDp: Int = 160): Boolean {
@@ -74,7 +79,25 @@ class ThumbnailLoader(private val context: Context) {
                 }
             }
 
-            // 2. Fallback: Ekstrak cover art langsung dari audio file (ID3/FLAC/MP4 tags)
+            // 2. Fallback: Ekstrak via openInputStream jika URI bertipe file/content gambar langsung
+            if (bitmap == null && (uri.scheme == "content" || uri.scheme == "file")) {
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val rawBitmap = BitmapFactory.decodeStream(stream)
+                        if (rawBitmap != null) {
+                            bitmap = if (rawBitmap.width > sizePx * 2 || rawBitmap.height > sizePx * 2) {
+                                Bitmap.createScaledBitmap(rawBitmap, sizePx, sizePx, true).also {
+                                    if (it != rawBitmap) rawBitmap.recycle()
+                                }
+                            } else {
+                                rawBitmap
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+
+            // 3. Fallback: Ekstrak cover art langsung dari audio file (ID3/FLAC/MP4 tags)
             if (bitmap == null) {
                 try {
                     val retriever = MediaMetadataRetriever()

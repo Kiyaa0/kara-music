@@ -361,6 +361,7 @@ class PlayerController(
                 MediaMetadata.Builder()
                     .setTitle(title ?: uri.lastPathSegment)
                     .setArtist(artist)
+                    .setArtworkUri(uri)
                     .build()
             )
             .build()
@@ -373,6 +374,7 @@ class PlayerController(
     }
 
     private fun toMediaItem(song: Song): MediaItem {
+        val artUri = song.artworkUri ?: song.mediaUri
         return MediaItem.Builder()
             .setMediaId(song.id.toString())
             .setUri(song.mediaUri)
@@ -381,7 +383,7 @@ class PlayerController(
                     .setTitle(song.title)
                     .setArtist(song.artist)
                     .setAlbumTitle(song.album)
-                    .setArtworkUri(song.artworkUri)
+                    .setArtworkUri(artUri)
                     .setIsPlayable(true)
                     .setIsBrowsable(false)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)

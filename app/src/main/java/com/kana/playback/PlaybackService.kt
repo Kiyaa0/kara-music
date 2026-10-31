@@ -93,6 +93,14 @@ class PlaybackService : MediaLibraryService() {
                             }
                         }
                     }
+                    // Preload artwork into thumbnail cache immediately so notification and MediaSession can display it without delay
+                    val artUri = mediaItem.mediaMetadata.artworkUri ?: uri
+                    val loader = app?.container?.thumbnailLoader
+                    if (loader != null) {
+                        serviceScope.launch(Dispatchers.IO) {
+                            loader.loadThumbnail(artUri, sizeDp = 320)
+                        }
+                    }
                 }
             }
 
@@ -187,7 +195,7 @@ class PlaybackService : MediaLibraryService() {
                                     MediaMetadata.Builder()
                                         .setTitle(album.title)
                                         .setArtist(album.artist)
-                                        .setArtworkUri(album.artworkUri)
+                                        .setArtworkUri(album.artworkUri ?: album.songs.firstOrNull()?.mediaUri)
                                         .setIsBrowsable(true)
                                         .setIsPlayable(false)
                                         .setMediaType(MediaMetadata.MEDIA_TYPE_ALBUM)
@@ -361,11 +369,20 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        val thumbnailLoader = (application as? KanaApp)?.container?.thumbnailLoader ?: com.kana.library.ThumbnailLoader(this)
+        val bitmapLoader = KanaBitmapLoader(thumbnailLoader)
+
+        val notificationProvider = androidx.media3.session.DefaultMediaNotificationProvider.Builder(this)
+            .build()
+        setMediaNotificationProvider(notificationProvider)
+
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, libraryCallback)
+            .setBitmapLoader(bitmapLoader)
             .build()
     }
 
     private fun songToMediaItem(song: Song): MediaItem {
+        val artUri = song.artworkUri ?: song.mediaUri
         return MediaItem.Builder()
             .setMediaId("song_${song.id}")
             .setUri(song.mediaUri)
@@ -374,7 +391,7 @@ class PlaybackService : MediaLibraryService() {
                     .setTitle(song.title)
                     .setArtist(song.artist)
                     .setAlbumTitle(song.album)
-                    .setArtworkUri(song.artworkUri)
+                    .setArtworkUri(artUri)
                     .setIsPlayable(true)
                     .setIsBrowsable(false)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
