@@ -11,6 +11,7 @@ data class KanaSpacing(
     val s8: Dp = 8.dp,
     val s12: Dp = 12.dp,
     val s16: Dp = 16.dp,
+    val s20: Dp = 20.dp,
     val s24: Dp = 24.dp,
     val s32: Dp = 32.dp,
     val s48: Dp = 48.dp,

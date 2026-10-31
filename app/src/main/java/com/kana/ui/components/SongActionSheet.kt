@@ -92,6 +92,29 @@ fun SongActionSheet(
         customPlaylists.filter { it.songUris.contains(uriStr) }
     }
 
+    val favoritePlaylist = remember(customPlaylists) {
+        customPlaylists.find { it.name.equals("Favorit", ignoreCase = true) || it.name.equals("Favorites", ignoreCase = true) }
+    }
+    val isSongFavorited = remember(song, favoritePlaylist) {
+        val uriStr = song.mediaUri.toString()
+        favoritePlaylist?.songUris?.contains(uriStr) == true
+    }
+
+    val toggleFavorite: () -> Unit = {
+        val uriStr = song.mediaUri.toString()
+        if (isSongFavorited) {
+            favoritePlaylist?.id?.let { onRemoveSongFromPlaylist(it, uriStr) }
+            Toast.makeText(context, "\"${song.title}\" dihapus dari Favorit", Toast.LENGTH_SHORT).show()
+        } else {
+            if (favoritePlaylist != null) {
+                onAddSongToPlaylist(favoritePlaylist.id, uriStr)
+            } else {
+                onCreatePlaylist("Favorit")
+            }
+            Toast.makeText(context, "\"${song.title}\" ditambahkan ke Favorit", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -143,6 +166,20 @@ fun SongActionSheet(
                         color = KanaTheme.colors.accent
                     )
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                IconButton(
+                    onClick = { toggleFavorite() },
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = if (isSongFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                        contentDescription = if (isSongFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
+                        tint = if (isSongFavorited) Color(0xFFEF4444) else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.8f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -186,6 +223,17 @@ fun SongActionSheet(
                         context.getString(R.string.played_next, song.title),
                         Toast.LENGTH_SHORT
                     ).show()
+                    onDismissRequest()
+                }
+            )
+
+            // 3. Tambahkan ke / Hapus dari Favorit (Single Track)
+            ActionRowItem(
+                iconRes = if (isSongFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
+                title = if (isSongFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
+                iconTint = if (isSongFavorited) Color(0xFFEF4444) else KanaTheme.colors.accent,
+                onClick = {
+                    toggleFavorite()
                     onDismissRequest()
                 }
             )

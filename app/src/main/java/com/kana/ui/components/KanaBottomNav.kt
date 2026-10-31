@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -65,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.library.ThumbnailLoader
-import com.kana.ui.components.CoverArt
 import com.kana.ui.theme.KanaTheme
 import kotlinx.coroutines.launch
 
@@ -105,6 +105,8 @@ fun KanaBottomNav(
     onNext: () -> Unit = {},
     onPrevious: () -> Unit = {},
     onMiniPlayerClick: () -> Unit = {},
+    isFavorited: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val navShape = RoundedCornerShape(32.dp)
@@ -415,11 +417,25 @@ fun KanaBottomNav(
                         )
                     }
 
-                    // Kontrol Play/Pause & Next di kanan
+                    // Kontrol Favorit, Play/Pause & Next di kanan
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        IconButton(
+                            onClick = onToggleFavorite,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                                contentDescription = if (isFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
+                                tint = if (isFavorited) Color(0xFFEF4444) else (
+                                    if (isGlassEnabled) songAccent.copy(alpha = 0.85f) else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.85f)
+                                ),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
                         IconButton(
                             onClick = onPlayPause,
                             modifier = Modifier.size(38.dp)

@@ -695,7 +695,7 @@ fun SleepTimerModalSheet(
 ) {
     BaseSettingsModalSheet(
         title = "Pengatur Waktu Tidur",
-        iconRes = R.drawable.ic_repeat,
+        iconRes = R.drawable.ic_timer,
         onDismissRequest = onDismissRequest
     ) {
         if (remainingSeconds != null && remainingSeconds > 0) {

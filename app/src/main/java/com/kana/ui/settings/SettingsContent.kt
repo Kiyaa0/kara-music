@@ -73,7 +73,6 @@ fun SettingsContent(
     var showSettingsEditorSheet by remember { mutableStateOf(false) }
     var showDeveloperSheet by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
-    var showSleepTimerSheet by remember { mutableStateOf(false) }
 
     var bitPerfectToggle by remember { mutableStateOf(true) }
 
@@ -202,26 +201,6 @@ fun SettingsContent(
                 badgeText = "Hi-Res",
                 onClick = { showDeveloperSheet = true }
             )
-
-            SettingDivider()
-
-            // Pengatur Waktu Tidur (Sleep Timer)
-            val sleepBadge = when {
-                sleepTimerRemainingSeconds != null && sleepTimerRemainingSeconds > 0 -> {
-                    val m = sleepTimerRemainingSeconds / 60
-                    val s = sleepTimerRemainingSeconds % 60
-                    String.format("%02d:%02d", m, s)
-                }
-                sleepTimerRemainingSeconds == -1L -> "Akhir Lagu"
-                else -> null
-            }
-            SettingMenuItem(
-                title = "Pengatur Waktu Tidur",
-                subtitle = if (sleepBadge != null) "Otomatis berhenti dalam $sleepBadge (fade out halus)" else "Atur waktu berhenti otomatis (15 - 60 menit)",
-                iconRes = R.drawable.ic_repeat,
-                badgeText = sleepBadge ?: "Mati",
-                onClick = { showSleepTimerSheet = true }
-            )
         }
 
         // ==========================================
@@ -271,17 +250,6 @@ fun SettingsContent(
                 showLanguageSheet = false
             },
             onDismissRequest = { showLanguageSheet = false }
-        )
-    }
-
-    if (showSleepTimerSheet) {
-        SleepTimerModalSheet(
-            remainingSeconds = sleepTimerRemainingSeconds,
-            totalMinutes = sleepTimerTotalMinutes,
-            onSetTimer = onSetSleepTimer,
-            onAddMinutes = onAddSleepTimerMinutes,
-            onCancelTimer = onCancelSleepTimer,
-            onDismissRequest = { showSleepTimerSheet = false }
         )
     }
 

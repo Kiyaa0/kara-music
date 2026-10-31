@@ -1286,7 +1286,9 @@ private fun PlaylistsView(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        item {
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
         // Section: Custom Playlists (Playlist Kustom)
         item {
