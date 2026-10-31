@@ -463,7 +463,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                 )
 
-                                // 5. Bottom Grounding Scrim (Menjaga area bawah tetap gelap pekat & bersih seperti referensi)
+                                // 5. Bottom Grounding Scrim (Menjaga area bawah tetap proporsional & bersih dengan transparansi kaca)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -472,8 +472,8 @@ class MainActivity : ComponentActivity() {
                                                 colorStops = arrayOf(
                                                     0.00f to Color.Transparent,
                                                     0.50f to Color.Transparent,
-                                                    0.82f to (if (isLightMode) Color(0xFFE9EDF5).copy(alpha = 0.35f) else Color(0xFF07080C).copy(alpha = 0.50f)),
-                                                    1.00f to (if (isLightMode) Color(0xFFE9EDF5).copy(alpha = 0.65f) else Color(0xFF07080C).copy(alpha = 0.75f))
+                                                    0.82f to (if (isLightMode) Color(0xFFE9EDF5).copy(alpha = 0.12f) else Color(0xFF07080C).copy(alpha = 0.25f)),
+                                                    1.00f to (if (isLightMode) Color(0xFFE9EDF5).copy(alpha = 0.25f) else Color(0xFF07080C).copy(alpha = 0.38f))
                                                 )
                                             )
                                         )
@@ -706,6 +706,7 @@ class MainActivity : ComponentActivity() {
                             },
                             isGlassEnabled = isGlassEnabled,
                             songAccent = animatedSongAccent,
+                            backgroundCoverBitmap = currentSongCoverBitmap,
                             hasTrack = playerState.mediaUri != null,
                             trackTitle = playerState.currentItemTitle,
                             trackArtist = playerState.currentItemArtist,
