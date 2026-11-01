@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import com.kana.audio.BitPerfectManager
 import com.kana.audio.FileFormatProbe
+import com.kana.audio.ReplayGainExtractor
+import com.kana.audio.ReplayGainInfo
 import com.kana.library.Song
 import com.kana.settings.SettingsRepository
 import com.kana.widget.KanaWidgetProvider
@@ -97,7 +99,24 @@ class PlayerController(
             audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
             _uiState.update { it.copy(isUsbDacConnected = checkUsbDacConnected()) }
         } catch (_: Exception) {}
+        observeSettingsChanges()
         connect()
+    }
+
+    private fun observeSettingsChanges() {
+        val repo = settingsRepository ?: return
+        scope.launch {
+            repo.replayGainEnabled.collect { applyReplayGainVolume() }
+        }
+        scope.launch {
+            repo.replayGainMode.collect { applyReplayGainVolume() }
+        }
+        scope.launch {
+            repo.replayGainPreAmpDb.collect { applyReplayGainVolume() }
+        }
+        scope.launch {
+            repo.replayGainPreventClipping.collect { applyReplayGainVolume() }
+        }
     }
 
     private fun connect() {
@@ -159,6 +178,7 @@ class PlayerController(
                 updateUiState(controller)
                 val uri = mediaItem?.localConfiguration?.uri
                 probeAndApplyBitPerfect(uri)
+                probeAndApplyReplayGain(uri)
                 extractAndSetAudioFormat(controller.currentTracks, uri)
                 if (sleepAtEndOfSong && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     pause()
@@ -415,8 +435,45 @@ class PlayerController(
         }
     }
 
+    var currentReplayGainInfo: ReplayGainInfo? = null
+        private set
+
+    fun probeAndApplyReplayGain(uri: Uri?) {
+        if (uri == null) {
+            currentReplayGainInfo = null
+            replayGainMultiplier = 1.0f
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val info = ReplayGainExtractor.extract(context, uri)
+            currentReplayGainInfo = info
+            withContext(Dispatchers.Main) {
+                applyReplayGainVolume()
+            }
+        }
+    }
+
+    fun applyReplayGainVolume() {
+        val repo = settingsRepository
+        val isEnabled = repo?.replayGainEnabled?.value ?: false
+        val info = currentReplayGainInfo
+        if (!isEnabled || info == null || !info.hasReplayGain) {
+            replayGainMultiplier = 1.0f
+        } else {
+            val mode = repo.replayGainMode.value
+            val preAmp = repo.replayGainPreAmpDb.value
+            val preventClipping = repo.replayGainPreventClipping.value
+            replayGainMultiplier = info.computeVolumeScale(mode, preAmp, preventClipping)
+        }
+        val controller = mediaController ?: return
+        if (!isCrossfadingOut && (fadeJob == null || !fadeJob!!.isActive)) {
+            controller.volume = effectiveTargetVolume()
+        }
+    }
+
     fun playSingleMedia(uri: Uri, title: String? = null, artist: String? = null) {
         probeAndApplyBitPerfect(uri)
+        probeAndApplyReplayGain(uri)
         val controller = mediaController ?: return
         val mediaItem = MediaItem.Builder()
             .setUri(uri)
@@ -475,6 +532,7 @@ class PlayerController(
         val currentRepeat = _uiState.value.repeatMode
         val selectedSong = songs[validIndex]
         probeAndApplyBitPerfect(selectedSong.mediaUri)
+        probeAndApplyReplayGain(selectedSong.mediaUri)
         _uiState.update { current ->
             current.copy(
                 currentItemTitle = selectedSong.title,
