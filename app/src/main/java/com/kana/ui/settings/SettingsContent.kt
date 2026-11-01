@@ -67,6 +67,7 @@ fun SettingsContent(
     isGlassEnabled: Boolean = false,
     onToggleGlass: (Boolean) -> Unit = {},
     onOpenAppearanceMenu: () -> Unit = {},
+    onOpenAudioPlaybackMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showLanguageSheet by remember { mutableStateOf(false) }
@@ -188,6 +189,15 @@ fun SettingsContent(
                 iconRes = R.drawable.ic_usb,
                 badgeText = "Hi-Res",
                 onClick = { showDeveloperSheet = true }
+            )
+
+            SettingDivider()
+
+            // Transisi & Normalisasi Audio (Crossfade, Gapless, ReplayGain)
+            SettingMenuItem(
+                title = "Transisi & Normalisasi Audio",
+                iconRes = R.drawable.ic_equalizer,
+                onClick = onOpenAudioPlaybackMenu
             )
         }
 

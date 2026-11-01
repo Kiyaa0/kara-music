@@ -212,6 +212,97 @@ class SettingsRepository(context: Context) {
         setBlacklistedFolders(current)
     }
 
+    private val _crossfadeEnabled = MutableStateFlow(readInitialCrossfadeEnabled())
+    val crossfadeEnabled: StateFlow<Boolean> = _crossfadeEnabled.asStateFlow()
+
+    private fun readInitialCrossfadeEnabled(): Boolean {
+        return prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
+    }
+
+    fun setCrossfadeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CROSSFADE_ENABLED, enabled).apply()
+        _crossfadeEnabled.value = enabled
+    }
+
+    private val _crossfadeDurationSeconds = MutableStateFlow(readInitialCrossfadeDurationSeconds())
+    val crossfadeDurationSeconds: StateFlow<Int> = _crossfadeDurationSeconds.asStateFlow()
+
+    private fun readInitialCrossfadeDurationSeconds(): Int {
+        return prefs.getInt(KEY_CROSSFADE_DURATION_SECONDS, 4).coerceIn(1, 12)
+    }
+
+    fun setCrossfadeDurationSeconds(seconds: Int) {
+        val coerced = seconds.coerceIn(1, 12)
+        prefs.edit().putInt(KEY_CROSSFADE_DURATION_SECONDS, coerced).apply()
+        _crossfadeDurationSeconds.value = coerced
+    }
+
+    private val _gaplessEnabled = MutableStateFlow(readInitialGaplessEnabled())
+    val gaplessEnabled: StateFlow<Boolean> = _gaplessEnabled.asStateFlow()
+
+    private fun readInitialGaplessEnabled(): Boolean {
+        return prefs.getBoolean(KEY_GAPLESS_ENABLED, true)
+    }
+
+    fun setGaplessEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GAPLESS_ENABLED, enabled).apply()
+        _gaplessEnabled.value = enabled
+    }
+
+    private val _replayGainEnabled = MutableStateFlow(readInitialReplayGainEnabled())
+    val replayGainEnabled: StateFlow<Boolean> = _replayGainEnabled.asStateFlow()
+
+    private fun readInitialReplayGainEnabled(): Boolean {
+        return prefs.getBoolean(KEY_REPLAY_GAIN_ENABLED, false)
+    }
+
+    fun setReplayGainEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REPLAY_GAIN_ENABLED, enabled).apply()
+        _replayGainEnabled.value = enabled
+    }
+
+    private val _replayGainMode = MutableStateFlow(readInitialReplayGainMode())
+    val replayGainMode: StateFlow<ReplayGainMode> = _replayGainMode.asStateFlow()
+
+    private fun readInitialReplayGainMode(): ReplayGainMode {
+        val saved = prefs.getString(KEY_REPLAY_GAIN_MODE, null)
+        return try {
+            if (saved != null) ReplayGainMode.valueOf(saved) else ReplayGainMode.TRACK
+        } catch (_: IllegalArgumentException) {
+            ReplayGainMode.TRACK
+        }
+    }
+
+    fun setReplayGainMode(mode: ReplayGainMode) {
+        prefs.edit().putString(KEY_REPLAY_GAIN_MODE, mode.name).apply()
+        _replayGainMode.value = mode
+    }
+
+    private val _replayGainPreAmpDb = MutableStateFlow(readInitialReplayGainPreAmpDb())
+    val replayGainPreAmpDb: StateFlow<Float> = _replayGainPreAmpDb.asStateFlow()
+
+    private fun readInitialReplayGainPreAmpDb(): Float {
+        return prefs.getFloat(KEY_REPLAY_GAIN_PRE_AMP_DB, 0.0f).coerceIn(-6.0f, 6.0f)
+    }
+
+    fun setReplayGainPreAmpDb(db: Float) {
+        val coerced = db.coerceIn(-6.0f, 6.0f)
+        prefs.edit().putFloat(KEY_REPLAY_GAIN_PRE_AMP_DB, coerced).apply()
+        _replayGainPreAmpDb.value = coerced
+    }
+
+    private val _replayGainPreventClipping = MutableStateFlow(readInitialReplayGainPreventClipping())
+    val replayGainPreventClipping: StateFlow<Boolean> = _replayGainPreventClipping.asStateFlow()
+
+    private fun readInitialReplayGainPreventClipping(): Boolean {
+        return prefs.getBoolean(KEY_REPLAY_GAIN_PREVENT_CLIPPING, true)
+    }
+
+    fun setReplayGainPreventClipping(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REPLAY_GAIN_PREVENT_CLIPPING, enabled).apply()
+        _replayGainPreventClipping.value = enabled
+    }
+
     companion object {
         private const val PREFS_NAME = "kana_settings"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -227,6 +318,13 @@ class SettingsRepository(context: Context) {
         private const val KEY_MIN_DURATION_SECONDS = "min_duration_seconds"
         private const val KEY_FOLDER_BLACKLIST_ENABLED = "folder_blacklist_enabled"
         private const val KEY_BLACKLISTED_FOLDERS = "blacklisted_folders"
+        private const val KEY_CROSSFADE_ENABLED = "crossfade_enabled"
+        private const val KEY_CROSSFADE_DURATION_SECONDS = "crossfade_duration_seconds"
+        private const val KEY_GAPLESS_ENABLED = "gapless_enabled"
+        private const val KEY_REPLAY_GAIN_ENABLED = "replay_gain_enabled"
+        private const val KEY_REPLAY_GAIN_MODE = "replay_gain_mode"
+        private const val KEY_REPLAY_GAIN_PRE_AMP_DB = "replay_gain_pre_amp_db"
+        private const val KEY_REPLAY_GAIN_PREVENT_CLIPPING = "replay_gain_prevent_clipping"
 
         val DEFAULT_BLACKLISTED_FOLDERS = setOf(
             "WhatsApp Audio",

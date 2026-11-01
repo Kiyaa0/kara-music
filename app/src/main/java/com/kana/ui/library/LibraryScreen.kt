@@ -112,6 +112,7 @@ import com.kana.settings.AccentPreset
 import com.kana.settings.MiniPlayerStyle
 import com.kana.settings.NowPlayingCoverStyle
 import com.kana.settings.CornerStyle
+import com.kana.settings.ReplayGainMode
 import com.kana.ui.equalizer.EqualizerScreen
 import com.kana.ui.settings.SettingsView
 
@@ -182,6 +183,20 @@ fun LibraryScreen(
     cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
     onCornerStyleSelected: (CornerStyle) -> Unit = {},
     songAccent: Color = KanaTheme.colors.accent,
+    crossfadeEnabled: Boolean = false,
+    onToggleCrossfade: (Boolean) -> Unit = {},
+    crossfadeDurationSeconds: Int = 4,
+    onChangeCrossfadeDuration: (Int) -> Unit = {},
+    gaplessEnabled: Boolean = true,
+    onToggleGapless: (Boolean) -> Unit = {},
+    replayGainEnabled: Boolean = false,
+    onToggleReplayGain: (Boolean) -> Unit = {},
+    replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
+    onSelectReplayGainMode: (ReplayGainMode) -> Unit = {},
+    replayGainPreAmpDb: Float = 0f,
+    onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
+    replayGainPreventClipping: Boolean = true,
+    onTogglePreventClipping: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     fun playSongs(list: List<Song>, idx: Int, shuffle: Boolean = false) {
@@ -572,7 +587,21 @@ fun LibraryScreen(
                                 onNowPlayingCoverStyleSelected = onNowPlayingCoverStyleSelected,
                                 cornerStyle = cornerStyle,
                                 onCornerStyleSelected = onCornerStyleSelected,
-                                currentSongAccent = songAccent
+                                currentSongAccent = songAccent,
+                                crossfadeEnabled = crossfadeEnabled,
+                                onToggleCrossfade = onToggleCrossfade,
+                                crossfadeDurationSeconds = crossfadeDurationSeconds,
+                                onChangeCrossfadeDuration = onChangeCrossfadeDuration,
+                                gaplessEnabled = gaplessEnabled,
+                                onToggleGapless = onToggleGapless,
+                                replayGainEnabled = replayGainEnabled,
+                                onToggleReplayGain = onToggleReplayGain,
+                                replayGainMode = replayGainMode,
+                                onSelectReplayGainMode = onSelectReplayGainMode,
+                                replayGainPreAmpDb = replayGainPreAmpDb,
+                                onChangeReplayGainPreAmpDb = onChangeReplayGainPreAmpDb,
+                                replayGainPreventClipping = replayGainPreventClipping,
+                                onTogglePreventClipping = onTogglePreventClipping
                             )
                         }
                     }

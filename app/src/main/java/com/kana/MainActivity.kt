@@ -159,6 +159,13 @@ class MainActivity : ComponentActivity() {
             val miniPlayerStyle by settingsRepo.miniPlayerStyle.collectAsStateWithLifecycle()
             val nowPlayingCoverStyle by settingsRepo.nowPlayingCoverStyle.collectAsStateWithLifecycle()
             val cornerStyle by settingsRepo.cornerStyle.collectAsStateWithLifecycle()
+            val crossfadeEnabled by settingsRepo.crossfadeEnabled.collectAsStateWithLifecycle()
+            val crossfadeDurationSeconds by settingsRepo.crossfadeDurationSeconds.collectAsStateWithLifecycle()
+            val gaplessEnabled by settingsRepo.gaplessEnabled.collectAsStateWithLifecycle()
+            val replayGainEnabled by settingsRepo.replayGainEnabled.collectAsStateWithLifecycle()
+            val replayGainMode by settingsRepo.replayGainMode.collectAsStateWithLifecycle()
+            val replayGainPreAmpDb by settingsRepo.replayGainPreAmpDb.collectAsStateWithLifecycle()
+            val replayGainPreventClipping by settingsRepo.replayGainPreventClipping.collectAsStateWithLifecycle()
 
             val defaultAccent = KanaTheme.colors.accent
             val isLightMode = mode == AppearanceMode.LIGHT
@@ -603,6 +610,20 @@ class MainActivity : ComponentActivity() {
                         onLanguageSelected = { newLang ->
                             settingsRepo.setAppLanguage(newLang)
                         },
+                        crossfadeEnabled = crossfadeEnabled,
+                        onToggleCrossfade = { settingsRepo.setCrossfadeEnabled(it) },
+                        crossfadeDurationSeconds = crossfadeDurationSeconds,
+                        onChangeCrossfadeDuration = { settingsRepo.setCrossfadeDurationSeconds(it) },
+                        gaplessEnabled = gaplessEnabled,
+                        onToggleGapless = { settingsRepo.setGaplessEnabled(it) },
+                        replayGainEnabled = replayGainEnabled,
+                        onToggleReplayGain = { settingsRepo.setReplayGainEnabled(it) },
+                        replayGainMode = replayGainMode,
+                        onSelectReplayGainMode = { settingsRepo.setReplayGainMode(it) },
+                        replayGainPreAmpDb = replayGainPreAmpDb,
+                        onChangeReplayGainPreAmpDb = { settingsRepo.setReplayGainPreAmpDb(it) },
+                        replayGainPreventClipping = replayGainPreventClipping,
+                        onTogglePreventClipping = { settingsRepo.setReplayGainPreventClipping(it) },
                         librarySubView = librarySubView,
                         onSubViewChange = { librarySubView = it },
                         activePlaylistId = activePlaylistId,
@@ -962,6 +983,20 @@ class MainActivity : ComponentActivity() {
                             onLanguageSelected = { newLang ->
                                 settingsRepo.setAppLanguage(newLang)
                             },
+                            crossfadeEnabled = crossfadeEnabled,
+                            onToggleCrossfade = { settingsRepo.setCrossfadeEnabled(it) },
+                            crossfadeDurationSeconds = crossfadeDurationSeconds,
+                            onChangeCrossfadeDuration = { settingsRepo.setCrossfadeDurationSeconds(it) },
+                            gaplessEnabled = gaplessEnabled,
+                            onToggleGapless = { settingsRepo.setGaplessEnabled(it) },
+                            replayGainEnabled = replayGainEnabled,
+                            onToggleReplayGain = { settingsRepo.setReplayGainEnabled(it) },
+                            replayGainMode = replayGainMode,
+                            onSelectReplayGainMode = { settingsRepo.setReplayGainMode(it) },
+                            replayGainPreAmpDb = replayGainPreAmpDb,
+                            onChangeReplayGainPreAmpDb = { settingsRepo.setReplayGainPreAmpDb(it) },
+                            replayGainPreventClipping = replayGainPreventClipping,
+                            onTogglePreventClipping = { settingsRepo.setReplayGainPreventClipping(it) },
                             minDurationSeconds = minDurationSeconds,
                             isFolderBlacklistEnabled = isFolderBlacklistEnabled,
                             onOpenFilterSheet = {

@@ -41,11 +41,13 @@ import com.kana.settings.AppearanceMode
 import com.kana.settings.CornerStyle
 import com.kana.settings.MiniPlayerStyle
 import com.kana.settings.NowPlayingCoverStyle
+import com.kana.settings.ReplayGainMode
 import com.kana.ui.theme.KanaTheme
 
 enum class SettingsSubScreen {
     MAIN,
-    APPEARANCE
+    APPEARANCE,
+    AUDIO_PLAYBACK
 }
 
 /**
@@ -81,6 +83,20 @@ fun SettingsView(
     cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
     onCornerStyleSelected: (CornerStyle) -> Unit = {},
     currentSongAccent: Color = KanaTheme.colors.accent,
+    crossfadeEnabled: Boolean = false,
+    onToggleCrossfade: (Boolean) -> Unit = {},
+    crossfadeDurationSeconds: Int = 4,
+    onChangeCrossfadeDuration: (Int) -> Unit = {},
+    gaplessEnabled: Boolean = true,
+    onToggleGapless: (Boolean) -> Unit = {},
+    replayGainEnabled: Boolean = false,
+    onToggleReplayGain: (Boolean) -> Unit = {},
+    replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
+    onSelectReplayGainMode: (ReplayGainMode) -> Unit = {},
+    replayGainPreAmpDb: Float = 0f,
+    onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
+    replayGainPreventClipping: Boolean = true,
+    onTogglePreventClipping: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showTopInfoSheet by remember { mutableStateOf(false) }
@@ -162,7 +178,8 @@ fun SettingsView(
                             onToggleFullCoverArt = onToggleFullCoverArt,
                             isGlassEnabled = isGlassEnabled,
                             onToggleGlass = onToggleGlass,
-                            onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE }
+                            onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE },
+                            onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK }
                         )
                     }
                 }
@@ -185,6 +202,27 @@ fun SettingsView(
                     onToggleFullCoverArt = onToggleFullCoverArt,
                     currentSongAccent = currentSongAccent,
                     onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                    modifier = modifier
+                )
+            }
+            SettingsSubScreen.AUDIO_PLAYBACK -> {
+                AudioPlaybackMenuView(
+                    crossfadeEnabled = crossfadeEnabled,
+                    onToggleCrossfade = onToggleCrossfade,
+                    crossfadeDurationSeconds = crossfadeDurationSeconds,
+                    onChangeCrossfadeDuration = onChangeCrossfadeDuration,
+                    gaplessEnabled = gaplessEnabled,
+                    onToggleGapless = onToggleGapless,
+                    replayGainEnabled = replayGainEnabled,
+                    onToggleReplayGain = onToggleReplayGain,
+                    replayGainMode = replayGainMode,
+                    onSelectReplayGainMode = onSelectReplayGainMode,
+                    replayGainPreAmpDb = replayGainPreAmpDb,
+                    onChangeReplayGainPreAmpDb = onChangeReplayGainPreAmpDb,
+                    replayGainPreventClipping = replayGainPreventClipping,
+                    onTogglePreventClipping = onTogglePreventClipping,
+                    onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                    isGlassEnabled = isGlassEnabled,
                     modifier = modifier
                 )
             }
@@ -230,6 +268,20 @@ fun SettingsSheet(
     cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
     onCornerStyleSelected: (CornerStyle) -> Unit = {},
     currentSongAccent: Color = KanaTheme.colors.accent,
+    crossfadeEnabled: Boolean = false,
+    onToggleCrossfade: (Boolean) -> Unit = {},
+    crossfadeDurationSeconds: Int = 4,
+    onChangeCrossfadeDuration: (Int) -> Unit = {},
+    gaplessEnabled: Boolean = true,
+    onToggleGapless: (Boolean) -> Unit = {},
+    replayGainEnabled: Boolean = false,
+    onToggleReplayGain: (Boolean) -> Unit = {},
+    replayGainMode: ReplayGainMode = ReplayGainMode.TRACK,
+    onSelectReplayGainMode: (ReplayGainMode) -> Unit = {},
+    replayGainPreAmpDb: Float = 0f,
+    onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
+    replayGainPreventClipping: Boolean = true,
+    onTogglePreventClipping: (Boolean) -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -285,7 +337,8 @@ fun SettingsSheet(
                             onToggleFullCoverArt = onToggleFullCoverArt,
                             isGlassEnabled = isGlassEnabled,
                             onToggleGlass = onToggleGlass,
-                            onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE }
+                            onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE },
+                            onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK }
                         )
                     }
                 }
@@ -307,6 +360,29 @@ fun SettingsSheet(
                         onToggleFullCoverArt = onToggleFullCoverArt,
                         currentSongAccent = currentSongAccent,
                         onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 32.dp)
+                    )
+                }
+                SettingsSubScreen.AUDIO_PLAYBACK -> {
+                    AudioPlaybackMenuView(
+                        crossfadeEnabled = crossfadeEnabled,
+                        onToggleCrossfade = onToggleCrossfade,
+                        crossfadeDurationSeconds = crossfadeDurationSeconds,
+                        onChangeCrossfadeDuration = onChangeCrossfadeDuration,
+                        gaplessEnabled = gaplessEnabled,
+                        onToggleGapless = onToggleGapless,
+                        replayGainEnabled = replayGainEnabled,
+                        onToggleReplayGain = onToggleReplayGain,
+                        replayGainMode = replayGainMode,
+                        onSelectReplayGainMode = onSelectReplayGainMode,
+                        replayGainPreAmpDb = replayGainPreAmpDb,
+                        onChangeReplayGainPreAmpDb = onChangeReplayGainPreAmpDb,
+                        replayGainPreventClipping = replayGainPreventClipping,
+                        onTogglePreventClipping = onTogglePreventClipping,
+                        onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                        isGlassEnabled = isGlassEnabled,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 32.dp)
