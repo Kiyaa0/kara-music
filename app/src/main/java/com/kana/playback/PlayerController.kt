@@ -510,6 +510,43 @@ class PlayerController(
         updateUiState(controller)
     }
 
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val controller = mediaController ?: return
+        val count = controller.mediaItemCount
+        if (fromIndex !in 0 until count || toIndex !in 0 until count || fromIndex == toIndex) return
+        _currentQueue.update { current ->
+            if (fromIndex in current.indices && toIndex in current.indices) {
+                val list = current.toMutableList()
+                val item = list.removeAt(fromIndex)
+                list.add(toIndex, item)
+                list
+            } else current
+        }
+        controller.moveMediaItem(fromIndex, toIndex)
+        updateUiState(controller)
+    }
+
+    fun clearQueue(keepCurrent: Boolean = true) {
+        val controller = mediaController ?: return
+        val count = controller.mediaItemCount
+        if (count <= 1) return
+        val currentIdx = controller.currentMediaItemIndex
+        if (keepCurrent && currentIdx in 0 until count) {
+            val currentSong = _currentQueue.value.getOrNull(currentIdx)
+            for (i in (count - 1) downTo (currentIdx + 1)) {
+                controller.removeMediaItem(i)
+            }
+            for (i in (currentIdx - 1) downTo 0) {
+                controller.removeMediaItem(i)
+            }
+            _currentQueue.value = if (currentSong != null) listOf(currentSong) else emptyList()
+        } else {
+            controller.clearMediaItems()
+            _currentQueue.value = emptyList()
+        }
+        updateUiState(controller)
+    }
+
     fun playQueue(items: List<MediaItem>, startIndex: Int = 0) {
         val controller = mediaController ?: return
         if (items.isEmpty()) return

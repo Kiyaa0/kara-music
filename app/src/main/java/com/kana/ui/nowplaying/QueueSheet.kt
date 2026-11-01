@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
 import com.kana.R
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
@@ -42,6 +43,9 @@ fun QueueSheet(
     thumbnailLoader: ThumbnailLoader?,
     activePlaylistName: String? = null,
     onSongClick: (Int, Song) -> Unit,
+    onMoveItem: ((fromIndex: Int, toIndex: Int) -> Unit)? = null,
+    onRemoveItem: ((index: Int) -> Unit)? = null,
+    onClearQueue: (() -> Unit)? = null,
     onSongOptions: (Song) -> Unit = {},
     onDismissRequest: () -> Unit
 ) {
@@ -72,23 +76,45 @@ fun QueueSheet(
                         style = KanaTheme.typography.titleScreen,
                         color = KanaTheme.colors.onBackground
                     )
-                    if (activePlaylistName != null) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = activePlaylistName,
-                            style = KanaTheme.typography.caption,
-                            color = KanaTheme.colors.accent
-                        )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    val queueSubtitle = buildString {
+                        append("${queue.size} lagu")
+                        if (activePlaylistName != null) {
+                            append(" · ")
+                            append(activePlaylistName)
+                        }
                     }
+                    Text(
+                        text = queueSubtitle,
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.accent
+                    )
                 }
 
-                IconButton(onClick = onDismissRequest) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
-                        contentDescription = "Close",
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(24.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (queue.size > 1 && onClearQueue != null) {
+                        IconButton(
+                            onClick = onClearQueue,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_delete),
+                                contentDescription = "Bersihkan Antrean",
+                                tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.75f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+
+                    IconButton(onClick = onDismissRequest) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
+                            contentDescription = "Close",
+                            tint = KanaTheme.colors.accent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
 
@@ -96,14 +122,18 @@ fun QueueSheet(
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                itemsIndexed(queue) { index, song ->
+                itemsIndexed(
+                    items = queue,
+                    key = { index, song -> "${song.id}_$index" },
+                    contentType = { _, _ -> "queue_item" }
+                ) { index, song ->
                     val isCurrent = index == currentPlayingIndex
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(64.dp)
                             .clickable { onSongClick(index, song) }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CoverArt(
@@ -117,13 +147,25 @@ fun QueueSheet(
                         Spacer(modifier = Modifier.width(12.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = song.title,
-                                style = KanaTheme.typography.titleItem,
-                                color = if (isCurrent) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isCurrent) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_equalizer),
+                                        contentDescription = "Playing",
+                                        tint = KanaTheme.colors.accent,
+                                        modifier = Modifier
+                                            .size(13.dp)
+                                            .padding(end = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = song.title,
+                                    style = KanaTheme.typography.titleItem,
+                                    color = if (isCurrent) KanaTheme.colors.accent else KanaTheme.colors.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
                                 text = "${song.artist} · ${song.album}",
                                 style = KanaTheme.typography.body,
@@ -133,17 +175,59 @@ fun QueueSheet(
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
 
-                        Text(
-                            text = TimeFormat.formatMs(song.durationMs),
-                            style = KanaTheme.typography.caption,
-                            color = KanaTheme.colors.onSurfaceVariant
-                        )
+                        // Move Up Button
+                        if (onMoveItem != null && index > 0) {
+                            IconButton(
+                                onClick = { onMoveItem(index, index - 1) },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
+                                    contentDescription = "Pindah ke Atas",
+                                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.70f),
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer { rotationZ = 180f }
+                                )
+                            }
+                        }
 
+                        // Move Down Button
+                        if (onMoveItem != null && index < queue.lastIndex) {
+                            IconButton(
+                                onClick = { onMoveItem(index, index + 1) },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
+                                    contentDescription = "Pindah ke Bawah",
+                                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.70f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        // Remove from Queue Button
+                        if (onRemoveItem != null && queue.size > 1) {
+                            IconButton(
+                                onClick = { onRemoveItem(index) },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_close),
+                                    contentDescription = "Hapus dari Antrean",
+                                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.60f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        // Options
                         IconButton(
                             onClick = { onSongOptions(song) },
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(30.dp)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_more_vert),

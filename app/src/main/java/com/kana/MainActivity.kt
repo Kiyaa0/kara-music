@@ -870,6 +870,15 @@ class MainActivity : ComponentActivity() {
                             onSongClick = { idx: Int, _: Song ->
                                 playerController.seekToQueueIndex(idx)
                             },
+                            onMoveItem = { from: Int, to: Int ->
+                                playerController.moveQueueItem(from, to)
+                            },
+                            onRemoveItem = { idx: Int ->
+                                playerController.removeFromQueue(idx)
+                            },
+                            onClearQueue = {
+                                playerController.clearQueue(keepCurrent = true)
+                            },
                             onSongOptions = { song ->
                                 songForActionSheet = song
                                 actionSheetPlaylistContext = null
