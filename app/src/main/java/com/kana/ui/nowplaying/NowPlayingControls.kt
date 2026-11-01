@@ -1,6 +1,13 @@
 package com.kana.ui.nowplaying
 
 import android.media.AudioManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -40,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
+import com.kana.lyrics.LyricsUiState
 import com.kana.playback.PlayerUiState
 import com.kana.ui.components.KanaSlider
 import com.kana.ui.components.TransportButton
@@ -778,3 +786,94 @@ fun NowPlayingVolumeBar(
         }
     }
 }
+
+/**
+ * 1-line real-time lyrics snippet showing current active lyric line synchronized with playback.
+ * Tapping it seamlessly opens the full lyrics sheet.
+ */
+@Composable
+fun NowPlayingLiveLyricsSnippet(
+    lyricsState: LyricsUiState,
+    currentPositionMs: Long,
+    animatedSongAccent: Color,
+    isGlassEnabled: Boolean,
+    isLight: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentLineText = remember(lyricsState, currentPositionMs) {
+        if (lyricsState is LyricsUiState.Success) {
+            val lyrics = lyricsState.lyrics
+            if (lyrics.isSynced && lyrics.lines.isNotEmpty()) {
+                val effectivePos = (currentPositionMs + lyrics.timeOffsetMs).coerceAtLeast(0L)
+                val idx = lyrics.lines.indexOfLast { effectivePos >= it.timestampMs }
+                if (idx in lyrics.lines.indices) {
+                    val raw = lyrics.lines[idx].text.trim()
+                    if (raw.isNotEmpty()) raw else "♫  ♫  ♫"
+                } else {
+                    "♫  ♫  ♫"
+                }
+            } else if (!lyrics.plainLyrics.isNullOrBlank()) {
+                lyrics.plainLyrics.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "Lihat Lirik"
+            } else {
+                null
+            }
+        } else if (lyricsState is LyricsUiState.Loading) {
+            "Memuat lirik..."
+        } else {
+            null
+        }
+    }
+
+    val displayText = currentLineText ?: "Ketuk untuk lirik"
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_lyrics),
+                contentDescription = null,
+                tint = animatedSongAccent.copy(alpha = if (currentLineText != null) 0.90f else 0.50f),
+                modifier = Modifier
+                    .size(14.dp)
+                    .padding(end = 6.dp)
+            )
+            AnimatedContent(
+                targetState = displayText,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically { it / 2 })
+                        .togetherWith(fadeOut(tween(180)) + slideOutVertically { -it / 2 })
+                },
+                label = "LyricsSnippetTransition"
+            ) { targetText ->
+                Text(
+                    text = targetText,
+                    style = KanaTheme.typography.caption.copy(
+                        fontSize = 13.sp,
+                        fontWeight = if (currentLineText != null) FontWeight.Medium else FontWeight.Normal,
+                        letterSpacing = 0.2.sp
+                    ),
+                    color = if (currentLineText != null) {
+                        if (isLight) Color(0xFF1E2230) else Color.White.copy(alpha = 0.92f)
+                    } else {
+                        if (isLight) Color.Black.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.45f)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.basicMarquee()
+                )
+            }
+        }
+    }
+}
+

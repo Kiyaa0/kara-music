@@ -614,7 +614,7 @@ fun NowPlayingScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(0.7f))
 
             // Audio Quality / Music Details Badge (Ditempatkan di tengah ruang kosong sesuai posisi garis putih)
             NowPlayingAudioBadge(
@@ -622,6 +622,19 @@ fun NowPlayingScreen(
                 isGlassEnabled = isGlassEnabled,
                 isLight = isLight,
                 animatedSongAccent = animatedSongAccent,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Inline Live Lyrics Snippet (Mengisi ruang antara badge audio dan volume slider)
+            NowPlayingLiveLyricsSnippet(
+                lyricsState = lyricsState,
+                currentPositionMs = playerUiState.currentPositionMs,
+                animatedSongAccent = animatedSongAccent,
+                isGlassEnabled = isGlassEnabled,
+                isLight = isLight,
+                onClick = onOpenLyrics,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
 
