@@ -240,15 +240,15 @@ fun KanaBottomNav(
                     if (isLight) {
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.65f),
-                                Color(0xFFF4F7FC).copy(alpha = 0.48f)
+                                Color.White.copy(alpha = 0.85f),
+                                Color(0xFFF2F5FB).copy(alpha = 0.76f)
                             )
                         )
                     } else {
                         Brush.verticalGradient(
                             listOf(
-                                Color(0xFF161928).copy(alpha = 0.48f),
-                                Color(0xFF0C0E18).copy(alpha = 0.36f)
+                                Color(0xFF161928).copy(alpha = 0.78f),
+                                Color(0xFF0C0E18).copy(alpha = 0.72f)
                             )
                         )
                     }
@@ -260,20 +260,55 @@ fun KanaBottomNav(
                 }
             )
     ) {
-        // --- 0. Real Frosted Backdrop Blur (Cover Art Layer) ---
-        if (isGlassEnabled && backgroundCoverBitmap != null) {
-            Image(
-                bitmap = backgroundCoverBitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+        // --- 0. Real Frosted Backdrop Blur (Cover Art & Ambient Layer) ---
+        if (isGlassEnabled) {
+            if (backgroundCoverBitmap != null) {
+                Image(
+                    bitmap = backgroundCoverBitmap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            scaleX = 1.45f
+                            scaleY = 1.45f
+                            alpha = if (isLight) 0.65f else 0.70f
+                        }
+                        .blur(48.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = if (isLight) 0.45f else 0.55f }
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    songAccent.copy(alpha = 0.45f),
+                                    songAccent.copy(alpha = 0.15f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(250f, 60f),
+                                radius = 750f
+                            )
+                        )
+                        .blur(36.dp)
+                )
+            }
+
+            // Frosted glass fine diffusion sheen
+            Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer {
-                        scaleX = 1.35f
-                        scaleY = 1.35f
-                        alpha = if (isLight) 0.35f else 0.40f
-                    }
-                    .blur(28.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (isLight) 0.26f else 0.12f),
+                                Color.White.copy(alpha = if (isLight) 0.08f else 0.03f),
+                                Color.Transparent
+                            )
+                        )
+                    )
             )
         }
 
@@ -741,52 +776,39 @@ fun KanaBottomNav(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Pop-up illuminated glowing pill behind active / clicked tab (enlarged by 5-6px)
-                        if (isSelected || isJustClicked) {
+                        // Pop-up illuminated glowing pill behind active / clicked tab (hanya ada di glass theme)
+                        if (isGlassEnabled && (isSelected || isJustClicked)) {
                             val pillAlpha by animateFloatAsState(
                                 targetValue = if (isSelected) 1f else flashAlpha.value,
                                 animationSpec = tween(180),
                                 label = "PillAlpha"
                             )
-                            if (isGlassEnabled) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.92f)
-                                        .height(50.dp)
-                                        .graphicsLayer { alpha = pillAlpha }
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    songAccent.copy(alpha = if (isLight) 0.22f else 0.28f),
-                                                    songAccent.copy(alpha = if (isLight) 0.08f else 0.12f)
-                                                )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.92f)
+                                    .height(50.dp)
+                                    .graphicsLayer { alpha = pillAlpha }
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                songAccent.copy(alpha = if (isLight) 0.22f else 0.28f),
+                                                songAccent.copy(alpha = if (isLight) 0.08f else 0.12f)
                                             )
                                         )
-                                        .border(
-                                            width = 1.dp,
-                                            brush = Brush.verticalGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = if (isLight) 0.65f else 0.38f),
-                                                    songAccent.copy(alpha = 0.45f),
-                                                    Color.Transparent
-                                                )
-                                            ),
-                                            shape = RoundedCornerShape(22.dp)
-                                        )
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.92f)
-                                        .height(50.dp)
-                                        .graphicsLayer { alpha = pillAlpha }
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(
-                                            KanaTheme.colors.accent.copy(alpha = 0.14f)
-                                        )
-                                )
-                            }
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = if (isLight) 0.65f else 0.38f),
+                                                songAccent.copy(alpha = 0.45f),
+                                                Color.Transparent
+                                            )
+                                        ),
+                                        shape = RoundedCornerShape(22.dp)
+                                    )
+                            )
                         }
 
                         Column(
