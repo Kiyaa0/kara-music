@@ -1,12 +1,29 @@
 package com.kana.lyrics
 
+import java.util.concurrent.ConcurrentHashMap
+
 /**
- * Japanese Kana-to-Romaji Transliteration Engine (Hepburn System).
- * Automatically converts Hiragana and Katakana into readable Romaji,
- * handling compound digraphs (e.g. kya, sho, cha), sokuon gemination (っ/ッ),
- * and prolonged sound marks (ー).
+ * Japanese Kana & Kanji to Romaji Transliteration Engine.
+ * Leverages Google Translate's deep transliteration model to accurately Romanize both
+ * Kanji and Kana (with Hepburn fallback for offline use).
  */
 object RomajiConverter {
+
+    private val memoryCache = ConcurrentHashMap<String, String>()
+
+    /**
+     * Converts Japanese text (including Kanji) into accurate Romaji using Google Translate.
+     * Automatically falls back to offline Hepburn Kana transliteration if unavailable.
+     */
+    suspend fun toRomajiGoogle(text: String): String {
+        if (text.isBlank()) return text
+        memoryCache[text]?.let { return it }
+
+        val googleRomaji = GoogleLyricsTranslator.getRomaji(text)
+        val result = if (!googleRomaji.isNullOrBlank()) googleRomaji else toRomaji(text)
+        memoryCache[text] = result
+        return result
+    }
 
     private val DIGRAPHS = mapOf(
         // Hiragana digraphs

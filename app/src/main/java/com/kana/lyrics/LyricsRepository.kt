@@ -471,6 +471,7 @@ class LyricsRepository(private val context: Context) {
                         put("timestampMs", line.timestampMs)
                         put("text", line.text)
                         put("translation", line.translation ?: "")
+                        put("romaji", line.romaji ?: "")
                     }
                     arr.put(obj)
                 }
@@ -493,7 +494,8 @@ class LyricsRepository(private val context: Context) {
                     LyricLine(
                         timestampMs = obj.getLong("timestampMs"),
                         text = obj.getString("text"),
-                        translation = obj.optString("translation").takeIf { it.isNotBlank() }
+                        translation = obj.optString("translation").takeIf { it.isNotBlank() },
+                        romaji = obj.optString("romaji").takeIf { it.isNotBlank() }
                     )
                 )
             }

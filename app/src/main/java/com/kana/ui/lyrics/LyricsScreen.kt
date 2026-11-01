@@ -218,7 +218,24 @@ fun LyricsScreen(
                 onClose = onClose,
                 onOpenSearch = { showSearchDialog = true },
                 onToggleOffset = { showOffsetControls = !showOffsetControls },
-                onToggleRomaji = { showRomaji = !showRomaji },
+                onToggleRomaji = {
+                    val willShow = !showRomaji
+                    showRomaji = willShow
+                    if (willShow) {
+                        val state = lyricsState
+                        val linesNeedRomaji = (state as? LyricsUiState.Success)?.lyrics?.lines?.any { !it.romaji.isNullOrBlank() } != true
+                        if (linesNeedRomaji) {
+                            isTranslating = true
+                            scope.launch {
+                                try {
+                                    lyricsRepository.translateCurrentLyrics("id")
+                                } finally {
+                                    isTranslating = false
+                                }
+                            }
+                        }
+                    }
+                },
                 onToggleTranslation = {
                     val willShow = !showTranslation
                     showTranslation = willShow
@@ -694,9 +711,9 @@ private fun SyncedLyricsList(
                             lineHeight = if (isActive) 38.sp else 32.sp
                         )
 
-                        // 2. Cara Baca (Romaji / Pronunciation)
+                        // 2. Cara Baca (Romaji / Pronunciation dari Google Translate)
                         if (showRomaji) {
-                            val romaji = remember(item.text) { RomajiConverter.toRomaji(item.text) }
+                            val romaji = item.romaji ?: remember(item.text) { RomajiConverter.toRomaji(item.text) }
                             if (romaji.isNotBlank() && romaji != item.text) {
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
