@@ -57,6 +57,76 @@ class SettingsRepository(context: Context) {
         _glassEnabled.value = enabled
     }
 
+    private val _accentPreset = MutableStateFlow(readInitialAccentPreset())
+    val accentPreset: StateFlow<AccentPreset> = _accentPreset.asStateFlow()
+
+    private fun readInitialAccentPreset(): AccentPreset {
+        val saved = prefs.getString(KEY_ACCENT_PRESET, null)
+        return try {
+            if (saved != null) AccentPreset.valueOf(saved) else AccentPreset.DYNAMIC
+        } catch (_: IllegalArgumentException) {
+            AccentPreset.DYNAMIC
+        }
+    }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        prefs.edit().putString(KEY_ACCENT_PRESET, preset.name).apply()
+        _accentPreset.value = preset
+    }
+
+    private val _miniPlayerStyle = MutableStateFlow(readInitialMiniPlayerStyle())
+    val miniPlayerStyle: StateFlow<MiniPlayerStyle> = _miniPlayerStyle.asStateFlow()
+
+    private fun readInitialMiniPlayerStyle(): MiniPlayerStyle {
+        val saved = prefs.getString(KEY_MINI_PLAYER_STYLE, null)
+        return try {
+            if (saved != null) MiniPlayerStyle.valueOf(saved) else MiniPlayerStyle.BANNER
+        } catch (_: IllegalArgumentException) {
+            MiniPlayerStyle.BANNER
+        }
+    }
+
+    fun setMiniPlayerStyle(style: MiniPlayerStyle) {
+        prefs.edit().putString(KEY_MINI_PLAYER_STYLE, style.name).apply()
+        _miniPlayerStyle.value = style
+    }
+
+    private val _nowPlayingCoverStyle = MutableStateFlow(readInitialNowPlayingCoverStyle())
+    val nowPlayingCoverStyle: StateFlow<NowPlayingCoverStyle> = _nowPlayingCoverStyle.asStateFlow()
+
+    private fun readInitialNowPlayingCoverStyle(): NowPlayingCoverStyle {
+        val saved = prefs.getString(KEY_NOW_PLAYING_COVER_STYLE, null)
+        if (saved != null) {
+            try {
+                return NowPlayingCoverStyle.valueOf(saved)
+            } catch (_: IllegalArgumentException) {}
+        }
+        return if (readInitialFullCoverArt()) NowPlayingCoverStyle.FULL_BLEED else NowPlayingCoverStyle.CARD
+    }
+
+    fun setNowPlayingCoverStyle(style: NowPlayingCoverStyle) {
+        prefs.edit().putString(KEY_NOW_PLAYING_COVER_STYLE, style.name).apply()
+        _nowPlayingCoverStyle.value = style
+        setFullCoverArtEnabled(style == NowPlayingCoverStyle.FULL_BLEED)
+    }
+
+    private val _cornerStyle = MutableStateFlow(readInitialCornerStyle())
+    val cornerStyle: StateFlow<CornerStyle> = _cornerStyle.asStateFlow()
+
+    private fun readInitialCornerStyle(): CornerStyle {
+        val saved = prefs.getString(KEY_CORNER_STYLE, null)
+        return try {
+            if (saved != null) CornerStyle.valueOf(saved) else CornerStyle.ROUNDED_PILL
+        } catch (_: IllegalArgumentException) {
+            CornerStyle.ROUNDED_PILL
+        }
+    }
+
+    fun setCornerStyle(style: CornerStyle) {
+        prefs.edit().putString(KEY_CORNER_STYLE, style.name).apply()
+        _cornerStyle.value = style
+    }
+
     private fun readInitialLanguage(): AppLanguage {
         val saved = prefs.getString(KEY_APP_LANGUAGE, null)
         return if (saved != null) {
@@ -147,6 +217,10 @@ class SettingsRepository(context: Context) {
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
         private const val KEY_FULL_COVER_ART = "full_cover_art_enabled"
         private const val KEY_GLASS_ENABLED = "glass_enabled"
+        private const val KEY_ACCENT_PRESET = "accent_preset"
+        private const val KEY_MINI_PLAYER_STYLE = "mini_player_style"
+        private const val KEY_NOW_PLAYING_COVER_STYLE = "now_playing_cover_style"
+        private const val KEY_CORNER_STYLE = "corner_style"
         private const val KEY_APP_LANGUAGE = "app_language"
         private const val KEY_SAFE_VOLUME = "safe_volume_enabled"
         private const val KEY_DIRECT_OUTPUT = "direct_output_enabled"
