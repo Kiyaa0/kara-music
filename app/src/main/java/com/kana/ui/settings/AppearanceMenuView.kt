@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
@@ -283,79 +284,146 @@ fun AppearanceMenuView(
                     .background(sectionBg)
                     .padding(16.dp)
             ) {
-                Text(
-                    text = "WARNA AKSEN APLIKASI",
-                    style = KanaTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        fontSize = 11.sp
-                    ),
-                    color = effectiveAccent,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "WARNA AKSEN APLIKASI",
+                        style = KanaTheme.typography.caption.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            fontSize = 11.sp
+                        ),
+                        color = effectiveAccent
+                    )
+                    Text(
+                        text = accentPreset.title,
+                        style = KanaTheme.typography.caption.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp
+                        ),
+                        color = effectiveAccent
+                    )
+                }
 
                 Text(
                     text = "Pilih warna aksen tombol, slider, dan indikator lagu",
                     style = KanaTheme.typography.caption,
                     color = KanaTheme.colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
-                // Palette Swatches Horizontal Scroll
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                // Grid Kotak-Kotak Padat ke Bawah (4 kolom per baris)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AccentPreset.entries.forEach { preset ->
-                        val isSelected = preset == accentPreset
-                        val swatchColor = preset.color ?: currentSongAccent
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onAccentPresetSelected(preset) }
-                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                    val rows = AccentPreset.entries.chunked(4)
+                    rows.forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(CircleShape)
-                                    .background(swatchColor)
-                                    .border(
-                                        width = if (isSelected) 3.dp else 1.dp,
-                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.25f),
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isSelected) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_equalizer),
-                                        contentDescription = "Selected",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
+                            rowPresets.forEach { preset ->
+                                val isSelected = preset == accentPreset
+                                val swatchColor = preset.color ?: currentSongAccent
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (preset == AccentPreset.DYNAMIC) {
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        swatchColor,
+                                                        swatchColor.copy(alpha = 0.75f),
+                                                        if (isLight) Color(0xFF6366F1) else Color(0xFF4F46E5)
+                                                    )
+                                                )
+                                            } else {
+                                                SolidColor(swatchColor)
+                                            }
+                                        )
+                                        .border(
+                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                            color = if (isSelected) {
+                                                Color.White
+                                            } else {
+                                                if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.15f)
+                                            },
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { onAccentPresetSelected(preset) }
+                                ) {
+                                    // Bottom gradient scrim agar teks label selalu terbaca kontras & tajam
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color.Transparent,
+                                                        Color.Black.copy(alpha = 0.20f),
+                                                        Color.Black.copy(alpha = 0.65f)
+                                                    )
+                                                )
+                                            )
                                     )
-                                } else if (preset == AccentPreset.DYNAMIC) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_sync),
-                                        contentDescription = "Dynamic",
-                                        tint = Color.White.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(18.dp)
+
+                                    // Ikon Tengah (Checkmark jika terpilih, atau Sync jika Dinamis)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(bottom = 16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.45f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.ic_check),
+                                                    contentDescription = "Selected",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        } else if (preset == AccentPreset.DYNAMIC) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_sync),
+                                                contentDescription = "Dynamic",
+                                                tint = Color.White.copy(alpha = 0.90f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+
+                                    // Label Nama Aksen di Bagian Bawah Kotak
+                                    Text(
+                                        text = preset.shortTitle,
+                                        style = KanaTheme.typography.caption.copy(
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = 5.dp)
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = preset.title,
-                                style = KanaTheme.typography.caption.copy(
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                ),
-                                color = if (isSelected) KanaTheme.colors.onBackground else KanaTheme.colors.onSurfaceVariant
-                            )
                         }
                     }
                 }
