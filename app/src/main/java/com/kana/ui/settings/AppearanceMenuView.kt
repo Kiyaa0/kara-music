@@ -202,7 +202,6 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = stringResource(id = R.string.mode_dark),
-                    subtitle = "Abu-abu gelap modern yang nyaman di mata",
                     isSelected = currentMode == AppearanceMode.DARK,
                     previewBgColor = Color(0xFF10121C),
                     previewCardColor = Color(0xFF181B28),
@@ -214,7 +213,6 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = "AMOLED Pure Black",
-                    subtitle = "Hitam pekat 100% #000000, hemat baterai layar OLED",
                     isSelected = currentMode == AppearanceMode.AMOLED,
                     previewBgColor = Color(0xFF000000),
                     previewCardColor = Color(0xFF0A0A0A),
@@ -226,7 +224,6 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = stringResource(id = R.string.mode_light),
-                    subtitle = "Putih bersih segar dengan kontras jernih di siang hari",
                     isSelected = currentMode == AppearanceMode.LIGHT,
                     previewBgColor = Color(0xFFF7F8FC),
                     previewCardColor = Color(0xFFFFFFFF),
@@ -258,8 +255,7 @@ fun AppearanceMenuView(
                 )
 
                 UiStyleCard(
-                    title = "Tampilan Glass (Frosted Glass)",
-                    subtitle = "Kaca transparan dengan specular sheen & refleksi cahaya",
+                    title = "Tampilan Glass",
                     isSelected = isGlassEnabled,
                     isGlass = true,
                     accentColor = effectiveAccent,
@@ -269,8 +265,7 @@ fun AppearanceMenuView(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 UiStyleCard(
-                    title = "Tampilan Biasa (Solid Standard)",
-                    subtitle = "Desain solid elegan klasik, kontras tinggi & performa maksimal",
+                    title = "Tampilan Biasa",
                     isSelected = !isGlassEnabled,
                     isGlass = false,
                     accentColor = effectiveAccent,
@@ -315,12 +310,7 @@ fun AppearanceMenuView(
                     )
                 }
 
-                Text(
-                    text = "Pilih warna aksen tombol, slider, dan indikator lagu",
-                    style = KanaTheme.typography.caption,
-                    color = KanaTheme.colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
-                )
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Grid Kotak-Kotak Padat ke Bawah (4 kolom per baris)
                 Column(
@@ -458,7 +448,6 @@ fun AppearanceMenuView(
 
                 CustomOptionCard(
                     title = MiniPlayerStyle.BANNER.title,
-                    subtitle = MiniPlayerStyle.BANNER.description,
                     isSelected = miniPlayerStyle == MiniPlayerStyle.BANNER,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_play,
@@ -469,7 +458,6 @@ fun AppearanceMenuView(
 
                 CustomOptionCard(
                     title = MiniPlayerStyle.CLASSIC.title,
-                    subtitle = MiniPlayerStyle.CLASSIC.description,
                     isSelected = miniPlayerStyle == MiniPlayerStyle.CLASSIC,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_music_note,
@@ -501,7 +489,6 @@ fun AppearanceMenuView(
 
                 CustomOptionCard(
                     title = NowPlayingCoverStyle.FULL_BLEED.title,
-                    subtitle = NowPlayingCoverStyle.FULL_BLEED.description,
                     isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.FULL_BLEED,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_equalizer,
@@ -515,7 +502,6 @@ fun AppearanceMenuView(
 
                 CustomOptionCard(
                     title = NowPlayingCoverStyle.CARD.title,
-                    subtitle = NowPlayingCoverStyle.CARD.description,
                     isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.CARD,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_library,
@@ -529,7 +515,6 @@ fun AppearanceMenuView(
 
                 CustomOptionCard(
                     title = NowPlayingCoverStyle.VINYL.title,
-                    subtitle = NowPlayingCoverStyle.VINYL.description,
                     isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.VINYL,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_music_note,
@@ -566,7 +551,6 @@ fun AppearanceMenuView(
                     if (index > 0) Spacer(modifier = Modifier.height(10.dp))
                     CustomOptionCard(
                         title = style.title,
-                        subtitle = "Sudut lengkung ${style.cornerRadiusDp}dp untuk tampilan mengambang",
                         isSelected = cornerStyle == style,
                         accentColor = effectiveAccent,
                         iconRes = R.drawable.ic_home,
@@ -873,11 +857,11 @@ private fun LiveAppearancePreview(
 @Composable
 private fun ThemeCard(
     title: String,
-    subtitle: String,
     isSelected: Boolean,
     previewBgColor: Color,
     previewCardColor: Color,
     accentColor: Color,
+    subtitle: String? = null,
     onClick: () -> Unit
 ) {
     val cardShape = RoundedCornerShape(16.dp)
@@ -934,12 +918,14 @@ private fun ThemeCard(
                 style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
                 color = KanaTheme.colors.onBackground
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = KanaTheme.typography.caption,
-                color = KanaTheme.colors.onSurfaceVariant
-            )
+            if (subtitle != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(10.dp))
@@ -958,10 +944,10 @@ private fun ThemeCard(
 @Composable
 private fun UiStyleCard(
     title: String,
-    subtitle: String,
     isSelected: Boolean,
     isGlass: Boolean,
     accentColor: Color,
+    subtitle: String? = null,
     onClick: () -> Unit
 ) {
     val borderColor = if (isSelected) accentColor else Color.Transparent
@@ -1040,12 +1026,14 @@ private fun UiStyleCard(
                 style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
                 color = KanaTheme.colors.onBackground
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = KanaTheme.typography.caption,
-                color = KanaTheme.colors.onSurfaceVariant
-            )
+            if (subtitle != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(10.dp))
@@ -1064,10 +1052,10 @@ private fun UiStyleCard(
 @Composable
 private fun CustomOptionCard(
     title: String,
-    subtitle: String,
     isSelected: Boolean,
     accentColor: Color,
     iconRes: Int,
+    subtitle: String? = null,
     onClick: () -> Unit
 ) {
     val borderColor = if (isSelected) accentColor else Color.Transparent
@@ -1114,12 +1102,14 @@ private fun CustomOptionCard(
                 style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
                 color = KanaTheme.colors.onBackground
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = KanaTheme.typography.caption,
-                color = KanaTheme.colors.onSurfaceVariant
-            )
+            if (subtitle != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(10.dp))

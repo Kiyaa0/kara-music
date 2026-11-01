@@ -90,7 +90,7 @@ fun SettingsContent(
             // Bahasa
             SettingMenuItem(
                 title = stringResource(id = R.string.language),
-                subtitle = when (currentLanguage) {
+                badgeText = when (currentLanguage) {
                     AppLanguage.INDONESIAN -> stringResource(id = R.string.language_indonesian)
                     AppLanguage.ENGLISH -> stringResource(id = R.string.language_english)
                 },
@@ -100,17 +100,9 @@ fun SettingsContent(
 
             SettingDivider()
 
-            // Tampilan & Gaya (Menu Appearance Lengkap)
-            val themeSubtitle = when (currentMode) {
-                AppearanceMode.LIGHT -> stringResource(id = R.string.mode_light)
-                AppearanceMode.DARK -> stringResource(id = R.string.mode_dark)
-                AppearanceMode.AMOLED -> "AMOLED"
-            }
-            val glassSubtitle = if (isGlassEnabled) "Glass" else "Biasa"
-            val coverStyleSubtitle = if (fullCoverArtEnabled) "Cover Full" else "Cover Standar"
+            // Tampilan & Gaya
             SettingMenuItem(
                 title = "Tampilan & Gaya",
-                subtitle = "$themeSubtitle · $glassSubtitle · $coverStyleSubtitle",
                 iconRes = R.drawable.ic_palette,
                 onClick = onOpenAppearanceMenu
             )
@@ -126,7 +118,6 @@ fun SettingsContent(
             // Filter Pustaka & Blacklist
             SettingMenuItem(
                 title = "Filter Pustaka & Blacklist",
-                subtitle = if (minDurationSeconds > 0) "Durasi >${minDurationSeconds}s · Folder blacklist aktif" else "Saring lagu pendek & folder rekaman/WA",
                 iconRes = R.drawable.ic_browse,
                 onClick = onOpenFilterSheet
             )
@@ -136,23 +127,21 @@ fun SettingsContent(
             // Editor Tag & Cover Art
             SettingMenuItem(
                 title = "Editor Tag & Cover Art",
-                subtitle = "Ubah judul, artis, album, tahun, dan sematkan gambar album",
                 iconRes = R.drawable.ic_edit,
                 onClick = onOpenTagEditor
             )
         }
 
         // ==========================================
-        // 2. KATEGORI AUDIO & PEMUTARAN (AUDIOPHILE)
+        // 3. KATEGORI AUDIO & PEMUTARAN (AUDIOPHILE)
         // ==========================================
         SettingsCategoryGroup(
             title = stringResource(id = R.string.audio_playback),
             isGlass = isGlassEnabled
         ) {
-            // Opsi Output Tanpa Mixer (Bypass Android Mixer / Direct Output Murni)
+            // Opsi Output Tanpa Mixer
             SettingMenuItem(
                 title = stringResource(id = R.string.direct_output),
-                subtitle = stringResource(id = R.string.direct_output_desc),
                 iconRes = R.drawable.ic_flash,
                 badgeText = if (directOutputEnabled) stringResource(id = R.string.direct_pure) else stringResource(id = R.string.mixer),
                 showChevron = false,
@@ -175,7 +164,6 @@ fun SettingsContent(
             // Bit-Perfect Engine Switch Item
             SettingMenuItem(
                 title = stringResource(id = R.string.bit_perfect_engine),
-                subtitle = stringResource(id = R.string.bit_perfect_desc),
                 iconRes = R.drawable.ic_speaker,
                 showChevron = false,
                 trailingContent = {
@@ -197,7 +185,6 @@ fun SettingsContent(
             // Status Hardware Routing Output
             SettingMenuItem(
                 title = stringResource(id = R.string.output),
-                subtitle = "Bit-Perfect Direct USB DAC Hardware Routing",
                 iconRes = R.drawable.ic_usb,
                 badgeText = "Hi-Res",
                 onClick = { showDeveloperSheet = true }
@@ -205,7 +192,7 @@ fun SettingsContent(
         }
 
         // ==========================================
-        // 3. KATEGORI LAINNYA & SISTEM (MORE)
+        // 4. KATEGORI LAINNYA & SISTEM (MORE)
         // ==========================================
         SettingsCategoryGroup(
             title = stringResource(id = R.string.more),
@@ -214,7 +201,6 @@ fun SettingsContent(
             // Editor Pengaturan
             SettingMenuItem(
                 title = stringResource(id = R.string.settings_editor),
-                subtitle = stringResource(id = R.string.settings_editor_desc),
                 iconRes = R.drawable.ic_edit,
                 onClick = { showSettingsEditorSheet = true }
             )
@@ -224,7 +210,6 @@ fun SettingsContent(
             // Diagnostik Audio & Developer
             SettingMenuItem(
                 title = stringResource(id = R.string.developer),
-                subtitle = stringResource(id = R.string.developer_desc),
                 iconRes = R.drawable.ic_bug,
                 onClick = { showDeveloperSheet = true }
             )
@@ -234,7 +219,7 @@ fun SettingsContent(
             // Tentang Kana Music
             SettingMenuItem(
                 title = stringResource(id = R.string.about),
-                subtitle = "Kana Music v1.0 · Music Player",
+                badgeText = "v1.0",
                 iconRes = R.drawable.ic_info,
                 onClick = { showAboutSheet = true }
             )
