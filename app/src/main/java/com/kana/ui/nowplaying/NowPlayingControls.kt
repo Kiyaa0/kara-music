@@ -41,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,6 +139,8 @@ fun NowPlayingTrackInfo(
     animatedSongAccent: Color,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -204,7 +208,10 @@ fun NowPlayingTrackInfo(
                         if (isFavorited) Color(0xFFEF4444).copy(alpha = 0.15f) else animatedSongAccent.copy(alpha = 0.15f)
                     }
                 )
-                .clickable { onToggleFavorite() },
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleFavorite()
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(

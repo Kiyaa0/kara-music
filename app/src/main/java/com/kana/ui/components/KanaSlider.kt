@@ -25,9 +25,11 @@ import com.kana.ui.theme.KanaTheme
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 @Composable
 fun KanaSlider(
@@ -60,6 +62,7 @@ fun KanaSlider(
 
     val resolvedActiveColor = activeTrackColor ?: KanaTheme.colors.accent
     val resolvedInactiveColor = inactiveTrackColor ?: KanaTheme.colors.onBackground.copy(alpha = 0.24f)
+    val haptic = LocalHapticFeedback.current
 
     Box(
         modifier = modifier
@@ -68,6 +71,7 @@ fun KanaSlider(
             .pointerInput(valueRange) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     isDragging = true
                     val width = size.width.toFloat().coerceAtLeast(1f)
                     var currentX = down.position.x.coerceIn(0f, width)
@@ -96,6 +100,7 @@ fun KanaSlider(
 
                     val finalValue = valueRange.start + dragProgress * (valueRange.endInclusive - valueRange.start)
                     onValueChange(finalValue)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onValueChangeFinished?.invoke()
                     isDragging = false
                 }
