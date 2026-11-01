@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,7 +113,9 @@ fun LyricsScreen(
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var showOffsetControls by remember { mutableStateOf(false) }
-    var showRomaji by remember { mutableStateOf(false) }
+    var showRomaji by rememberSaveable { mutableStateOf(false) }
+    var showTranslation by rememberSaveable { mutableStateOf(false) }
+    var isTranslating by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val lrcPickerLauncher = rememberLauncherForActivityResult(
@@ -208,10 +211,30 @@ fun LyricsScreen(
                 lyricsSource = (lyricsState as? LyricsUiState.Success)?.lyrics?.source ?: LyricsSource.NONE,
                 timeOffsetMs = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L,
                 showRomaji = showRomaji,
+                showTranslation = showTranslation,
+                isTranslating = isTranslating,
                 onClose = onClose,
                 onOpenSearch = { showSearchDialog = true },
                 onToggleOffset = { showOffsetControls = !showOffsetControls },
                 onToggleRomaji = { showRomaji = !showRomaji },
+                onToggleTranslation = {
+                    val willShow = !showTranslation
+                    showTranslation = willShow
+                    if (willShow) {
+                        val state = lyricsState
+                        val linesNeedTranslation = (state as? LyricsUiState.Success)?.lyrics?.lines?.any { !it.translation.isNullOrBlank() } != true
+                        if (linesNeedTranslation) {
+                            isTranslating = true
+                            scope.launch {
+                                try {
+                                    lyricsRepository.translateCurrentLyrics("id")
+                                } finally {
+                                    isTranslating = false
+                                }
+                            }
+                        }
+                    }
+                },
                 onPickLrc = { lrcPickerLauncher.launch("*/*") }
             )
 
@@ -262,11 +285,15 @@ fun LyricsScreen(
                                 currentPositionMs = playerUiState.currentPositionMs,
                                 timeOffsetMs = data.timeOffsetMs,
                                 showRomaji = showRomaji,
+                                showTranslation = showTranslation,
                                 onSeekTo = onSeekTo
                             )
                         } else {
                             PlainLyricsView(
                                 plainLyrics = data.plainLyrics ?: "Lirik tidak memiliki sinkronisasi waktu.",
+                                translatedPlain = data.plainLyrics?.let { if (showTranslation) it else null },
+                                showRomaji = showRomaji,
+                                showTranslation = showTranslation,
                                 onSearchSynced = { showSearchDialog = true },
                                 onPickLrc = { lrcPickerLauncher.launch("*/*") }
                             )
@@ -328,10 +355,13 @@ private fun LyricsHeader(
     lyricsSource: LyricsSource,
     timeOffsetMs: Long,
     showRomaji: Boolean = false,
+    showTranslation: Boolean = false,
+    isTranslating: Boolean = false,
     onClose: () -> Unit,
     onOpenSearch: () -> Unit,
     onToggleOffset: () -> Unit,
     onToggleRomaji: () -> Unit = {},
+    onToggleTranslation: () -> Unit = {},
     onPickLrc: () -> Unit
 ) {
     Row(
@@ -413,7 +443,7 @@ private fun LyricsHeader(
             IconButton(
                 onClick = onPickLrc,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.35f))
             ) {
@@ -421,16 +451,43 @@ private fun LyricsHeader(
                     painter = painterResource(id = R.drawable.ic_folder),
                     contentDescription = "Pilih File .LRC",
                     tint = Color.White,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
+            // Terjemahan Otomatis Google (Bahasa Indonesia)
+            IconButton(
+                onClick = onToggleTranslation,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(if (showTranslation) KanaTheme.colors.accent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.35f))
+            ) {
+                if (isTranslating) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp)
+                    )
+                } else {
+                    Text(
+                        text = "ID",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            // Cara Baca Romaji (あ/A)
             IconButton(
                 onClick = onToggleRomaji,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(if (showRomaji) KanaTheme.colors.accent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.35f))
             ) {
@@ -438,16 +495,17 @@ private fun LyricsHeader(
                     text = "あ/A",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 10.sp
                 )
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
+            // Kalibrasi Offset Waktu
             IconButton(
                 onClick = onToggleOffset,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.35f))
             ) {
@@ -455,24 +513,25 @@ private fun LyricsHeader(
                     text = "±s",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontSize = 12.sp
                 )
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
+            // Cari Lirik Online
             IconButton(
                 onClick = onOpenSearch,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.35f))
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_search),
-                    contentDescription = "Search Lyrics",
+                    contentDescription = "Cari Lirik Online",
                     tint = Color.White,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -533,6 +592,7 @@ private fun SyncedLyricsList(
     currentPositionMs: Long,
     timeOffsetMs: Long,
     showRomaji: Boolean = false,
+    showTranslation: Boolean = false,
     onSeekTo: (Long) -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -656,6 +716,16 @@ private fun SyncedLyricsList(
                                     )
                                 }
                             }
+                            if (showTranslation && !item.translation.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = item.translation,
+                                    color = if (isActive) KanaTheme.colors.accent else textColor.copy(alpha = 0.55f),
+                                    fontSize = if (isActive) 15.5.sp else 13.5.sp,
+                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                    lineHeight = if (isActive) 22.sp else 19.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -702,7 +772,9 @@ private fun SyncedLyricsList(
 @Composable
 private fun PlainLyricsView(
     plainLyrics: String,
+    translatedPlain: String? = null,
     showRomaji: Boolean = false,
+    showTranslation: Boolean = false,
     onSearchSynced: () -> Unit,
     onPickLrc: () -> Unit
 ) {
@@ -752,7 +824,8 @@ private fun PlainLyricsView(
             contentPadding = PaddingValues(top = 16.dp, bottom = 120.dp)
         ) {
             val lines = plainLyrics.lines()
-            itemsIndexed(lines) { _, line ->
+            val translatedLines = translatedPlain?.lines() ?: emptyList()
+            itemsIndexed(lines) { index, line ->
                 Column(modifier = Modifier.padding(vertical = 6.dp)) {
                     Text(
                         text = line.ifBlank { " " },
@@ -770,6 +843,19 @@ private fun PlainLyricsView(
                                 color = Color.White.copy(alpha = 0.60f),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal,
+                                lineHeight = 20.sp
+                            )
+                        }
+                    }
+                    if (showTranslation && translatedLines.isNotEmpty()) {
+                        val tr = translatedLines.getOrNull(index)
+                        if (!tr.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tr,
+                                color = KanaTheme.colors.accent.copy(alpha = 0.85f),
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
                                 lineHeight = 20.sp
                             )
                         }

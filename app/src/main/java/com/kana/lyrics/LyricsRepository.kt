@@ -65,7 +65,7 @@ class LyricsRepository(private val context: Context) {
         if (!forceRefresh) {
             val cached = loadFromDiskCache(songKey)
             if (cached != null) {
-                _lyricsState.value = LyricsUiState.Success(cached)
+                _lyricsState.value = LyricsUiState.Success(enrichWithCachedTranslation(cached, songKey))
                 return@withContext
             }
         }
@@ -78,7 +78,7 @@ class LyricsRepository(private val context: Context) {
                 artistName = effectiveArtist
             )
             saveToDiskCache(songKey, localLrc, isSynced = parsed.isSynced)
-            _lyricsState.value = LyricsUiState.Success(parsed)
+            _lyricsState.value = LyricsUiState.Success(enrichWithCachedTranslation(parsed, songKey))
             return@withContext
         }
 
@@ -90,7 +90,7 @@ class LyricsRepository(private val context: Context) {
                 artistName = effectiveArtist
             )
             saveToDiskCache(songKey, embedded, isSynced = parsed.isSynced)
-            _lyricsState.value = LyricsUiState.Success(parsed)
+            _lyricsState.value = LyricsUiState.Success(enrichWithCachedTranslation(parsed, songKey))
             return@withContext
         }
 
@@ -115,7 +115,7 @@ class LyricsRepository(private val context: Context) {
                     onlineLyrics.plainLyrics ?: ""
                 }
                 saveToDiskCache(songKey, rawContent, isSynced = onlineLyrics.isSynced)
-                _lyricsState.value = LyricsUiState.Success(onlineLyrics)
+                _lyricsState.value = LyricsUiState.Success(enrichWithCachedTranslation(onlineLyrics, songKey))
             } else {
                 _lyricsState.value = LyricsUiState.Error("Lyrics not found on LRCLIB or locally")
             }
@@ -409,5 +409,98 @@ class LyricsRepository(private val context: Context) {
             .replace(Regex("\\[.*?(remaster|official|video|bonus|explicit|feat\\.|ft\\.).*?\\]", RegexOption.IGNORE_CASE), "")
             .replace(Regex("[_\\-]+"), " ")
             .trim()
+    }
+
+    /**
+     * Translates currently loaded lyrics to Indonesian (or target language) using Google Translate.
+     * Caches result to disk so subsequent requests for the same track are instant and offline-ready.
+     */
+    suspend fun translateCurrentLyrics(targetLang: String = "id"): Boolean = withContext(Dispatchers.IO) {
+        val current = _lyricsState.value
+        if (current !is LyricsUiState.Success) return@withContext false
+        val data = current.lyrics
+        val songKey = currentSongKey ?: return@withContext false
+
+        // 1. Check if translation exists in disk cache
+        val cached = loadTranslationFromDisk(songKey, targetLang, data)
+        if (cached != null) {
+            _lyricsState.value = LyricsUiState.Success(cached)
+            return@withContext true
+        }
+
+        // 2. Perform translation via Google Translate
+        val translatedLines = if (data.isSynced && data.lines.isNotEmpty()) {
+            GoogleLyricsTranslator.translateLines(data.lines, targetLang)
+        } else {
+            emptyList()
+        }
+
+        val translatedPlain = if (!data.plainLyrics.isNullOrBlank()) {
+            GoogleLyricsTranslator.translateText(data.plainLyrics, targetLang)
+        } else null
+
+        val updatedData = data.copy(
+            lines = translatedLines,
+            plainLyrics = translatedPlain
+        )
+
+        // 3. Save to disk cache
+        saveTranslationToDisk(songKey, targetLang, updatedData)
+
+        _lyricsState.value = LyricsUiState.Success(updatedData)
+        true
+    }
+
+    private fun enrichWithCachedTranslation(data: LyricsData, songKey: String, targetLang: String = "id"): LyricsData {
+        val cached = loadTranslationFromDisk(songKey, targetLang, data)
+        return cached ?: data
+    }
+
+    private fun saveTranslationToDisk(songKey: String, targetLang: String, data: LyricsData) {
+        try {
+            val file = File(cacheDir, "tr_${targetLang}_${songKey}.json")
+            val json = JSONObject().apply {
+                put("songKey", songKey)
+                put("targetLang", targetLang)
+                if (data.plainLyrics != null) {
+                    put("plainLyrics", data.plainLyrics)
+                }
+                val arr = JSONArray()
+                data.lines.forEach { line ->
+                    val obj = JSONObject().apply {
+                        put("timestampMs", line.timestampMs)
+                        put("text", line.text)
+                        put("translation", line.translation ?: "")
+                    }
+                    arr.put(obj)
+                }
+                put("lines", arr)
+            }
+            file.writeText(json.toString())
+        } catch (_: Exception) {}
+    }
+
+    private fun loadTranslationFromDisk(songKey: String, targetLang: String, original: LyricsData): LyricsData? {
+        try {
+            val file = File(cacheDir, "tr_${targetLang}_${songKey}.json")
+            if (!file.exists() || !file.canRead()) return null
+            val json = JSONObject(file.readText())
+            val arr = json.optJSONArray("lines") ?: return null
+            val translatedLines = mutableListOf<LyricLine>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                translatedLines.add(
+                    LyricLine(
+                        timestampMs = obj.getLong("timestampMs"),
+                        text = obj.getString("text"),
+                        translation = obj.optString("translation").takeIf { it.isNotBlank() }
+                    )
+                )
+            }
+            val plain = json.optString("plainLyrics").takeIf { it.isNotBlank() } ?: original.plainLyrics
+            return original.copy(lines = translatedLines, plainLyrics = plain)
+        } catch (_: Exception) {
+            return null
+        }
     }
 }

@@ -815,8 +815,13 @@ fun NowPlayingLiveLyricsSnippet(
                 val effectivePos = (currentPositionMs + lyrics.timeOffsetMs).coerceAtLeast(0L)
                 val idx = lyrics.lines.indexOfLast { effectivePos >= it.timestampMs }
                 if (idx in lyrics.lines.indices) {
-                    val raw = lyrics.lines[idx].text.trim()
-                    if (raw.isNotEmpty()) raw else "♫  ♫  ♫"
+                    val line = lyrics.lines[idx]
+                    val raw = line.text.trim()
+                    if (!line.translation.isNullOrBlank()) {
+                        "$raw · ${line.translation}"
+                    } else if (raw.isNotEmpty()) {
+                        raw
+                    } else "♫  ♫  ♫"
                 } else {
                     "♫  ♫  ♫"
                 }
