@@ -78,9 +78,9 @@ fun NowPlayingCoverCard(
         )
     } else Modifier
 
-    val vinylRotation = if (isVinyl) {
+    val rotationState = if (isVinyl) {
         val infiniteTransition = rememberInfiniteTransition(label = "VinylSpin")
-        val rotationAngle by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -89,8 +89,7 @@ fun NowPlayingCoverCard(
             ),
             label = "VinylRotation"
         )
-        if (isPlaying) rotationAngle else 0f
-    } else 0f
+    } else null
 
     val cardModifier = if (isFullBleed) {
         modifier
@@ -120,7 +119,7 @@ fun NowPlayingCoverCard(
                 this.translationX = translationX
                 this.scaleX = scale
                 this.scaleY = scale
-                this.rotationZ = vinylRotation
+                this.rotationZ = if (isPlaying) (rotationState?.value ?: 0f) else 0f
             }
             .shadow(
                 elevation = 20.dp,

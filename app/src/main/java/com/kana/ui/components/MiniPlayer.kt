@@ -243,6 +243,7 @@ fun MiniPlayer(
                 contentDescription = "Cover Art Banner",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
+
             )
         } else {
             Box(

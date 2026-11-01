@@ -731,7 +731,7 @@ private fun LibraryHomeView(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.padding(bottom = 16.dp)
                 ) {
-                    items(albums.take(10)) { album ->
+                    items(albums.take(10), key = { it.id }, contentType = { "album_carousel" }) { album ->
                         AlbumCarouselItem(
                             album = album,
                             thumbnailLoader = thumbnailLoader,
@@ -760,7 +760,7 @@ private fun LibraryHomeView(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.padding(bottom = 16.dp)
                 ) {
-                    items(recentlyPlayedSongs.take(10)) { song ->
+                    items(recentlyPlayedSongs.take(10), key = { it.mediaUri.toString() }, contentType = { "song_carousel" }) { song ->
                         SongCarouselItem(
                             song = song,
                             currentPlayingUri = currentPlayingUri,
@@ -790,7 +790,7 @@ private fun LibraryHomeView(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.padding(bottom = 16.dp)
                 ) {
-                    items(mostPlayedSongs.take(10)) { song ->
+                    items(mostPlayedSongs.take(10), key = { it.mediaUri.toString() }, contentType = { "song_carousel" }) { song ->
                         SongCarouselItem(
                             song = song,
                             currentPlayingUri = currentPlayingUri,
@@ -1673,7 +1673,7 @@ private fun PlaylistDetailView(
                 }
             }
         } else {
-            items(playlistSongs) { song ->
+            items(playlistSongs, key = { it.mediaUri.toString() }, contentType = { "song_row" }) { song ->
                 val isPlaying = song.mediaUri == currentPlayingUri
                 SongRowItem(
                     song = song,
@@ -1814,7 +1814,7 @@ private fun ArtistDetailView(
             )
         }
 
-        items(songs) { song ->
+        items(songs, key = { it.mediaUri.toString() }, contentType = { "song_row" }) { song ->
             val isPlaying = song.mediaUri == currentPlayingUri
             SongRowItem(
                 song = song,
@@ -2439,7 +2439,7 @@ private fun FolderDetailView(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        items(songs) { song ->
+        items(songs, key = { it.mediaUri.toString() }, contentType = { "song_row" }) { song ->
             val isPlaying = song.mediaUri == currentPlayingUri
             SongRowItem(
                 song = song,
@@ -2814,7 +2814,7 @@ private fun SongsAndSearchView(
                     }
                 }
 
-                items(filteredSongs) { song ->
+                items(filteredSongs, key = { it.mediaUri.toString() }, contentType = { "song_row" }) { song ->
                     val isPlaying = song.mediaUri == currentPlayingUri
                     SongRowItem(
                         song = song,

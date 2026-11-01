@@ -27,6 +27,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,27 +83,31 @@ fun AppearanceMenuView(
     val effectiveAccent = accentPreset.color ?: currentSongAccent
 
     // Adaptasi visual section terhadap tema aktif
-    val sectionBg = if (isGlassEnabled) {
-        if (isLight) Color.White.copy(alpha = 0.52f) else Color(0xFF141726).copy(alpha = 0.42f)
-    } else {
-        when (currentMode) {
-            AppearanceMode.LIGHT -> Color.White
-            AppearanceMode.DARK -> Color(0xFF181B28)
-            AppearanceMode.AMOLED -> Color(0xFF0A0A0A)
+    val sectionBg = remember(isGlassEnabled, isLight, currentMode) {
+        if (isGlassEnabled) {
+            if (isLight) Color.White.copy(alpha = 0.52f) else Color(0xFF141726).copy(alpha = 0.42f)
+        } else {
+            when (currentMode) {
+                AppearanceMode.LIGHT -> Color.White
+                AppearanceMode.DARK -> Color(0xFF181B28)
+                AppearanceMode.AMOLED -> Color(0xFF0A0A0A)
+            }
         }
     }
 
-    val sectionBorder = if (isGlassEnabled) {
-        BorderStroke(
-            1.dp,
-            if (isLight) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f)
-        )
-    } else if (isAmoled) {
-        BorderStroke(1.dp, Color(0xFF1F1F1F))
-    } else if (isLight) {
-        BorderStroke(1.dp, Color(0x12000000))
-    } else {
-        BorderStroke(1.dp, Color(0x1AFFFFFF))
+    val sectionBorder = remember(isGlassEnabled, isLight, isAmoled) {
+        if (isGlassEnabled) {
+            BorderStroke(
+                1.dp,
+                if (isLight) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f)
+            )
+        } else if (isAmoled) {
+            BorderStroke(1.dp, Color(0xFF1F1F1F))
+        } else if (isLight) {
+            BorderStroke(1.dp, Color(0x12000000))
+        } else {
+            BorderStroke(1.dp, Color(0x1AFFFFFF))
+        }
     }
 
     val sectionShape = RoundedCornerShape(20.dp)
@@ -118,7 +123,7 @@ fun AppearanceMenuView(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Header dengan Tombol Back & Subtitle
-        item {
+        item(key = "header", contentType = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -164,7 +169,7 @@ fun AppearanceMenuView(
         }
 
         // Section 0: PRATINJAU LANGSUNG (LIVE INTERACTIVE PREVIEW)
-        item {
+        item(key = "live_preview", contentType = "preview") {
             LiveAppearancePreview(
                 mode = currentMode,
                 isGlass = isGlassEnabled,
@@ -175,7 +180,7 @@ fun AppearanceMenuView(
         }
 
         // Section 1: TEMA WARNA DASAR (LIGHT, DARK, AMOLED)
-        item {
+        item(key = "theme_mode", contentType = "section") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -232,7 +237,7 @@ fun AppearanceMenuView(
         }
 
         // Section 2: GAYA TAMPILAN ANTARMUKA (GLASS VS SOLID)
-        item {
+        item(key = "interface_style", contentType = "section") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -275,7 +280,7 @@ fun AppearanceMenuView(
         }
 
         // Section 3: WARNA AKSEN APLIKASI (ACCENT COLOR SWATCHES)
-        item {
+        item(key = "accent_colors", contentType = "section") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -431,7 +436,7 @@ fun AppearanceMenuView(
         }
 
         // Section 4: GAYA MINI PLAYER (BANNER VS CLASSIC)
-        item {
+        item(key = "mini_player_style", contentType = "section") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -474,7 +479,7 @@ fun AppearanceMenuView(
         }
 
         // Section 5: GAYA COVER ART NOW PLAYING
-        item {
+        item(key = "cover_style", contentType = "section") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -537,7 +542,7 @@ fun AppearanceMenuView(
         }
 
         // Section 6: KELENGKUNGAN SUDUT DOCK (CORNER RADIUS)
-        item {
+        item(key = "corner_style", contentType = "section") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
