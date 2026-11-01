@@ -104,6 +104,7 @@ fun SettingsContent(
             val themeSubtitle = when (currentMode) {
                 AppearanceMode.LIGHT -> stringResource(id = R.string.mode_light)
                 AppearanceMode.DARK -> stringResource(id = R.string.mode_dark)
+                AppearanceMode.AMOLED -> "AMOLED"
             }
             val glassSubtitle = if (isGlassEnabled) "Glass" else "Biasa"
             val coverStyleSubtitle = if (fullCoverArtEnabled) "Cover Full" else "Cover Standar"

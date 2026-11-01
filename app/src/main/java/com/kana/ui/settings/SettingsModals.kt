@@ -161,10 +161,22 @@ fun AppearanceModalSheet(
             title = stringResource(id = R.string.mode_dark),
             subtitle = stringResource(id = R.string.desc_dark),
             isSelected = currentMode == AppearanceMode.DARK,
-            previewBgColor = Color(0xFF000000),
-            previewCardColor = Color(0xFF121212),
+            previewBgColor = Color(0xFF10121C),
+            previewCardColor = Color(0xFF181B28),
             accentColor = Color(0xFFFF2D73),
             onClick = { onModeSelected(AppearanceMode.DARK) }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        ThemeSelectionCard(
+            title = "AMOLED Pure Black",
+            subtitle = "Hitam murni pekat untuk menghemat daya baterai layar OLED",
+            isSelected = currentMode == AppearanceMode.AMOLED,
+            previewBgColor = Color(0xFF000000),
+            previewCardColor = Color(0xFF0A0A0A),
+            accentColor = Color(0xFFFF2D73),
+            onClick = { onModeSelected(AppearanceMode.AMOLED) }
         )
 
         Spacer(modifier = Modifier.height(20.dp))

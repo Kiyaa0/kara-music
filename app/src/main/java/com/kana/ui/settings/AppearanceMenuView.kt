@@ -4,12 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -28,19 +31,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
+import com.kana.settings.AccentPreset
 import com.kana.settings.AppearanceMode
+import com.kana.settings.CornerStyle
+import com.kana.settings.MiniPlayerStyle
+import com.kana.settings.NowPlayingCoverStyle
 import com.kana.ui.theme.KanaTheme
 
 /**
- * Menu Tampilan & Gaya sebagai halaman menu dedicated (bukan modal bottom sheet).
+ * Menu Personalisasi & Tampilan Lengkap:
+ * - Menyesuaikan tema antarmuka secara adaptif (Light, Dark, AMOLED, Frosted Glass)
+ * - Pratinjau Langsung (Live Preview) dock player di bagian atas
+ * - Pemilih tema, warna aksen, gaya mini player, gaya now playing, dan radius sudut
  */
 @Composable
 fun AppearanceMenuView(
@@ -48,23 +60,50 @@ fun AppearanceMenuView(
     onModeSelected: (AppearanceMode) -> Unit,
     isGlassEnabled: Boolean,
     onToggleGlass: (Boolean) -> Unit,
-    fullCoverArtEnabled: Boolean,
-    onToggleFullCoverArt: (Boolean) -> Unit,
+    accentPreset: AccentPreset = AccentPreset.DYNAMIC,
+    onAccentPresetSelected: (AccentPreset) -> Unit = {},
+    miniPlayerStyle: MiniPlayerStyle = MiniPlayerStyle.BANNER,
+    onMiniPlayerStyleSelected: (MiniPlayerStyle) -> Unit = {},
+    nowPlayingCoverStyle: NowPlayingCoverStyle = NowPlayingCoverStyle.CARD,
+    onNowPlayingCoverStyleSelected: (NowPlayingCoverStyle) -> Unit = {},
+    cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
+    onCornerStyleSelected: (CornerStyle) -> Unit = {},
+    fullCoverArtEnabled: Boolean = nowPlayingCoverStyle == NowPlayingCoverStyle.FULL_BLEED,
+    onToggleFullCoverArt: (Boolean) -> Unit = {},
+    currentSongAccent: Color = KanaTheme.colors.accent,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLight = KanaTheme.colors.isLight
+    val isLight = currentMode == AppearanceMode.LIGHT
+    val isAmoled = currentMode == AppearanceMode.AMOLED
+
+    // Warna aksen aktif yang sedang dipilih atau adaptif
+    val effectiveAccent = accentPreset.color ?: currentSongAccent
+
+    // Adaptasi visual section terhadap tema aktif
     val sectionBg = if (isGlassEnabled) {
-        if (isLight) Color.White.copy(alpha = 0.42f) else Color(0xFF121420).copy(alpha = 0.30f)
+        if (isLight) Color.White.copy(alpha = 0.52f) else Color(0xFF141726).copy(alpha = 0.42f)
     } else {
-        KanaTheme.colors.surface
+        when (currentMode) {
+            AppearanceMode.LIGHT -> Color.White
+            AppearanceMode.DARK -> Color(0xFF181B28)
+            AppearanceMode.AMOLED -> Color(0xFF0A0A0A)
+        }
     }
+
     val sectionBorder = if (isGlassEnabled) {
         BorderStroke(
             1.dp,
-            if (isLight) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.12f)
+            if (isLight) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f)
         )
-    } else null
+    } else if (isAmoled) {
+        BorderStroke(1.dp, Color(0xFF1F1F1F))
+    } else if (isLight) {
+        BorderStroke(1.dp, Color(0x12000000))
+    } else {
+        BorderStroke(1.dp, Color(0x1AFFFFFF))
+    }
+
     val sectionShape = RoundedCornerShape(20.dp)
 
     LazyColumn(
@@ -77,7 +116,7 @@ fun AppearanceMenuView(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header dengan Tombol Back
+        // Header dengan Tombol Back & Subtitle
         item {
             Row(
                 modifier = Modifier
@@ -90,7 +129,10 @@ fun AppearanceMenuView(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(KanaTheme.colors.surfaceElevated)
+                        .background(
+                            if (isGlassEnabled) Color.White.copy(alpha = if (isLight) 0.65f else 0.15f)
+                            else KanaTheme.colors.surfaceElevated
+                        )
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_arrow_back),
@@ -112,7 +154,7 @@ fun AppearanceMenuView(
                         color = KanaTheme.colors.onBackground
                     )
                     Text(
-                        text = "Tema warna, efek antarmuka, dan gaya cover art",
+                        text = "Personalisasi tema, aksen, tata letak, & efek kaca",
                         style = KanaTheme.typography.caption,
                         color = KanaTheme.colors.onSurfaceVariant
                     )
@@ -120,7 +162,18 @@ fun AppearanceMenuView(
             }
         }
 
-        // Section 1: TEMA WARNA DASAR
+        // Section 0: PRATINJAU LANGSUNG (LIVE INTERACTIVE PREVIEW)
+        item {
+            LiveAppearancePreview(
+                mode = currentMode,
+                isGlass = isGlassEnabled,
+                accent = effectiveAccent,
+                miniPlayerStyle = miniPlayerStyle,
+                cornerStyle = cornerStyle
+            )
+        }
+
+        // Section 1: TEMA WARNA DASAR (LIGHT, DARK, AMOLED)
         item {
             Column(
                 modifier = Modifier
@@ -137,35 +190,47 @@ fun AppearanceMenuView(
                         letterSpacing = 0.8.sp,
                         fontSize = 11.sp
                     ),
-                    color = KanaTheme.colors.accent,
+                    color = effectiveAccent,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
                 ThemeCard(
-                    title = stringResource(id = R.string.mode_light),
-                    subtitle = stringResource(id = R.string.desc_light),
-                    isSelected = currentMode == AppearanceMode.LIGHT,
-                    previewBgColor = Color(0xFFF7F8FC),
-                    previewCardColor = Color(0xFFFFFFFF),
-                    accentColor = Color(0xFFFF2D65),
-                    onClick = { onModeSelected(AppearanceMode.LIGHT) }
+                    title = stringResource(id = R.string.mode_dark),
+                    subtitle = "Abu-abu gelap modern yang nyaman di mata",
+                    isSelected = currentMode == AppearanceMode.DARK,
+                    previewBgColor = Color(0xFF10121C),
+                    previewCardColor = Color(0xFF181B28),
+                    accentColor = effectiveAccent,
+                    onClick = { onModeSelected(AppearanceMode.DARK) }
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 ThemeCard(
-                    title = stringResource(id = R.string.mode_dark),
-                    subtitle = stringResource(id = R.string.desc_dark),
-                    isSelected = currentMode == AppearanceMode.DARK,
+                    title = "AMOLED Pure Black",
+                    subtitle = "Hitam pekat 100% #000000, hemat baterai layar OLED",
+                    isSelected = currentMode == AppearanceMode.AMOLED,
                     previewBgColor = Color(0xFF000000),
-                    previewCardColor = Color(0xFF121212),
-                    accentColor = Color(0xFFFF2D73),
-                    onClick = { onModeSelected(AppearanceMode.DARK) }
+                    previewCardColor = Color(0xFF0A0A0A),
+                    accentColor = effectiveAccent,
+                    onClick = { onModeSelected(AppearanceMode.AMOLED) }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                ThemeCard(
+                    title = stringResource(id = R.string.mode_light),
+                    subtitle = "Putih bersih segar dengan kontras jernih di siang hari",
+                    isSelected = currentMode == AppearanceMode.LIGHT,
+                    previewBgColor = Color(0xFFF7F8FC),
+                    previewCardColor = Color(0xFFFFFFFF),
+                    accentColor = effectiveAccent,
+                    onClick = { onModeSelected(AppearanceMode.LIGHT) }
                 )
             }
         }
 
-        // Section 2: GAYA TAMPILAN ANTARMUKA
+        // Section 2: GAYA TAMPILAN ANTARMUKA (GLASS VS SOLID)
         item {
             Column(
                 modifier = Modifier
@@ -176,37 +241,39 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "GAYA TAMPILAN ANTARMUKA",
+                    text = "EFEK ANTARMUKA",
                     style = KanaTheme.typography.caption.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
                         fontSize = 11.sp
                     ),
-                    color = KanaTheme.colors.accent,
+                    color = effectiveAccent,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
                 UiStyleCard(
                     title = "Tampilan Glass (Frosted Glass)",
-                    subtitle = "Kaca transparan dengan pantulan gradien adaptif dari lagu yang diputar",
+                    subtitle = "Kaca transparan dengan specular sheen & refleksi cahaya",
                     isSelected = isGlassEnabled,
                     isGlass = true,
+                    accentColor = effectiveAccent,
                     onClick = { onToggleGlass(true) }
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 UiStyleCard(
-                    title = "Tampilan Biasa (Standard)",
-                    subtitle = "Desain solid elegan klasik, kontras tinggi & jernih",
+                    title = "Tampilan Biasa (Solid Standard)",
+                    subtitle = "Desain solid elegan klasik, kontras tinggi & performa maksimal",
                     isSelected = !isGlassEnabled,
                     isGlass = false,
+                    accentColor = effectiveAccent,
                     onClick = { onToggleGlass(false) }
                 )
             }
         }
 
-        // Section 3: GAYA COVER ART PEMUTAR
+        // Section 3: WARNA AKSEN APLIKASI (ACCENT COLOR SWATCHES)
         item {
             Column(
                 modifier = Modifier
@@ -217,33 +284,514 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "GAYA COVER ART PEMUTAR",
+                    text = "WARNA AKSEN APLIKASI",
                     style = KanaTheme.typography.caption.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
                         fontSize = 11.sp
                     ),
-                    color = KanaTheme.colors.accent,
+                    color = effectiveAccent,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+
+                Text(
+                    text = "Pilih warna aksen tombol, slider, dan indikator lagu",
+                    style = KanaTheme.typography.caption,
+                    color = KanaTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)
+                )
+
+                // Palette Swatches Horizontal Scroll
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AccentPreset.entries.forEach { preset ->
+                        val isSelected = preset == accentPreset
+                        val swatchColor = preset.color ?: currentSongAccent
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onAccentPresetSelected(preset) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(
+                                        width = if (isSelected) 3.dp else 1.dp,
+                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.25f),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_equalizer),
+                                        contentDescription = "Selected",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                } else if (preset == AccentPreset.DYNAMIC) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_sync),
+                                        contentDescription = "Dynamic",
+                                        tint = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = preset.title,
+                                style = KanaTheme.typography.caption.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                ),
+                                color = if (isSelected) KanaTheme.colors.onBackground else KanaTheme.colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 4: GAYA MINI PLAYER (BANNER VS CLASSIC)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+                    .clip(sectionShape)
+                    .background(sectionBg)
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = "GAYA MINI PLAYER DOCK",
+                    style = KanaTheme.typography.caption.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        fontSize = 11.sp
+                    ),
+                    color = effectiveAccent,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
-                CoverStyleCard(
-                    title = "Cover Art Penuh",
-                    subtitle = "Sampul membentang penuh ke atas tanpa celah dengan background lagu blur",
-                    isSelected = fullCoverArtEnabled,
-                    isFullBleed = true,
-                    onClick = { onToggleFullCoverArt(true) }
+                CustomOptionCard(
+                    title = MiniPlayerStyle.BANNER.title,
+                    subtitle = MiniPlayerStyle.BANNER.description,
+                    isSelected = miniPlayerStyle == MiniPlayerStyle.BANNER,
+                    accentColor = effectiveAccent,
+                    iconRes = R.drawable.ic_play,
+                    onClick = { onMiniPlayerStyleSelected(MiniPlayerStyle.BANNER) }
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                CoverStyleCard(
-                    title = "Kartu Standar (Default)",
-                    subtitle = "Sampul kotak melayang dengan sudut membulat proporsional",
-                    isSelected = !fullCoverArtEnabled,
-                    isFullBleed = false,
-                    onClick = { onToggleFullCoverArt(false) }
+                CustomOptionCard(
+                    title = MiniPlayerStyle.CLASSIC.title,
+                    subtitle = MiniPlayerStyle.CLASSIC.description,
+                    isSelected = miniPlayerStyle == MiniPlayerStyle.CLASSIC,
+                    accentColor = effectiveAccent,
+                    iconRes = R.drawable.ic_music_note,
+                    onClick = { onMiniPlayerStyleSelected(MiniPlayerStyle.CLASSIC) }
                 )
+            }
+        }
+
+        // Section 5: GAYA COVER ART NOW PLAYING
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+                    .clip(sectionShape)
+                    .background(sectionBg)
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = "GAYA COVER NOW PLAYING",
+                    style = KanaTheme.typography.caption.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        fontSize = 11.sp
+                    ),
+                    color = effectiveAccent,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                )
+
+                CustomOptionCard(
+                    title = NowPlayingCoverStyle.FULL_BLEED.title,
+                    subtitle = NowPlayingCoverStyle.FULL_BLEED.description,
+                    isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.FULL_BLEED,
+                    accentColor = effectiveAccent,
+                    iconRes = R.drawable.ic_equalizer,
+                    onClick = {
+                        onNowPlayingCoverStyleSelected(NowPlayingCoverStyle.FULL_BLEED)
+                        onToggleFullCoverArt(true)
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                CustomOptionCard(
+                    title = NowPlayingCoverStyle.CARD.title,
+                    subtitle = NowPlayingCoverStyle.CARD.description,
+                    isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.CARD,
+                    accentColor = effectiveAccent,
+                    iconRes = R.drawable.ic_library,
+                    onClick = {
+                        onNowPlayingCoverStyleSelected(NowPlayingCoverStyle.CARD)
+                        onToggleFullCoverArt(false)
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                CustomOptionCard(
+                    title = NowPlayingCoverStyle.VINYL.title,
+                    subtitle = NowPlayingCoverStyle.VINYL.description,
+                    isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.VINYL,
+                    accentColor = effectiveAccent,
+                    iconRes = R.drawable.ic_music_note,
+                    onClick = {
+                        onNowPlayingCoverStyleSelected(NowPlayingCoverStyle.VINYL)
+                        onToggleFullCoverArt(false)
+                    }
+                )
+            }
+        }
+
+        // Section 6: KELENGKUNGAN SUDUT DOCK (CORNER RADIUS)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+                    .clip(sectionShape)
+                    .background(sectionBg)
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = "KELENGKUNGAN SUDUT DOCK",
+                    style = KanaTheme.typography.caption.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        fontSize = 11.sp
+                    ),
+                    color = effectiveAccent,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                )
+
+                CornerStyle.entries.forEachIndexed { index, style ->
+                    if (index > 0) Spacer(modifier = Modifier.height(10.dp))
+                    CustomOptionCard(
+                        title = style.title,
+                        subtitle = "Sudut lengkung ${style.cornerRadiusDp}dp untuk tampilan mengambang",
+                        isSelected = cornerStyle == style,
+                        accentColor = effectiveAccent,
+                        iconRes = R.drawable.ic_home,
+                        onClick = { onCornerStyleSelected(style) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Kartu Pratinjau Interaktif Langsung (Live Preview)
+ */
+@Composable
+private fun LiveAppearancePreview(
+    mode: AppearanceMode,
+    isGlass: Boolean,
+    accent: Color,
+    miniPlayerStyle: MiniPlayerStyle,
+    cornerStyle: CornerStyle
+) {
+    val isLight = mode == AppearanceMode.LIGHT
+    val isAmoled = mode == AppearanceMode.AMOLED
+    val previewRadius = cornerStyle.cornerRadiusDp.dp
+
+    val dockBackground = if (isGlass) {
+        if (isLight) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.92f),
+                    Color(0xFFF2F5FB).copy(alpha = 0.84f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xFF161928).copy(alpha = 0.90f),
+                    Color(0xFF0C0E18).copy(alpha = 0.84f)
+                )
+            )
+        }
+    } else {
+        SolidColor(
+            when (mode) {
+                AppearanceMode.LIGHT -> Color.White
+                AppearanceMode.DARK -> Color(0xFF181B28)
+                AppearanceMode.AMOLED -> Color(0xFF0A0A0A)
+            }
+        )
+    }
+
+    val previewCanvasBg = when (mode) {
+        AppearanceMode.LIGHT -> Color(0xFFE8ECF5)
+        AppearanceMode.DARK -> Color(0xFF0C0D14)
+        AppearanceMode.AMOLED -> Color(0xFF000000)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(previewCanvasBg)
+            .border(
+                1.dp,
+                if (isGlass) Color.White.copy(alpha = if (isLight) 0.6f else 0.15f)
+                else Color.White.copy(alpha = 0.08f),
+                RoundedCornerShape(22.dp)
+            )
+            .padding(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "PRATINJAU LANGSUNG",
+                style = KanaTheme.typography.caption.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp
+                ),
+                color = accent
+            )
+            Text(
+                text = "Perubahan Terlihat Seketika",
+                style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                color = if (isLight) Color(0xFF6E7182) else Color(0x99FFFFFF)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Miniatur Floating Dock
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = if (isGlass) 12.dp else 6.dp,
+                    shape = RoundedCornerShape(previewRadius),
+                    spotColor = if (isGlass) accent.copy(alpha = 0.35f) else Color.Black
+                )
+                .clip(RoundedCornerShape(previewRadius))
+                .border(
+                    width = 1.dp,
+                    brush = if (isGlass) {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (isLight) 0.85f else 0.40f),
+                                accent.copy(alpha = 0.35f),
+                                Color.White.copy(alpha = 0.10f)
+                            )
+                        )
+                    } else SolidColor(if (isAmoled) Color(0xFF222222) else Color.Transparent),
+                    shape = RoundedCornerShape(previewRadius)
+                )
+                .background(dockBackground)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Mini Player Preview Section
+                if (miniPlayerStyle == MiniPlayerStyle.BANNER) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color(0xFF2B1D38),
+                                        accent.copy(alpha = 0.5f),
+                                        Color(0xFF1E2640)
+                                    )
+                                )
+                            )
+                    ) {
+                        // Scrim
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0.0f to Color.Black.copy(alpha = 0.85f),
+                                        0.45f to Color.Black.copy(alpha = 0.65f),
+                                        1.0f to Color.Black.copy(alpha = 0.15f)
+                                    )
+                                )
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.4f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_pause),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Kana Symphony - Serenade",
+                                    style = KanaTheme.typography.body.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Aimer",
+                                    style = KanaTheme.typography.caption.copy(fontSize = 10.sp),
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape((cornerStyle.cornerRadiusDp / 3).coerceAtLeast(6).dp))
+                                .background(accent.copy(alpha = 0.4f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_music_note),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Kana Symphony - Serenade",
+                                style = KanaTheme.typography.body.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                                color = if (isLight) Color(0xFF1A1C24) else Color.White,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Aimer",
+                                style = KanaTheme.typography.caption.copy(fontSize = 10.sp),
+                                color = if (isLight) Color(0xFF6E7182) else Color(0x99FFFFFF),
+                                maxLines = 1
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.18f))
+                                .border(1.dp, accent.copy(alpha = 0.5f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_pause),
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Progress Bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 2.dp)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction = 0.45f)
+                            .fillMaxHeight()
+                            .background(accent)
+                    )
+                }
+
+                // Nav Tabs
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_home),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_library),
+                        contentDescription = null,
+                        tint = if (isLight) Color(0xFF888E9E) else Color(0x66FFFFFF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_search),
+                        contentDescription = null,
+                        tint = if (isLight) Color(0xFF888E9E) else Color(0x66FFFFFF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_equalizer),
+                        contentDescription = null,
+                        tint = if (isLight) Color(0xFF888E9E) else Color(0x66FFFFFF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_settings),
+                        contentDescription = null,
+                        tint = if (isLight) Color(0xFF888E9E) else Color(0x66FFFFFF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -260,9 +808,9 @@ private fun ThemeCard(
     onClick: () -> Unit
 ) {
     val cardShape = RoundedCornerShape(16.dp)
-    val borderColor = if (isSelected) KanaTheme.colors.accent else Color.Transparent
+    val borderColor = if (isSelected) accentColor else Color.Transparent
     val backgroundColor = if (isSelected) {
-        KanaTheme.colors.accent.copy(alpha = 0.08f)
+        accentColor.copy(alpha = 0.09f)
     } else {
         KanaTheme.colors.surfaceElevated
     }
@@ -327,7 +875,7 @@ private fun ThemeCard(
             selected = isSelected,
             onClick = null,
             colors = RadioButtonDefaults.colors(
-                selectedColor = KanaTheme.colors.accent,
+                selectedColor = accentColor,
                 unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
             )
         )
@@ -340,11 +888,12 @@ private fun UiStyleCard(
     subtitle: String,
     isSelected: Boolean,
     isGlass: Boolean,
+    accentColor: Color,
     onClick: () -> Unit
 ) {
-    val borderColor = if (isSelected) KanaTheme.colors.accent else Color.Transparent
+    val borderColor = if (isSelected) accentColor else Color.Transparent
     val backgroundColor = if (isSelected) {
-        KanaTheme.colors.accent.copy(alpha = 0.08f)
+        accentColor.copy(alpha = 0.09f)
     } else {
         KanaTheme.colors.surfaceElevated
     }
@@ -371,9 +920,9 @@ private fun UiStyleCard(
                     if (isGlass) {
                         Brush.linearGradient(
                             listOf(
-                                KanaTheme.colors.accent.copy(alpha = 0.45f),
+                                accentColor.copy(alpha = 0.45f),
                                 Color.White.copy(alpha = 0.15f),
-                                KanaTheme.colors.accent.copy(alpha = 0.20f)
+                                accentColor.copy(alpha = 0.20f)
                             )
                         )
                     } else {
@@ -432,7 +981,7 @@ private fun UiStyleCard(
             selected = isSelected,
             onClick = null,
             colors = RadioButtonDefaults.colors(
-                selectedColor = KanaTheme.colors.accent,
+                selectedColor = accentColor,
                 unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
             )
         )
@@ -440,16 +989,17 @@ private fun UiStyleCard(
 }
 
 @Composable
-private fun CoverStyleCard(
+private fun CustomOptionCard(
     title: String,
     subtitle: String,
     isSelected: Boolean,
-    isFullBleed: Boolean,
+    accentColor: Color,
+    iconRes: Int,
     onClick: () -> Unit
 ) {
-    val borderColor = if (isSelected) KanaTheme.colors.accent else Color.Transparent
+    val borderColor = if (isSelected) accentColor else Color.Transparent
     val backgroundColor = if (isSelected) {
-        KanaTheme.colors.accent.copy(alpha = 0.08f)
+        accentColor.copy(alpha = 0.09f)
     } else {
         KanaTheme.colors.surfaceElevated
     }
@@ -471,39 +1021,16 @@ private fun CoverStyleCard(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.Black.copy(alpha = 0.35f)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(accentColor.copy(alpha = if (isSelected) 0.22f else 0.10f)),
             contentAlignment = Alignment.Center
         ) {
-            if (isFullBleed) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        KanaTheme.colors.accent.copy(alpha = 0.85f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(KanaTheme.colors.accent.copy(alpha = 0.85f))
-                )
-            }
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = if (isSelected) accentColor else KanaTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
         }
 
         Spacer(modifier = Modifier.width(14.dp))
@@ -528,7 +1055,7 @@ private fun CoverStyleCard(
             selected = isSelected,
             onClick = null,
             colors = RadioButtonDefaults.colors(
-                selectedColor = KanaTheme.colors.accent,
+                selectedColor = accentColor,
                 unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
             )
         )

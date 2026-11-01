@@ -28,14 +28,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
+import com.kana.settings.AccentPreset
 import com.kana.settings.AppLanguage
 import com.kana.settings.AppearanceMode
+import com.kana.settings.CornerStyle
+import com.kana.settings.MiniPlayerStyle
+import com.kana.settings.NowPlayingCoverStyle
 import com.kana.ui.theme.KanaTheme
 
 enum class SettingsSubScreen {
@@ -67,6 +72,15 @@ fun SettingsView(
     onToggleFullCoverArt: (Boolean) -> Unit = {},
     isGlassEnabled: Boolean = false,
     onToggleGlass: (Boolean) -> Unit = {},
+    accentPreset: AccentPreset = AccentPreset.DYNAMIC,
+    onAccentPresetSelected: (AccentPreset) -> Unit = {},
+    miniPlayerStyle: MiniPlayerStyle = MiniPlayerStyle.BANNER,
+    onMiniPlayerStyleSelected: (MiniPlayerStyle) -> Unit = {},
+    nowPlayingCoverStyle: NowPlayingCoverStyle = NowPlayingCoverStyle.CARD,
+    onNowPlayingCoverStyleSelected: (NowPlayingCoverStyle) -> Unit = {},
+    cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
+    onCornerStyleSelected: (CornerStyle) -> Unit = {},
+    currentSongAccent: Color = KanaTheme.colors.accent,
     modifier: Modifier = Modifier
 ) {
     var showTopInfoSheet by remember { mutableStateOf(false) }
@@ -159,8 +173,17 @@ fun SettingsView(
                     onModeSelected = onModeSelected,
                     isGlassEnabled = isGlassEnabled,
                     onToggleGlass = onToggleGlass,
+                    accentPreset = accentPreset,
+                    onAccentPresetSelected = onAccentPresetSelected,
+                    miniPlayerStyle = miniPlayerStyle,
+                    onMiniPlayerStyleSelected = onMiniPlayerStyleSelected,
+                    nowPlayingCoverStyle = nowPlayingCoverStyle,
+                    onNowPlayingCoverStyleSelected = onNowPlayingCoverStyleSelected,
+                    cornerStyle = cornerStyle,
+                    onCornerStyleSelected = onCornerStyleSelected,
                     fullCoverArtEnabled = fullCoverArtEnabled,
                     onToggleFullCoverArt = onToggleFullCoverArt,
+                    currentSongAccent = currentSongAccent,
                     onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
                     modifier = modifier
                 )
@@ -198,6 +221,15 @@ fun SettingsSheet(
     onToggleFullCoverArt: (Boolean) -> Unit = {},
     isGlassEnabled: Boolean = false,
     onToggleGlass: (Boolean) -> Unit = {},
+    accentPreset: AccentPreset = AccentPreset.DYNAMIC,
+    onAccentPresetSelected: (AccentPreset) -> Unit = {},
+    miniPlayerStyle: MiniPlayerStyle = MiniPlayerStyle.BANNER,
+    onMiniPlayerStyleSelected: (MiniPlayerStyle) -> Unit = {},
+    nowPlayingCoverStyle: NowPlayingCoverStyle = NowPlayingCoverStyle.CARD,
+    onNowPlayingCoverStyleSelected: (NowPlayingCoverStyle) -> Unit = {},
+    cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
+    onCornerStyleSelected: (CornerStyle) -> Unit = {},
+    currentSongAccent: Color = KanaTheme.colors.accent,
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -263,8 +295,17 @@ fun SettingsSheet(
                         onModeSelected = onModeSelected,
                         isGlassEnabled = isGlassEnabled,
                         onToggleGlass = onToggleGlass,
+                        accentPreset = accentPreset,
+                        onAccentPresetSelected = onAccentPresetSelected,
+                        miniPlayerStyle = miniPlayerStyle,
+                        onMiniPlayerStyleSelected = onMiniPlayerStyleSelected,
+                        nowPlayingCoverStyle = nowPlayingCoverStyle,
+                        onNowPlayingCoverStyleSelected = onNowPlayingCoverStyleSelected,
+                        cornerStyle = cornerStyle,
+                        onCornerStyleSelected = onCornerStyleSelected,
                         fullCoverArtEnabled = fullCoverArtEnabled,
                         onToggleFullCoverArt = onToggleFullCoverArt,
+                        currentSongAccent = currentSongAccent,
                         onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
                         modifier = Modifier
                             .fillMaxWidth()
