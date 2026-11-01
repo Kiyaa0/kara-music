@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -601,6 +602,7 @@ fun NowPlayingAudioBadge(
 
     Box(
         modifier = modifier
+            .widthIn(min = 185.dp)
             .shadow(
                 elevation = if (isGlassEnabled) 3.dp else 0.dp,
                 shape = RoundedCornerShape(100.dp),
@@ -609,22 +611,41 @@ fun NowPlayingAudioBadge(
             .clip(RoundedCornerShape(100.dp))
             .then(badgeGlassBorder)
             .background(badgeBackground)
-            .padding(horizontal = 12.dp, vertical = 4.5.dp),
+            .padding(horizontal = 18.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = audioBadgeText,
-            style = KanaTheme.typography.caption.copy(
-                fontSize = 12.sp
-            ),
-            color = if (isGlassEnabled) {
-                if (isLight) animatedSongAccent else Color.White.copy(alpha = 0.88f)
-            } else {
-                if (isLight) Color(0xFF222533).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.85f)
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_equalizer),
+                contentDescription = null,
+                tint = if (isGlassEnabled) {
+                    if (isLight) animatedSongAccent else animatedSongAccent.copy(alpha = 0.90f)
+                } else {
+                    animatedSongAccent
+                },
+                modifier = Modifier
+                    .size(13.dp)
+                    .padding(end = 4.dp)
+            )
+            Text(
+                text = audioBadgeText,
+                style = KanaTheme.typography.caption.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.3.sp
+                ),
+                color = if (isGlassEnabled) {
+                    if (isLight) animatedSongAccent else Color.White.copy(alpha = 0.88f)
+                } else {
+                    if (isLight) Color(0xFF222533).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.85f)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

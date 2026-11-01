@@ -546,31 +546,30 @@ fun NowPlayingScreen(
                     animatedSongAccent = animatedSongAccent
                 )
 
-                // Transport Controls (Shuffle, Prev, Play/Pause, Next, Repeat) & Audio Badge
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    NowPlayingTransportControls(
-                        playerUiState = playerUiState,
-                        onPlayPause = onPlayPause,
-                        onNext = onNext,
-                        onPrevious = onPrevious,
-                        onShuffleToggle = onShuffleToggle,
-                        onRepeatToggle = onRepeatToggle,
-                        isGlassEnabled = isGlassEnabled,
-                        isLight = isLight,
-                        animatedSongAccent = animatedSongAccent
-                    )
-
-                    NowPlayingAudioBadge(
-                        audioBadgeText = audioBadgeText,
-                        isGlassEnabled = isGlassEnabled,
-                        isLight = isLight,
-                        animatedSongAccent = animatedSongAccent
-                    )
-                }
+                // Transport Controls (Shuffle, Prev, Play/Pause, Next, Repeat)
+                NowPlayingTransportControls(
+                    playerUiState = playerUiState,
+                    onPlayPause = onPlayPause,
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                    onShuffleToggle = onShuffleToggle,
+                    onRepeatToggle = onRepeatToggle,
+                    isGlassEnabled = isGlassEnabled,
+                    isLight = isLight,
+                    animatedSongAccent = animatedSongAccent
+                )
             }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // Audio Quality / Music Details Badge (Ditempatkan di tengah ruang kosong sesuai posisi garis putih)
+            NowPlayingAudioBadge(
+                audioBadgeText = audioBadgeText,
+                isGlassEnabled = isGlassEnabled,
+                isLight = isLight,
+                animatedSongAccent = animatedSongAccent,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
 
             Spacer(modifier = Modifier.weight(1f))
 
