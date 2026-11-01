@@ -20,9 +20,23 @@ data class KanaColors(
 )
 
 val DarkKanaColors = KanaColors(
-    background = Color(0xFF000000),
-    surface = Color(0xFF121212),
-    surfaceElevated = Color(0xFF1A1A1A),
+    background = Color(0xFF10121C), // Deep midnight charcoal
+    surface = Color(0xFF181B28),
+    surfaceElevated = Color(0xFF222638),
+    onBackground = Color(0xFFFFFFFF),
+    onSurfaceVariant = Color(0x99FFFFFF), // 60% alpha
+    onSurfaceDisabled = Color(0x61FFFFFF), // 38% alpha
+    outline = Color(0x1FFFFFFF), // 12% alpha
+    accent = Color(0xFFFF2D73), // Radiant Neon Pink
+    icon = Color(0xFFFF2D73),
+    error = Color(0xFFFF6B6B),
+    isLight = false
+)
+
+val AmoledKanaColors = KanaColors(
+    background = Color(0xFF000000), // Pure OLED black
+    surface = Color(0xFF0A0A0A),
+    surfaceElevated = Color(0xFF141414),
     onBackground = Color(0xFFFFFFFF),
     onSurfaceVariant = Color(0x99FFFFFF), // 60% alpha
     onSurfaceDisabled = Color(0x61FFFFFF), // 38% alpha
