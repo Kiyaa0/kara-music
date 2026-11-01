@@ -3,6 +3,7 @@ package com.kana.ui.nowplaying
 import android.media.AudioManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -144,7 +145,8 @@ fun NowPlayingTrackInfo(
                 style = KanaTheme.typography.titleNowPlaying,
                 color = KanaTheme.colors.onBackground,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.basicMarquee()
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
@@ -152,7 +154,8 @@ fun NowPlayingTrackInfo(
                 style = KanaTheme.typography.artistNowPlaying,
                 color = KanaTheme.colors.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.basicMarquee()
             )
         }
 
