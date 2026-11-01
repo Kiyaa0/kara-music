@@ -690,97 +690,63 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Bottom Section: Unified Floating Dock (MiniPlayer + Bar Durasi + Navigation Bar)
-                    AnimatedVisibility(
-                        visible = !showNowPlaying,
-                        enter = slideInVertically(
-                            animationSpec = tween(300, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
-                            initialOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeIn(animationSpec = tween(220)),
-                        exit = slideOutVertically(
-                            animationSpec = tween(260, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
-                            targetOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeOut(animationSpec = tween(180)),
+                    val progress = if (playerState.durationMs > 0) {
+                        playerState.currentPositionMs.toFloat() / playerState.durationMs
+                    } else 0f
+
+                    KanaBottomNav(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                    ) {
-                        val progress = if (playerState.durationMs > 0) {
-                            playerState.currentPositionMs.toFloat() / playerState.durationMs
-                        } else 0f
-
-                        KanaBottomNav(
-                            selectedTab = currentTab,
-                            onTabSelected = { tab ->
-                                selectedAlbum = null
-                                currentTab = tab
-                            },
-                            onTabReselected = { tab ->
-                                selectedAlbum = null
-                                if (tab == MainNavTab.LIBRARY) {
-                                    librarySubView = when (librarySubView) {
-                                        is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
-                                        is LibrarySubView.Playlists -> LibrarySubView.Root
-                                        is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
-                                        is LibrarySubView.Albums -> LibrarySubView.Root
-                                        is LibrarySubView.GenreDetail -> LibrarySubView.Genres
-                                        is LibrarySubView.Genres -> LibrarySubView.Root
-                                        is LibrarySubView.FolderDetail -> LibrarySubView.Folders
-                                        is LibrarySubView.Folders -> LibrarySubView.Root
-                                        else -> LibrarySubView.Root
-                                    }
+                            .fillMaxWidth(),
+                        selectedTab = currentTab,
+                        onTabSelected = { tab ->
+                            selectedAlbum = null
+                            currentTab = tab
+                        },
+                        onTabReselected = { tab ->
+                            selectedAlbum = null
+                            if (tab == MainNavTab.LIBRARY) {
+                                librarySubView = when (librarySubView) {
+                                    is LibrarySubView.PlaylistDetail -> LibrarySubView.Playlists
+                                    is LibrarySubView.Playlists -> LibrarySubView.Root
+                                    is LibrarySubView.ArtistDetail -> LibrarySubView.Artists
+                                    is LibrarySubView.Albums -> LibrarySubView.Root
+                                    is LibrarySubView.GenreDetail -> LibrarySubView.Genres
+                                    is LibrarySubView.Genres -> LibrarySubView.Root
+                                    is LibrarySubView.FolderDetail -> LibrarySubView.Folders
+                                    is LibrarySubView.Folders -> LibrarySubView.Root
+                                    else -> LibrarySubView.Root
                                 }
-                            },
-                            isGlassEnabled = isGlassEnabled,
-                            miniPlayerStyle = miniPlayerStyle,
-                            cornerStyle = cornerStyle,
-                            songAccent = animatedSongAccent,
-                            backgroundCoverBitmap = currentSongCoverBitmap,
-                            hasTrack = playerState.mediaUri != null,
-                            trackTitle = playerState.currentItemTitle,
-                            trackArtist = playerState.currentItemArtist,
-                            trackArtworkUri = playerState.mediaUri,
-                            thumbnailLoader = thumbnailLoader,
-                            isPlaying = playerState.isPlaying,
-                            progressFraction = progress,
-                            onPlayPause = { playerController.playPause() },
-                            onNext = { playerController.seekToNext() },
-                            onPrevious = { playerController.seekToPrevious(forcePreviousTrack = true) },
-                            onMiniPlayerClick = { showNowPlaying = true },
-                            isFavorited = isCurrentSongFavorited,
-                            onToggleFavorite = { toggleFavoriteSong(null) }
-                        )
-                    }
-
-                    // Dimmed backdrop behind NowPlaying Overlay
-                    AnimatedVisibility(
-                        visible = showNowPlaying,
-                        enter = fadeIn(animationSpec = tween(260)),
-                        exit = fadeOut(animationSpec = tween(220))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.60f))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    showNowPlaying = false
-                                }
-                        )
-                    }
+                            }
+                        },
+                        isGlassEnabled = isGlassEnabled,
+                        miniPlayerStyle = miniPlayerStyle,
+                        cornerStyle = cornerStyle,
+                        songAccent = animatedSongAccent,
+                        backgroundCoverBitmap = currentSongCoverBitmap,
+                        hasTrack = playerState.mediaUri != null,
+                        trackTitle = playerState.currentItemTitle,
+                        trackArtist = playerState.currentItemArtist,
+                        trackArtworkUri = playerState.mediaUri,
+                        thumbnailLoader = thumbnailLoader,
+                        isPlaying = playerState.isPlaying,
+                        progressFraction = progress,
+                        onPlayPause = { playerController.playPause() },
+                        onNext = { playerController.seekToNext() },
+                        onPrevious = { playerController.seekToPrevious(forcePreviousTrack = true) },
+                        onMiniPlayerClick = { showNowPlaying = true },
+                        isFavorited = isCurrentSongFavorited,
+                        onToggleFavorite = { toggleFavoriteSong(null) }
+                    )
 
                     // Fullscreen NowPlaying Overlay
                     AnimatedVisibility(
                         visible = showNowPlaying,
                         enter = slideInVertically(
-                            animationSpec = tween(300, easing = CubicBezierEasing(0.05f, 0.8f, 0.15f, 1.0f)),
+                            animationSpec = tween(320, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
                             initialOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeIn(animationSpec = tween(220)),
-                        exit = slideOutVertically(
-                            animationSpec = tween(260, easing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)),
-                            targetOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeOut(animationSpec = tween(180))
+                        ) + fadeIn(animationSpec = tween(150)),
+                        exit = fadeOut(animationSpec = tween(80))
                     ) {
                         NowPlayingScreen(
                             playerUiState = playerState,

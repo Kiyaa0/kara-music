@@ -16,6 +16,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,6 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -183,16 +187,33 @@ fun NowPlayingScreen(
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val dismissThresholdPx = with(density) { 120.dp.toPx() }
 
-    LaunchedEffect(Unit) {
-        offsetY.snapTo(0f)
-    }
+    var isDismissing by remember { mutableStateOf(false) }
 
     val performDismiss: () -> Unit = {
-        onClose()
+        if (!isDismissing) {
+            isDismissing = true
+            coroutineScope.launch {
+                offsetY.animateTo(
+                    targetValue = screenHeightPx,
+                    animationSpec = tween(
+                        durationMillis = 280,
+                        easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                    )
+                )
+                onClose()
+            }
+        }
+    }
+
+    val handleCoverClick: () -> Unit = {
+        if (!isDismissing) {
+            onCoverClick()
+            performDismiss()
+        }
     }
 
     // Intercept hardware/gesture back button to cleanly slide down Now Playing
-    BackHandler(onBack = performDismiss)
+    BackHandler(enabled = !isDismissing, onBack = performDismiss)
 
     var lyricsState by remember { mutableStateOf<LyricsUiState>(LyricsUiState.Idle) }
     LaunchedEffect(lyricsRepository) {
@@ -355,58 +376,91 @@ fun NowPlayingScreen(
         }
     }
 
+    val dragFraction = (offsetY.value / screenHeightPx).coerceIn(0f, 1f)
+    val currentScale = 1f - (0.04f * dragFraction)
+    val bottomCornerRadius = (28 * dragFraction).dp
+    val currentCornerShape = RoundedCornerShape(
+        topStart = 28.dp,
+        topEnd = 28.dp,
+        bottomStart = bottomCornerRadius,
+        bottomEnd = bottomCornerRadius
+    )
+
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .offset { IntOffset(0, offsetY.value.roundToInt()) }
-            .shadow(
-                elevation = 24.dp,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        modifier = modifier.fillMaxSize()
+    ) {
+        // Dimmed backdrop behind the sheet that fades out in real-time as user drags down
+        val backdropAlpha = (0.55f * (1f - dragFraction)).coerceAtLeast(0f)
+        if (backdropAlpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = backdropAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = performDismiss
+                    )
             )
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-            .nowPlayingSheetBorder(isGlassEnabled, isLight)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        val shouldDismiss = offsetY.value > dismissThresholdPx
-                        coroutineScope.launch {
+        }
+
+        // Sliding sheet container
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+                .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                .shadow(
+                    elevation = 24.dp,
+                    shape = currentCornerShape
+                )
+                .clip(currentCornerShape)
+                .nowPlayingSheetBorder(isGlassEnabled, isLight)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            val shouldDismiss = offsetY.value > dismissThresholdPx
                             if (shouldDismiss) {
-                                offsetY.snapTo(0f)
-                                onClose()
+                                performDismiss()
                             } else {
+                                coroutineScope.launch {
+                                    offsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            coroutineScope.launch {
                                 offsetY.animateTo(
                                     targetValue = 0f,
                                     animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
                                     )
                                 )
                             }
-                        }
-                    },
-                    onDragCancel = {
-                        coroutineScope.launch {
-                            offsetY.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioLowBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
-                        }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        if (dragAmount > 0f || offsetY.value > 0f) {
-                            change.consume()
-                            val nextOffset = (offsetY.value + dragAmount).coerceAtLeast(0f)
-                            coroutineScope.launch {
-                                offsetY.snapTo(nextOffset)
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            if (dragAmount > 0f || offsetY.value > 0f) {
+                                change.consume()
+                                val nextOffset = (offsetY.value + dragAmount).coerceAtLeast(0f)
+                                coroutineScope.launch {
+                                    offsetY.snapTo(nextOffset)
+                                }
                             }
                         }
-                    }
-                )
-            }
-    ) {
+                    )
+                }
+        ) {
         // --- 1. Background Layers (Glass Frosted Backdrop vs Standard Blurred Cover) ---
         NowPlayingBackground(
             isGlassEnabled = isGlassEnabled,
@@ -441,7 +495,7 @@ fun NowPlayingScreen(
                 isGlassEnabled = isGlassEnabled,
                 isLight = isLight,
                 animatedSongAccent = animatedSongAccent,
-                onCoverClick = onCoverClick,
+                onCoverClick = handleCoverClick,
                 onNext = onNext,
                 onPrevious = onPrevious,
                 modifier = Modifier.align(Alignment.TopCenter)
@@ -492,7 +546,7 @@ fun NowPlayingScreen(
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     animatedSongAccent = animatedSongAccent,
-                    onCoverClick = onCoverClick,
+                    onCoverClick = handleCoverClick,
                     onNext = onNext,
                     onPrevious = onPrevious,
                     modifier = Modifier
@@ -513,7 +567,7 @@ fun NowPlayingScreen(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = onCoverClick
+                            onClick = handleCoverClick
                         )
                 )
                 Spacer(modifier = Modifier.height(14.dp))
@@ -601,6 +655,8 @@ fun NowPlayingScreen(
                 isLight = isLight,
                 animatedSongAccent = animatedSongAccent
             )
+        }
+
         }
 
         // Sleep Timer Modal Sheet
