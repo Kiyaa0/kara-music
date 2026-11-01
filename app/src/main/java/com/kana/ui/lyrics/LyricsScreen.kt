@@ -67,7 +67,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -621,11 +623,13 @@ private fun SyncedLyricsList(
         }
     }
 
-    // Smoothly autoscroll to keep active line centered
+    val haptic = LocalHapticFeedback.current
+
+    // Smoothly autoscroll to keep active line centered like YouTube Music
     LaunchedEffect(activeIndex, isUserScrolling) {
         if (activeIndex >= 0 && !isUserScrolling && activeIndex < lines.size) {
             val targetIndex = (activeIndex - 1).coerceAtLeast(0)
-            listState.animateScrollToItem(targetIndex, scrollOffset = -80)
+            listState.animateScrollToItem(targetIndex, scrollOffset = -110)
         }
     }
 
@@ -635,27 +639,26 @@ private fun SyncedLyricsList(
             contentPadding = PaddingValues(
                 start = 24.dp,
                 end = 24.dp,
-                top = 50.dp,
-                bottom = 120.dp
+                top = 120.dp,
+                bottom = 240.dp
             ),
             modifier = Modifier.fillMaxSize()
         ) {
-            itemsIndexed(lines) { index, item ->
+            itemsIndexed(
+                items = lines,
+                key = { index, item -> "${item.timestampMs}_$index" },
+                contentType = { _, _ -> "lyrics_line" }
+            ) { index, item ->
                 val isActive = index == activeIndex
-                val isPast = index < activeIndex
 
                 val textColor by animateColorAsState(
-                    targetValue = when {
-                        isActive -> Color.White
-                        isPast -> Color.White.copy(alpha = 0.58f)
-                        else -> Color.White.copy(alpha = 0.32f)
-                    },
-                    animationSpec = tween(durationMillis = 220),
+                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.38f),
+                    animationSpec = tween(durationMillis = 240),
                     label = "LyricsTextColorAnimation"
                 )
 
                 val lineScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.04f else 1.0f,
+                    targetValue = if (isActive) 1.03f else 1.0f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow
@@ -666,71 +669,95 @@ private fun SyncedLyricsList(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = if (isActive) 10.dp else 6.dp)
+                        .padding(vertical = if (isActive) 12.dp else 8.dp)
                         .graphicsLayer {
                             scaleX = lineScale
                             scaleY = lineScale
                         }
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isActive) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSeekTo(item.timestampMs)
                             isUserScrolling = false
                         }
-                        .padding(horizontal = 14.dp, vertical = if (isActive) 10.dp else 6.dp)
+                        .padding(horizontal = 6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (isActive) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(KanaTheme.colors.accent)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.text.ifBlank { "..." },
-                                color = textColor,
-                                fontSize = if (isActive) 25.sp else 21.sp,
-                                fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                                lineHeight = if (isActive) 35.sp else 30.sp
-                            )
-                            if (showRomaji) {
-                                val romaji = remember(item.text) { RomajiConverter.toRomaji(item.text) }
-                                if (romaji.isNotBlank() && romaji != item.text) {
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = romaji,
-                                        color = textColor.copy(alpha = if (isActive) 0.85f else 0.45f),
-                                        fontSize = if (isActive) 15.sp else 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        lineHeight = if (isActive) 21.sp else 18.sp
-                                    )
-                                }
-                            }
-                            if (showTranslation && !item.translation.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // 1. Teks Asli (Lirik Utama)
+                        Text(
+                            text = item.text.ifBlank { "..." },
+                            color = textColor,
+                            fontSize = if (isActive) 28.sp else 22.sp,
+                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                            lineHeight = if (isActive) 38.sp else 32.sp
+                        )
+
+                        // 2. Cara Baca (Romaji / Pronunciation)
+                        if (showRomaji) {
+                            val romaji = remember(item.text) { RomajiConverter.toRomaji(item.text) }
+                            if (romaji.isNotBlank() && romaji != item.text) {
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = item.translation,
-                                    color = if (isActive) KanaTheme.colors.accent else textColor.copy(alpha = 0.55f),
-                                    fontSize = if (isActive) 15.5.sp else 13.5.sp,
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                    lineHeight = if (isActive) 22.sp else 19.sp
+                                    text = romaji,
+                                    color = textColor.copy(alpha = if (isActive) 0.82f else 0.36f),
+                                    fontSize = if (isActive) 16.sp else 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    lineHeight = if (isActive) 23.sp else 20.sp
                                 )
                             }
+                        }
+
+                        // 3. Terjemahan Google (Bahasa Indonesia Sinkron)
+                        if (showTranslation && !item.translation.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = item.translation,
+                                color = if (isActive) KanaTheme.colors.accent else textColor.copy(alpha = 0.45f),
+                                fontSize = if (isActive) 16.sp else 14.sp,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                lineHeight = if (isActive) 23.sp else 20.sp
+                            )
                         }
                     }
                 }
             }
         }
+
+        // Top Gradient Dissolve Scrim (YouTube Music style)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(90.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.85f),
+                            Color.Black.copy(alpha = 0.35f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
+        // Bottom Gradient Dissolve Scrim (YouTube Music style)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(110.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.50f),
+                            Color.Black.copy(alpha = 0.92f)
+                        )
+                    )
+                )
+        )
 
         // Floating Sync Button when user scrolls manually
         AnimatedVisibility(
@@ -739,28 +766,29 @@ private fun SyncedLyricsList(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 20.dp)
         ) {
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.92f))
+                    .background(KanaTheme.colors.accent)
                     .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isUserScrolling = false
                     }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_sync),
                     contentDescription = "Sync",
-                    tint = Color.Black,
-                    modifier = Modifier.size(16.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Kembali ke lirik",
-                    color = Color.Black,
+                    text = "Lompat ke lirik saat ini",
+                    color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
