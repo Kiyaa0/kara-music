@@ -76,6 +76,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.kana.settings.AppLanguage
 import com.kana.settings.AppearanceMode
+import com.kana.settings.AccentPreset
+import com.kana.settings.MiniPlayerStyle
+import com.kana.settings.NowPlayingCoverStyle
+import com.kana.settings.CornerStyle
 import java.util.Locale
 import com.kana.ui.theme.KanaTheme
 
@@ -151,6 +155,11 @@ class MainActivity : ComponentActivity() {
             val recentlyPlayedUris by playHistoryRepo.recentlyPlayedUris.collectAsStateWithLifecycle()
             val playCounts by playHistoryRepo.playCounts.collectAsStateWithLifecycle()
 
+            val accentPreset by settingsRepo.accentPreset.collectAsStateWithLifecycle()
+            val miniPlayerStyle by settingsRepo.miniPlayerStyle.collectAsStateWithLifecycle()
+            val nowPlayingCoverStyle by settingsRepo.nowPlayingCoverStyle.collectAsStateWithLifecycle()
+            val cornerStyle by settingsRepo.cornerStyle.collectAsStateWithLifecycle()
+
             val defaultAccent = KanaTheme.colors.accent
             val isLightMode = mode == AppearanceMode.LIGHT
             var currentSongAccent by remember { mutableStateOf(defaultAccent) }
@@ -172,8 +181,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val targetAccentColor = accentPreset.color ?: currentSongAccent
             val animatedSongAccent by animateColorAsState(
-                targetValue = currentSongAccent,
+                targetValue = targetAccentColor,
                 animationSpec = tween(durationMillis = 350),
                 label = "MainSongAccent"
             )
@@ -366,14 +376,22 @@ class MainActivity : ComponentActivity() {
                 LocalConfiguration provides localizedConfig,
                 LocalActivityResultRegistryOwner provides this@MainActivity
             ) {
-                KanaTheme(mode = mode) {
+                KanaTheme(mode = mode, customAccent = accentPreset.color) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         // --- Main Menu Background Layer (Cover Art ~80% Clarity + Frosted Fade Scrim) ---
                         if (isGlassEnabled) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 // 1. Base gradient
-                                val baseTop = if (isLightMode) Color(0xFFF7F8FD) else Color(0xFF10121D)
-                                val baseBottom = if (isLightMode) Color(0xFFE9EDF5) else Color(0xFF06070B)
+                                val baseTop = when (mode) {
+                                    AppearanceMode.LIGHT -> Color(0xFFF7F8FD)
+                                    AppearanceMode.AMOLED -> Color(0xFF000000)
+                                    AppearanceMode.DARK -> Color(0xFF10121D)
+                                }
+                                val baseBottom = when (mode) {
+                                    AppearanceMode.LIGHT -> Color(0xFFE9EDF5)
+                                    AppearanceMode.AMOLED -> Color(0xFF000000)
+                                    AppearanceMode.DARK -> Color(0xFF06070B)
+                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -405,10 +423,10 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 // 3. Overlay opacity sekitar 60% sesuai tema (TIDAK TRANSPARAN)
-                                val themeOverlayColor = if (isLightMode) {
-                                    Color.White.copy(alpha = 0.60f)
-                                } else {
-                                    Color(0xFF0F111A).copy(alpha = 0.60f)
+                                val themeOverlayColor = when (mode) {
+                                    AppearanceMode.LIGHT -> Color.White.copy(alpha = 0.60f)
+                                    AppearanceMode.AMOLED -> Color.Black.copy(alpha = 0.70f)
+                                    AppearanceMode.DARK -> Color(0xFF0F111A).copy(alpha = 0.60f)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -572,6 +590,14 @@ class MainActivity : ComponentActivity() {
                         onToggleFullCoverArt = { settingsRepo.setFullCoverArtEnabled(it) },
                         isGlassEnabled = isGlassEnabled,
                         onToggleGlass = { settingsRepo.setGlassEnabled(it) },
+                        accentPreset = accentPreset,
+                        onAccentPresetSelected = { settingsRepo.setAccentPreset(it) },
+                        miniPlayerStyle = miniPlayerStyle,
+                        onMiniPlayerStyleSelected = { settingsRepo.setMiniPlayerStyle(it) },
+                        nowPlayingCoverStyle = nowPlayingCoverStyle,
+                        onNowPlayingCoverStyleSelected = { settingsRepo.setNowPlayingCoverStyle(it) },
+                        cornerStyle = cornerStyle,
+                        onCornerStyleSelected = { settingsRepo.setCornerStyle(it) },
                         songAccent = animatedSongAccent,
                         currentLanguage = currentLanguage,
                         onLanguageSelected = { newLang ->
@@ -705,6 +731,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             isGlassEnabled = isGlassEnabled,
+                            miniPlayerStyle = miniPlayerStyle,
+                            cornerStyle = cornerStyle,
                             songAccent = animatedSongAccent,
                             backgroundCoverBitmap = currentSongCoverBitmap,
                             hasTrack = playerState.mediaUri != null,
@@ -813,6 +841,7 @@ class MainActivity : ComponentActivity() {
                             onOpenLyrics = { showLyrics = true },
                             lyricsRepository = lyricsRepo,
                             appearanceMode = mode,
+                            coverStyle = nowPlayingCoverStyle,
                             safeVolumeEnabled = safeVolumeEnabled,
                             fullCoverArtEnabled = fullCoverArtEnabled,
                             isGlassEnabled = isGlassEnabled,
@@ -945,6 +974,15 @@ class MainActivity : ComponentActivity() {
                             onToggleFullCoverArt = { settingsRepo.setFullCoverArtEnabled(it) },
                             isGlassEnabled = isGlassEnabled,
                             onToggleGlass = { settingsRepo.setGlassEnabled(it) },
+                            accentPreset = accentPreset,
+                            onAccentPresetSelected = { settingsRepo.setAccentPreset(it) },
+                            miniPlayerStyle = miniPlayerStyle,
+                            onMiniPlayerStyleSelected = { settingsRepo.setMiniPlayerStyle(it) },
+                            nowPlayingCoverStyle = nowPlayingCoverStyle,
+                            onNowPlayingCoverStyleSelected = { settingsRepo.setNowPlayingCoverStyle(it) },
+                            cornerStyle = cornerStyle,
+                            onCornerStyleSelected = { settingsRepo.setCornerStyle(it) },
+                            currentSongAccent = animatedSongAccent,
                             currentLanguage = currentLanguage,
                             onLanguageSelected = { newLang ->
                                 settingsRepo.setAppLanguage(newLang)

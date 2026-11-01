@@ -108,6 +108,10 @@ import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 import com.kana.settings.AppearanceMode
 import com.kana.settings.AppLanguage
+import com.kana.settings.AccentPreset
+import com.kana.settings.MiniPlayerStyle
+import com.kana.settings.NowPlayingCoverStyle
+import com.kana.settings.CornerStyle
 import com.kana.ui.equalizer.EqualizerScreen
 import com.kana.ui.settings.SettingsView
 
@@ -169,6 +173,14 @@ fun LibraryScreen(
     onToggleFullCoverArt: (Boolean) -> Unit = {},
     isGlassEnabled: Boolean = false,
     onToggleGlass: (Boolean) -> Unit = {},
+    accentPreset: AccentPreset = AccentPreset.DYNAMIC,
+    onAccentPresetSelected: (AccentPreset) -> Unit = {},
+    miniPlayerStyle: MiniPlayerStyle = MiniPlayerStyle.BANNER,
+    onMiniPlayerStyleSelected: (MiniPlayerStyle) -> Unit = {},
+    nowPlayingCoverStyle: NowPlayingCoverStyle = NowPlayingCoverStyle.CARD,
+    onNowPlayingCoverStyleSelected: (NowPlayingCoverStyle) -> Unit = {},
+    cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
+    onCornerStyleSelected: (CornerStyle) -> Unit = {},
     songAccent: Color = KanaTheme.colors.accent,
     modifier: Modifier = Modifier
 ) {
@@ -551,7 +563,16 @@ fun LibraryScreen(
                                 fullCoverArtEnabled = fullCoverArtEnabled,
                                 onToggleFullCoverArt = onToggleFullCoverArt,
                                 isGlassEnabled = isGlassEnabled,
-                                onToggleGlass = onToggleGlass
+                                onToggleGlass = onToggleGlass,
+                                accentPreset = accentPreset,
+                                onAccentPresetSelected = onAccentPresetSelected,
+                                miniPlayerStyle = miniPlayerStyle,
+                                onMiniPlayerStyleSelected = onMiniPlayerStyleSelected,
+                                nowPlayingCoverStyle = nowPlayingCoverStyle,
+                                onNowPlayingCoverStyleSelected = onNowPlayingCoverStyleSelected,
+                                cornerStyle = cornerStyle,
+                                onCornerStyleSelected = onCornerStyleSelected,
+                                currentSongAccent = songAccent
                             )
                         }
                     }
