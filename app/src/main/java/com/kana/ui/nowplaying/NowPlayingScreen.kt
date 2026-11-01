@@ -62,6 +62,7 @@ import com.kana.lyrics.LyricsRepository
 import com.kana.lyrics.LyricsUiState
 import com.kana.playback.PlayerUiState
 import com.kana.settings.AppearanceMode
+import com.kana.settings.NowPlayingCoverStyle
 import com.kana.ui.settings.SleepTimerModalSheet
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.ColorUtils
@@ -91,6 +92,7 @@ fun NowPlayingScreen(
     activePlaylistName: String? = null,
     safeVolumeEnabled: Boolean = true,
     fullCoverArtEnabled: Boolean = false,
+    coverStyle: NowPlayingCoverStyle = if (fullCoverArtEnabled) NowPlayingCoverStyle.FULL_BLEED else NowPlayingCoverStyle.CARD,
     isGlassEnabled: Boolean = false,
     isFavorited: Boolean = false,
     onToggleFavorite: () -> Unit = {},
@@ -485,6 +487,8 @@ fun NowPlayingScreen(
                     onManualSwipeTransitionChange = { isManualSwipeTransition = it },
                     coroutineScope = coroutineScope,
                     isFullBleed = false,
+                    isVinyl = coverStyle == NowPlayingCoverStyle.VINYL,
+                    isPlaying = playerUiState.isPlaying,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     animatedSongAccent = animatedSongAccent,
