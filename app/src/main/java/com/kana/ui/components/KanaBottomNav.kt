@@ -9,6 +9,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,17 +22,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,15 +49,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -117,6 +122,27 @@ fun KanaBottomNav(
     var totalDragX by remember { mutableFloatStateOf(0f) }
     var totalDragY by remember { mutableFloatStateOf(0f) }
     var isDragConsumed by remember { mutableStateOf(false) }
+
+    var coverBitmap by remember(trackArtworkUri, backgroundCoverBitmap) {
+        mutableStateOf(backgroundCoverBitmap ?: thumbnailLoader?.getCachedThumbnail(trackArtworkUri, 400))
+    }
+
+    LaunchedEffect(trackArtworkUri, backgroundCoverBitmap) {
+        if (backgroundCoverBitmap != null) {
+            coverBitmap = backgroundCoverBitmap
+        } else if (trackArtworkUri != null && thumbnailLoader != null) {
+            val cached = thumbnailLoader.getCachedThumbnail(trackArtworkUri, 400)
+            if (cached != null) {
+                coverBitmap = cached
+            } else if (!thumbnailLoader.isFailed(trackArtworkUri, 400)) {
+                coverBitmap = thumbnailLoader.loadThumbnail(trackArtworkUri, 400)
+            } else {
+                coverBitmap = null
+            }
+        } else {
+            coverBitmap = null
+        }
+    }
 
     // Glass dynamic refractive border
     val glassBorderModifier = if (isGlassEnabled) {
@@ -194,10 +220,10 @@ fun KanaBottomNav(
         ) {
             // --- 1. Bagian MiniPlayer (Menyatu di bagian atas dock) ---
             if (hasTrack) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(66.dp)
                         .offset { IntOffset(miniDragOffsetX.value.roundToInt(), 0) }
                         .pointerInput(hasTrack) {
                             detectDragGestures(
@@ -271,113 +297,138 @@ fun KanaBottomNav(
                             indication = null,
                             onClick = onMiniPlayerClick
                         )
-                        .padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Cover art di kiri
-                    CoverArt(
-                        artworkUri = trackArtworkUri,
-                        thumbnailLoader = thumbnailLoader,
-                        cornerRadius = 14.dp,
-                        sizeDp = 48,
-                        modifier = Modifier.size(44.dp)
-                    )
-
-                    // Center Music Player (Judul dan artis terpusat di tengah)
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = trackTitle ?: stringResource(id = R.string.no_track_selected),
-                            style = KanaTheme.typography.titleItem.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            ),
-                            color = KanaTheme.colors.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                    // Layer 1: Full-Bleed Cover Art Banner
+                    if (coverBitmap != null) {
+                        Image(
+                            bitmap = coverBitmap!!.asImageBitmap(),
+                            contentDescription = "Cover Art Banner",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = trackArtist ?: stringResource(id = R.string.unknown_artist),
-                            style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
-                            color = KanaTheme.colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                    } else {
+                        // Gradient placeholder jika belum ada cover
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            songAccent.copy(alpha = 0.45f),
+                                            if (isLight) Color(0xFFDFE6F2) else Color(0xFF1E2336)
+                                        )
+                                    )
+                                )
                         )
                     }
 
-                    // Kontrol Favorit, Play/Pause & Next di kanan
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        IconButton(
-                            onClick = onToggleFavorite,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
-                                contentDescription = if (isFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
-                                tint = if (isFavorited) Color(0xFFEF4444) else (
-                                    if (isGlassEnabled) songAccent.copy(alpha = 0.85f) else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.85f)
-                                ),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onPlayPause,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .then(
-                                    if (isGlassEnabled) {
-                                        Modifier
-                                            .clip(RoundedCornerShape(percent = 50))
-                                            .background(songAccent.copy(alpha = if (isLight) 0.16f else 0.22f))
-                                            .border(1.dp, Color.White.copy(alpha = if (isLight) 0.55f else 0.28f), RoundedCornerShape(percent = 50))
-                                    } else Modifier
+                    // Layer 2: Scrim Gradient Horizontal (Gelap di kiri untuk teks & tombol, transparan di kanan untuk cover)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to Color.Black.copy(alpha = 0.88f),
+                                    0.40f to Color.Black.copy(alpha = 0.72f),
+                                    0.68f to Color.Black.copy(alpha = 0.35f),
+                                    1.0f to Color.Black.copy(alpha = 0.12f)
                                 )
+                            )
+                    )
+
+                    // Layer 3: Vignette vertikal halus di bagian bawah agar menyatu mulus dengan dock
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.65f to Color.Transparent,
+                                    1.0f to Color.Black.copy(alpha = 0.45f)
+                                )
+                            )
+                    )
+
+                    // Layer 4: Foreground Content (Tombol Play/Pause lingkaran di kiri, Judul + Artis rata kiri)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 14.dp, end = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Tombol Circular Play / Pause di kiri dengan outline transparan dan backdrop gelap
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .border(
+                                    width = 1.2.dp,
+                                    color = Color.White.copy(alpha = 0.48f),
+                                    shape = CircleShape
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onPlayPause
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 painter = painterResource(id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                                 contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = if (isGlassEnabled) songAccent else KanaTheme.colors.accent,
-                                modifier = Modifier.size(24.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        IconButton(
-                            onClick = onNext,
-                            modifier = Modifier.size(36.dp)
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        // Info Lagu (Judul Bold putih & Artis putih sekunder, rata kiri)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_skip_next),
-                                contentDescription = "Next",
-                                tint = if (isGlassEnabled) songAccent.copy(alpha = 0.85f) else KanaTheme.colors.onBackground.copy(alpha = 0.85f),
-                                modifier = Modifier.size(22.dp)
+                            Text(
+                                text = trackTitle ?: stringResource(id = R.string.no_track_selected),
+                                style = KanaTheme.typography.titleItem.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.5.sp,
+                                    letterSpacing = 0.15.sp
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = trackArtist ?: stringResource(id = R.string.unknown_artist),
+                                style = KanaTheme.typography.caption.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Normal
+                                ),
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
 
-                // --- 2. Bar Durasi di antara Menu & MiniPlayer (Gap 14px di kiri dan kanan, baris tipis 2px) ---
+                // --- 2. Bar Durasi di antara Menu & MiniPlayer (Lebar penuh berjarak 16dp kiri kanan, tinggi 2.5dp) ---
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 2.dp)
-                        .height(2.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp)
+                        .height(2.5.dp)
                         .clip(RoundedCornerShape(percent = 50))
                         .background(
                             if (isGlassEnabled) {
                                 if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
                             } else {
-                                KanaTheme.colors.outline.copy(alpha = 0.35f)
+                                if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
                             }
                         )
                 ) {
