@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.update
 import com.kana.audio.BitPerfectManager
 import com.kana.audio.FileFormatProbe
 import com.kana.library.Song
+import com.kana.settings.SettingsRepository
 import com.kana.widget.KanaWidgetProvider
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -40,7 +41,8 @@ import kotlinx.coroutines.withContext
 
 class PlayerController(
     private val context: Context,
-    private val bitPerfectManager: BitPerfectManager? = null
+    private val bitPerfectManager: BitPerfectManager? = null,
+    val settingsRepository: SettingsRepository? = null
 ) {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
@@ -61,7 +63,14 @@ class PlayerController(
     private var fadeJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var sleepAtEndOfSong: Boolean = false
-    private val targetVolume = 0.95f
+    private val baseVolume = 0.95f
+    var replayGainMultiplier: Float = 1.0f
+        private set
+
+    fun effectiveTargetVolume(): Float = (baseVolume * replayGainMultiplier).coerceIn(0.01f, 1.0f)
+    private val targetVolume: Float get() = effectiveTargetVolume()
+
+    private var isCrossfadingOut: Boolean = false
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private fun checkUsbDacConnected(): Boolean {
@@ -154,7 +163,23 @@ class PlayerController(
                 if (sleepAtEndOfSong && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     pause()
                     cancelSleepTimer()
+                    return
                 }
+
+                // Smooth crossfade fade-in transition when switching tracks
+                val crossfadeOn = settingsRepository?.crossfadeEnabled?.value ?: false
+                if (crossfadeOn && (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)) {
+                    val crossfadeSec = settingsRepository?.crossfadeDurationSeconds?.value ?: 4
+                    val fadeInMs = (crossfadeSec * 400L).coerceIn(400L, 2000L)
+                    fadeJob?.cancel()
+                    controller.volume = 0.05f
+                    fadeJob = scope.launch {
+                        fadeVolume(0.05f, effectiveTargetVolume(), fadeInMs)
+                    }
+                } else {
+                    controller.volume = effectiveTargetVolume()
+                }
+                isCrossfadingOut = false
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -218,9 +243,47 @@ class PlayerController(
         progressJob?.cancel()
         progressJob = scope.launch {
             while (isActive && controller.isPlaying) {
-                delay(250)
+                delay(200)
                 updateUiState(controller)
+                checkAndHandleCrossfade(controller)
             }
+        }
+    }
+
+    private fun checkAndHandleCrossfade(controller: MediaController) {
+        val crossfadeOn = settingsRepository?.crossfadeEnabled?.value ?: false
+        if (!crossfadeOn || (sleepTimerJob != null && sleepTimerJob?.isActive == true)) {
+            if (isCrossfadingOut) {
+                isCrossfadingOut = false
+                controller.volume = effectiveTargetVolume()
+            }
+            return
+        }
+
+        val duration = controller.duration
+        val position = controller.currentPosition
+        if (duration <= 0L || position < 0L) return
+
+        val crossfadeSec = settingsRepository?.crossfadeDurationSeconds?.value ?: 4
+        val crossfadeMs = crossfadeSec * 1000L
+
+        val hasNextTrack = controller.hasNextMediaItem() || (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 1)
+        if (duration <= crossfadeMs * 2 || !hasNextTrack) {
+            if (isCrossfadingOut) {
+                isCrossfadingOut = false
+                controller.volume = effectiveTargetVolume()
+            }
+            return
+        }
+
+        val remainingMs = duration - position
+        if (remainingMs in 50L..crossfadeMs) {
+            isCrossfadingOut = true
+            val progress = (remainingMs.toFloat() / crossfadeMs).coerceIn(0.05f, 1f)
+            controller.volume = effectiveTargetVolume() * progress
+        } else if (isCrossfadingOut && remainingMs > crossfadeMs) {
+            isCrossfadingOut = false
+            controller.volume = effectiveTargetVolume()
         }
     }
 
@@ -598,8 +661,21 @@ class PlayerController(
 
     fun seekToNext() {
         val controller = mediaController ?: return
-        val repeatMode = controller.repeatMode
+        val crossfadeOn = settingsRepository?.crossfadeEnabled?.value ?: false
+        if (crossfadeOn && controller.isPlaying) {
+            fadeJob?.cancel()
+            fadeJob = scope.launch {
+                fadeVolume(controller.volume, 0.05f, 90L)
+                performSeekNext(controller)
+                fadeVolume(0.05f, effectiveTargetVolume(), 180L)
+            }
+        } else {
+            performSeekNext(controller)
+        }
+    }
 
+    private fun performSeekNext(controller: MediaController) {
+        val repeatMode = controller.repeatMode
         if (repeatMode == Player.REPEAT_MODE_ONE) {
             controller.seekTo(0L)
             controller.play()
@@ -619,6 +695,20 @@ class PlayerController(
 
     fun seekToPrevious(forcePreviousTrack: Boolean = false) {
         val controller = mediaController ?: return
+        val crossfadeOn = settingsRepository?.crossfadeEnabled?.value ?: false
+        if (crossfadeOn && controller.isPlaying) {
+            fadeJob?.cancel()
+            fadeJob = scope.launch {
+                fadeVolume(controller.volume, 0.05f, 90L)
+                performSeekPrevious(controller, forcePreviousTrack)
+                fadeVolume(0.05f, effectiveTargetVolume(), 180L)
+            }
+        } else {
+            performSeekPrevious(controller, forcePreviousTrack)
+        }
+    }
+
+    private fun performSeekPrevious(controller: MediaController, forcePreviousTrack: Boolean) {
         if (!forcePreviousTrack && controller.currentPosition > 3000L) {
             controller.seekTo(0L)
             controller.play()
