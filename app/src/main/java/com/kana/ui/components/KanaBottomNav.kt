@@ -86,6 +86,19 @@ enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
     }
 }
 
+private val BannerScrimGradient = Brush.horizontalGradient(
+    0.0f to Color.Black.copy(alpha = 0.88f),
+    0.40f to Color.Black.copy(alpha = 0.72f),
+    0.68f to Color.Black.copy(alpha = 0.35f),
+    1.0f to Color.Black.copy(alpha = 0.12f)
+)
+private val BannerVignetteGradient = Brush.verticalGradient(
+    0.0f to Color.Transparent,
+    0.65f to Color.Transparent,
+    1.0f to Color.Black.copy(alpha = 0.45f)
+)
+private val DurationBarShape = RoundedCornerShape(percent = 50)
+
 /**
  * Unified Floating Dock: Menggabungkan MiniPlayer, Bar Durasi melintang (gap 14dp),
  * dan Tab Navigasi Menu Bawah dalam satu kesatuan kapsul terapung yang harmonis,
@@ -116,9 +129,11 @@ fun KanaBottomNav(
     cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
     modifier: Modifier = Modifier
 ) {
-    val navShape = RoundedCornerShape(cornerStyle.cornerRadiusDp.dp)
+    val navShape = remember(cornerStyle) { RoundedCornerShape(cornerStyle.cornerRadiusDp.dp) }
     val haptic = LocalHapticFeedback.current
     val isLight = KanaTheme.colors.isLight
+    val surfaceColor = KanaTheme.colors.surface
+    val surfaceElevatedColor = KanaTheme.colors.surfaceElevated
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 36.dp.toPx() }
@@ -149,30 +164,66 @@ fun KanaBottomNav(
     }
 
     // Glass dynamic refractive border
-    val glassBorderModifier = if (isGlassEnabled) {
-        Modifier.border(
-            width = 1.2.dp,
-            brush = Brush.verticalGradient(
-                colors = if (isLight) {
+    val glassBorderModifier = remember(isGlassEnabled, isLight, songAccent, navShape) {
+        if (isGlassEnabled) {
+            Modifier.border(
+                width = 1.2.dp,
+                brush = Brush.verticalGradient(
+                    colors = if (isLight) {
+                        listOf(
+                            Color.White.copy(alpha = 0.95f),
+                            songAccent.copy(alpha = 0.40f),
+                            Color.White.copy(alpha = 0.35f),
+                            Color.White.copy(alpha = 0.20f)
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.65f),
+                            songAccent.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = 0.18f),
+                            Color.White.copy(alpha = 0.08f)
+                        )
+                    }
+                ),
+                shape = navShape
+            )
+        } else {
+            Modifier
+        }
+    }
+
+    val backgroundBrush = remember(isGlassEnabled, isLight, surfaceColor, surfaceElevatedColor) {
+        if (isGlassEnabled) {
+            if (isLight) {
+                Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.95f),
-                        songAccent.copy(alpha = 0.40f),
-                        Color.White.copy(alpha = 0.35f),
-                        Color.White.copy(alpha = 0.20f)
+                        Color.White.copy(alpha = 0.92f),
+                        Color(0xFFF2F5FB).copy(alpha = 0.84f)
                     )
-                } else {
+                )
+            } else {
+                Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.65f),
-                        songAccent.copy(alpha = 0.45f),
-                        Color.White.copy(alpha = 0.18f),
-                        Color.White.copy(alpha = 0.08f)
+                        Color(0xFF161928).copy(alpha = 0.90f),
+                        Color(0xFF0C0E18).copy(alpha = 0.84f)
                     )
-                }
-            ),
-            shape = navShape
+                )
+            }
+        } else {
+            SolidColor(
+                if (isLight) surfaceColor
+                else surfaceElevatedColor
+            )
+        }
+    }
+
+    val placeholderBrush = remember(songAccent, isLight) {
+        Brush.horizontalGradient(
+            listOf(
+                songAccent.copy(alpha = 0.45f),
+                if (isLight) Color(0xFFDFE6F2) else Color(0xFF1E2336)
+            )
         )
-    } else {
-        Modifier
     }
 
     Box(
@@ -187,30 +238,7 @@ fun KanaBottomNav(
             )
             .clip(navShape)
             .then(glassBorderModifier)
-            .background(
-                if (isGlassEnabled) {
-                    if (isLight) {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.92f),
-                                Color(0xFFF2F5FB).copy(alpha = 0.84f)
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(0xFF161928).copy(alpha = 0.90f),
-                                Color(0xFF0C0E18).copy(alpha = 0.84f)
-                            )
-                        )
-                    }
-                } else {
-                    SolidColor(
-                        if (isLight) KanaTheme.colors.surface
-                        else KanaTheme.colors.surfaceElevated
-                    )
-                }
-            )
+            .background(backgroundBrush)
     ) {
         Column(
             modifier = Modifier
@@ -316,14 +344,7 @@ fun KanaBottomNav(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                songAccent.copy(alpha = 0.45f),
-                                                if (isLight) Color(0xFFDFE6F2) else Color(0xFF1E2336)
-                                            )
-                                        )
-                                    )
+                                    .background(placeholderBrush)
                             )
                         }
 
@@ -331,27 +352,14 @@ fun KanaBottomNav(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        0.0f to Color.Black.copy(alpha = 0.88f),
-                                        0.40f to Color.Black.copy(alpha = 0.72f),
-                                        0.68f to Color.Black.copy(alpha = 0.35f),
-                                        1.0f to Color.Black.copy(alpha = 0.12f)
-                                    )
-                                )
+                                .background(BannerScrimGradient)
                         )
 
                         // Layer 3: Vignette vertikal halus di bagian bawah agar menyatu mulus dengan dock
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.65f to Color.Transparent,
-                                        1.0f to Color.Black.copy(alpha = 0.45f)
-                                    )
-                                )
+                                .background(BannerVignetteGradient)
                         )
 
                         // Layer 4: Foreground Content (Tombol Play/Pause lingkaran di kiri, Judul + Artis rata kiri)
@@ -523,7 +531,7 @@ fun KanaBottomNav(
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp)
                         .height(2.5.dp)
-                        .clip(RoundedCornerShape(percent = 50))
+                        .clip(DurationBarShape)
                         .background(
                             if (isGlassEnabled) {
                                 if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
@@ -537,7 +545,7 @@ fun KanaBottomNav(
                             modifier = Modifier
                                 .fillMaxWidth(fraction = progressFraction.coerceIn(0f, 1f))
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(percent = 50))
+                                .clip(DurationBarShape)
                                 .background(if (isGlassEnabled) songAccent else KanaTheme.colors.accent)
                         )
                     }

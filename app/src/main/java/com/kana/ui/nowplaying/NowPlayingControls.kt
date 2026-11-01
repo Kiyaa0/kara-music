@@ -333,73 +333,84 @@ fun NowPlayingTransportControls(
     animatedSongAccent: Color,
     modifier: Modifier = Modifier
 ) {
+    val accentColor = KanaTheme.colors.accent
     val shuffleRepeatInactiveTint = if (isLight) Color(0xFF5E6278) else Color.White.copy(alpha = 0.55f)
     val isShuffleActive = playerUiState.shuffleModeEnabled
 
-    val sideBtnBrush = if (isGlassEnabled) {
-        if (isLight) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.85f),
-                    animatedSongAccent.copy(alpha = 0.12f)
+    val sideBtnBrush = remember(isGlassEnabled, isLight, animatedSongAccent) {
+        if (isGlassEnabled) {
+            if (isLight) {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.85f),
+                        animatedSongAccent.copy(alpha = 0.12f)
+                    )
                 )
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.18f),
-                    animatedSongAccent.copy(alpha = 0.14f)
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.18f),
+                        animatedSongAccent.copy(alpha = 0.14f)
+                    )
                 )
-            )
-        }
-    } else null
-
-    val sideBtnBorder = if (isGlassEnabled) {
-        BorderStroke(
-            1.2.dp,
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = if (isLight) 0.95f else 0.42f),
-                    animatedSongAccent.copy(alpha = if (isLight) 0.35f else 0.28f)
-                )
-            )
-        )
-    } else null
-
-    val sideBtnContent = if (isGlassEnabled) {
-        if (isLight) animatedSongAccent else Color.White
-    } else {
-        KanaTheme.colors.accent
+            }
+        } else null
     }
 
-    val playBtnContainer = if (isGlassEnabled) animatedSongAccent else KanaTheme.colors.accent
-    val playBtnLum = ColorUtils.calculateLuminance(
-        (playBtnContainer.red * 255).roundToInt(),
-        (playBtnContainer.green * 255).roundToInt(),
-        (playBtnContainer.blue * 255).roundToInt()
-    )
-    val playBtnContent = if (playBtnLum > 0.42) Color(0xFF10121D) else Color.White
-
-    val playBtnBrush = if (isGlassEnabled) {
-        Brush.verticalGradient(
-            listOf(
-                playBtnContainer.copy(alpha = 0.95f),
-                playBtnContainer
-            )
-        )
-    } else null
-
-    val playBtnBorder = if (isGlassEnabled) {
-        BorderStroke(
-            1.5.dp,
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = if (isLight) 0.90f else 0.65f),
-                    Color.White.copy(alpha = if (isLight) 0.35f else 0.18f)
+    val sideBtnBorder = remember(isGlassEnabled, isLight, animatedSongAccent) {
+        if (isGlassEnabled) {
+            BorderStroke(
+                1.2.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isLight) 0.95f else 0.42f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.35f else 0.28f)
+                    )
                 )
             )
+        } else null
+    }
+
+    val sideBtnContent = remember(isGlassEnabled, isLight, animatedSongAccent, accentColor) {
+        if (isGlassEnabled) {
+            if (isLight) animatedSongAccent else Color.White
+        } else {
+            accentColor
+        }
+    }
+
+    val playBtnContainer = if (isGlassEnabled) animatedSongAccent else accentColor
+    val (playBtnBrush, playBtnBorder, playBtnContent) = remember(isGlassEnabled, isLight, animatedSongAccent, accentColor) {
+        val playBtnLum = ColorUtils.calculateLuminance(
+            (playBtnContainer.red * 255).roundToInt(),
+            (playBtnContainer.green * 255).roundToInt(),
+            (playBtnContainer.blue * 255).roundToInt()
         )
-    } else null
+        val content = if (playBtnLum > 0.42) Color(0xFF10121D) else Color.White
+
+        val brush = if (isGlassEnabled) {
+            Brush.verticalGradient(
+                listOf(
+                    playBtnContainer.copy(alpha = 0.95f),
+                    playBtnContainer
+                )
+            )
+        } else null
+
+        val border = if (isGlassEnabled) {
+            BorderStroke(
+                1.5.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isLight) 0.90f else 0.65f),
+                        Color.White.copy(alpha = if (isLight) 0.35f else 0.18f)
+                    )
+                )
+            )
+        } else null
+
+        Triple(brush, border, content)
+    }
 
     Row(
         modifier = modifier
@@ -551,6 +562,8 @@ fun NowPlayingTransportControls(
     }
 }
 
+private val AudioBadgeShape = RoundedCornerShape(100.dp)
+
 /**
  * Audio Quality badge displaying DAC, Hi-Res, FLAC or format details.
  */
@@ -564,40 +577,44 @@ fun NowPlayingAudioBadge(
 ) {
     if (audioBadgeText.isNullOrBlank()) return
 
-    val badgeGlassBorder = if (isGlassEnabled) {
-        Modifier.border(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = if (isLight) 0.95f else 0.40f),
-                    Color.White.copy(alpha = if (isLight) 0.30f else 0.10f)
-                )
-            ),
-            shape = RoundedCornerShape(100.dp)
-        )
-    } else {
-        Modifier
-    }
-
-    val badgeBackground = if (isGlassEnabled) {
-        if (isLight) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.82f),
-                    animatedSongAccent.copy(alpha = 0.12f)
-                )
+    val badgeGlassBorder = remember(isGlassEnabled, isLight) {
+        if (isGlassEnabled) {
+            Modifier.border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isLight) 0.95f else 0.40f),
+                        Color.White.copy(alpha = if (isLight) 0.30f else 0.10f)
+                    )
+                ),
+                shape = AudioBadgeShape
             )
         } else {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.16f),
-                    animatedSongAccent.copy(alpha = 0.14f)
-                )
-            )
+            Modifier
         }
-    } else {
-        val flatColor = if (isLight) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.12f)
-        Brush.linearGradient(listOf(flatColor, flatColor))
+    }
+
+    val badgeBackground = remember(isGlassEnabled, isLight, animatedSongAccent) {
+        if (isGlassEnabled) {
+            if (isLight) {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.82f),
+                        animatedSongAccent.copy(alpha = 0.12f)
+                    )
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.16f),
+                        animatedSongAccent.copy(alpha = 0.14f)
+                    )
+                )
+            }
+        } else {
+            val flatColor = if (isLight) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.12f)
+            Brush.linearGradient(listOf(flatColor, flatColor))
+        }
     }
 
     Box(
@@ -605,10 +622,10 @@ fun NowPlayingAudioBadge(
             .widthIn(min = 185.dp)
             .shadow(
                 elevation = if (isGlassEnabled) 3.dp else 0.dp,
-                shape = RoundedCornerShape(100.dp),
+                shape = AudioBadgeShape,
                 spotColor = Color.Black.copy(alpha = if (isLight) 0.08f else 0.20f)
             )
-            .clip(RoundedCornerShape(100.dp))
+            .clip(AudioBadgeShape)
             .then(badgeGlassBorder)
             .background(badgeBackground)
             .padding(horizontal = 18.dp, vertical = 6.dp),

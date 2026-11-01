@@ -61,6 +61,19 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val MiniPlayerCardShape = RoundedCornerShape(22.dp)
+private val BannerScrimGradient = Brush.horizontalGradient(
+    0.0f to Color.Black.copy(alpha = 0.88f),
+    0.40f to Color.Black.copy(alpha = 0.72f),
+    0.68f to Color.Black.copy(alpha = 0.35f),
+    1.0f to Color.Black.copy(alpha = 0.12f)
+)
+private val BannerVignetteGradient = Brush.verticalGradient(
+    0.0f to Color.Transparent,
+    0.65f to Color.Transparent,
+    1.0f to Color.Black.copy(alpha = 0.45f)
+)
+
 @Composable
 fun MiniPlayer(
     title: String?,
@@ -80,8 +93,8 @@ fun MiniPlayer(
     backgroundCoverBitmap: Bitmap? = null,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(22.dp)
     val isLight = KanaTheme.colors.isLight
+    val surfaceElevated = KanaTheme.colors.surfaceElevated
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -112,28 +125,61 @@ fun MiniPlayer(
         }
     }
 
-    val glassBorderModifier = if (isGlassEnabled) {
-        Modifier.border(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                colors = if (isLight) {
+    val glassBorderModifier = remember(isGlassEnabled, isLight, songAccent) {
+        if (isGlassEnabled) {
+            Modifier.border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = if (isLight) {
+                        listOf(
+                            Color.White.copy(alpha = 0.85f),
+                            songAccent.copy(alpha = 0.35f),
+                            Color.White.copy(alpha = 0.25f)
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.30f),
+                            songAccent.copy(alpha = 0.40f),
+                            Color.White.copy(alpha = 0.08f)
+                        )
+                    }
+                ),
+                shape = MiniPlayerCardShape
+            )
+        } else {
+            Modifier
+        }
+    }
+
+    val backgroundBrush = remember(isGlassEnabled, isLight, surfaceElevated) {
+        if (isGlassEnabled) {
+            if (isLight) {
+                Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.85f),
-                        songAccent.copy(alpha = 0.35f),
-                        Color.White.copy(alpha = 0.25f)
+                        Color.White.copy(alpha = 0.80f),
+                        Color.White.copy(alpha = 0.68f)
                     )
-                } else {
+                )
+            } else {
+                Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.30f),
-                        songAccent.copy(alpha = 0.40f),
-                        Color.White.copy(alpha = 0.08f)
+                        Color(0xFF181B28).copy(alpha = 0.76f),
+                        Color(0xFF0F1018).copy(alpha = 0.68f)
                     )
-                }
-            ),
-            shape = cardShape
+                )
+            }
+        } else {
+            SolidColor(surfaceElevated.copy(alpha = 0.96f))
+        }
+    }
+
+    val placeholderBrush = remember(songAccent, isLight) {
+        Brush.horizontalGradient(
+            listOf(
+                songAccent.copy(alpha = 0.45f),
+                if (isLight) Color(0xFFDFE6F2) else Color(0xFF1E2336)
+            )
         )
-    } else {
-        Modifier
     }
 
     Box(
@@ -141,33 +187,13 @@ fun MiniPlayer(
             .fillMaxWidth()
             .shadow(
                 elevation = if (isGlassEnabled) 14.dp else 6.dp,
-                shape = cardShape,
+                shape = MiniPlayerCardShape,
                 ambientColor = if (isGlassEnabled) songAccent.copy(alpha = 0.30f) else Color.Black,
                 spotColor = if (isGlassEnabled) songAccent.copy(alpha = 0.40f) else Color.Black
             )
-            .clip(cardShape)
+            .clip(MiniPlayerCardShape)
             .then(glassBorderModifier)
-            .background(
-                if (isGlassEnabled) {
-                    if (isLight) {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.80f),
-                                Color.White.copy(alpha = 0.68f)
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(0xFF181B28).copy(alpha = 0.76f),
-                                Color(0xFF0F1018).copy(alpha = 0.68f)
-                            )
-                        )
-                    }
-                } else {
-                    SolidColor(KanaTheme.colors.surfaceElevated.copy(alpha = 0.96f))
-                }
-            )
+            .background(backgroundBrush)
             .offset { IntOffset(dragOffsetX.value.roundToInt(), 0) }
             .pointerInput(title, artist) {
                 detectDragGestures(
@@ -249,14 +275,7 @@ fun MiniPlayer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                songAccent.copy(alpha = 0.45f),
-                                if (isLight) Color(0xFFDFE6F2) else Color(0xFF1E2336)
-                            )
-                        )
-                    )
+                    .background(placeholderBrush)
             )
         }
 
@@ -264,27 +283,14 @@ fun MiniPlayer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.88f),
-                        0.40f to Color.Black.copy(alpha = 0.72f),
-                        0.68f to Color.Black.copy(alpha = 0.35f),
-                        1.0f to Color.Black.copy(alpha = 0.12f)
-                    )
-                )
+                .background(BannerScrimGradient)
         )
 
         // Layer 3: Vignette vertikal bawah
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.65f to Color.Transparent,
-                        1.0f to Color.Black.copy(alpha = 0.45f)
-                    )
-                )
+                .background(BannerVignetteGradient)
         )
 
         // Layer 4: Foreground Content (Tombol Play/Pause circular di kiri & Info Lagu)
