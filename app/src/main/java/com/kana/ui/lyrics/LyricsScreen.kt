@@ -9,7 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -20,9 +22,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -645,22 +649,57 @@ private fun SyncedLyricsList(
 
     val haptic = LocalHapticFeedback.current
 
-    // Smoothly autoscroll to keep active line centered like YouTube Music
+    // Smoothly autoscroll to keep active line centered vertically with upward sliding transition
     LaunchedEffect(activeIndex, isUserScrolling) {
         if (activeIndex >= 0 && !isUserScrolling && activeIndex < lines.size) {
-            val targetIndex = (activeIndex - 1).coerceAtLeast(0)
-            listState.animateScrollToItem(targetIndex, scrollOffset = -110)
+            val visibleItem = listState.layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
+            val viewportH = listState.layoutInfo.viewportSize.height
+            if (viewportH > 0 && visibleItem != null) {
+                val itemCenter = visibleItem.offset + (visibleItem.size / 2)
+                val targetCenter = viewportH / 2
+                val distance = itemCenter - targetCenter
+                if (kotlin.math.abs(distance) > 4) {
+                    listState.animateScrollBy(
+                        value = distance.toFloat(),
+                        animationSpec = tween(
+                            durationMillis = 650,
+                            easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+                        )
+                    )
+                }
+            } else {
+                listState.animateScrollToItem(activeIndex)
+                delay(60)
+                val newVisible = listState.layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
+                val newVpH = listState.layoutInfo.viewportSize.height
+                if (newVpH > 0 && newVisible != null) {
+                    val itemCenter = newVisible.offset + (newVisible.size / 2)
+                    val targetCenter = newVpH / 2
+                    val distance = itemCenter - targetCenter
+                    if (kotlin.math.abs(distance) > 4) {
+                        listState.animateScrollBy(
+                            value = distance.toFloat(),
+                            animationSpec = tween(
+                                durationMillis = 450,
+                                easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val halfHeight = maxHeight / 2
+
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
                 start = 24.dp,
                 end = 24.dp,
-                top = 120.dp,
-                bottom = 240.dp
+                top = (halfHeight - 36.dp).coerceAtLeast(60.dp),
+                bottom = halfHeight
             ),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -670,15 +709,16 @@ private fun SyncedLyricsList(
                 contentType = { _, _ -> "lyrics_line" }
             ) { index, item ->
                 val isActive = index == activeIndex
+                val isUpcoming = index > activeIndex
 
                 val textColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.38f),
-                    animationSpec = tween(durationMillis = 240),
+                    targetValue = if (isActive) Color.White else if (isUpcoming) Color.White.copy(alpha = 0.40f) else Color.White.copy(alpha = 0.20f),
+                    animationSpec = tween(durationMillis = 280),
                     label = "LyricsTextColorAnimation"
                 )
 
                 val lineScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.03f else 1.0f,
+                    targetValue = if (isActive) 1.06f else if (isUpcoming) 0.98f else 0.94f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow
@@ -686,13 +726,23 @@ private fun SyncedLyricsList(
                     label = "ActiveLineScale"
                 )
 
+                val lineOffsetY by animateDpAsState(
+                    targetValue = if (isActive) 0.dp else if (isUpcoming) 6.dp else (-4).dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "ActiveLineOffsetY"
+                )
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = if (isActive) 12.dp else 8.dp)
+                        .padding(vertical = if (isActive) 14.dp else 9.dp)
                         .graphicsLayer {
                             scaleX = lineScale
                             scaleY = lineScale
+                            translationY = lineOffsetY.toPx()
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -702,42 +752,49 @@ private fun SyncedLyricsList(
                             onSeekTo(item.timestampMs)
                             isUserScrolling = false
                         }
-                        .padding(horizontal = 6.dp)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        // 1. Teks Asli (Lirik Utama)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        // 1. Teks Asli (Lirik Utama) - Selalu di tengah
                         Text(
                             text = item.text.ifBlank { "..." },
                             color = textColor,
-                            fontSize = if (isActive) 28.sp else 22.sp,
-                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                            lineHeight = if (isActive) 38.sp else 32.sp
+                            fontSize = if (isActive) 29.sp else 21.sp,
+                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            lineHeight = if (isActive) 39.sp else 30.sp,
+                            textAlign = TextAlign.Center
                         )
 
                         // 2. Cara Baca (Romaji / Pronunciation dari Google Translate)
                         if (showRomaji) {
                             val romaji = item.romaji ?: remember(item.text) { RomajiConverter.toRomaji(item.text) }
                             if (romaji.isNotBlank() && romaji != item.text) {
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = romaji,
-                                    color = textColor.copy(alpha = if (isActive) 0.82f else 0.36f),
-                                    fontSize = if (isActive) 16.sp else 14.sp,
+                                    color = textColor.copy(alpha = if (isActive) 0.84f else 0.35f),
+                                    fontSize = if (isActive) 16.sp else 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    lineHeight = if (isActive) 23.sp else 20.sp
+                                    lineHeight = if (isActive) 23.sp else 19.sp,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
 
                         // 3. Terjemahan Google (Bahasa Indonesia Sinkron)
                         if (showTranslation && !item.translation.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(3.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = item.translation,
-                                color = if (isActive) KanaTheme.colors.accent else textColor.copy(alpha = 0.45f),
-                                fontSize = if (isActive) 16.sp else 14.sp,
+                                color = if (isActive) KanaTheme.colors.accent else textColor.copy(alpha = 0.40f),
+                                fontSize = if (isActive) 16.sp else 13.sp,
                                 fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                lineHeight = if (isActive) 23.sp else 20.sp
+                                lineHeight = if (isActive) 23.sp else 19.sp,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -874,37 +931,45 @@ private fun PlainLyricsView(
             val lines = plainLyrics.lines()
             val translatedLines = translatedPlain?.lines() ?: emptyList()
             itemsIndexed(lines) { index, line ->
-                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = line.ifBlank { " " },
                         color = Color.White.copy(alpha = 0.90f),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
-                        lineHeight = 30.sp
+                        lineHeight = 30.sp,
+                        textAlign = TextAlign.Center
                     )
                     if (showRomaji) {
                         val romaji = remember(line) { RomajiConverter.toRomaji(line) }
                         if (romaji.isNotBlank() && romaji != line) {
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = romaji,
                                 color = Color.White.copy(alpha = 0.60f),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal,
-                                lineHeight = 20.sp
+                                lineHeight = 20.sp,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                     if (showTranslation && translatedLines.isNotEmpty()) {
                         val tr = translatedLines.getOrNull(index)
                         if (!tr.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = tr,
                                 color = KanaTheme.colors.accent.copy(alpha = 0.85f),
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                lineHeight = 20.sp
+                                lineHeight = 20.sp,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
