@@ -246,7 +246,10 @@ fun LyricsScreen(
                             isTranslating = true
                             scope.launch {
                                 try {
-                                    lyricsRepository.translateCurrentLyrics("id")
+                                    val ok = lyricsRepository.translateCurrentLyrics("id")
+                                    if (!ok) {
+                                        Toast.makeText(context, "Koneksi internet diperlukan untuk menerjemahkan lirik baru", Toast.LENGTH_SHORT).show()
+                                    }
                                 } finally {
                                     isTranslating = false
                                 }

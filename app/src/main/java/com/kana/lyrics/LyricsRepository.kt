@@ -436,7 +436,7 @@ class LyricsRepository(private val context: Context) {
         }
 
         val translatedPlain = if (!data.plainLyrics.isNullOrBlank()) {
-            GoogleLyricsTranslator.translateText(data.plainLyrics, targetLang)
+            GoogleLyricsTranslator.translateText(data.plainLyrics, targetLang).takeIf { it.isNotBlank() }
         } else null
 
         val updatedData = data.copy(
@@ -444,11 +444,19 @@ class LyricsRepository(private val context: Context) {
             plainLyrics = translatedPlain
         )
 
-        // 3. Save to disk cache
-        saveTranslationToDisk(songKey, targetLang, updatedData)
-
-        _lyricsState.value = LyricsUiState.Success(updatedData)
-        true
+        val hasAnyTranslation = translatedLines.any { !it.translation.isNullOrBlank() } || !translatedPlain.isNullOrBlank()
+        if (hasAnyTranslation) {
+            // 3. Save to disk cache only when actual translation succeeded
+            saveTranslationToDisk(songKey, targetLang, updatedData)
+            _lyricsState.value = LyricsUiState.Success(updatedData)
+            true
+        } else {
+            // If offline, still provide offline Romaji fallback without corrupting translation cache
+            if (translatedLines.any { !it.romaji.isNullOrBlank() }) {
+                _lyricsState.value = LyricsUiState.Success(updatedData)
+            }
+            false
+        }
     }
 
     private fun enrichWithCachedTranslation(data: LyricsData, songKey: String, targetLang: String = "id"): LyricsData {

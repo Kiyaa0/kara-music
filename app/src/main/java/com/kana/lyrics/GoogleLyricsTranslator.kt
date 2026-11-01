@@ -82,11 +82,11 @@ object GoogleLyricsTranslator {
                     return@withContext parsed
                 }
             } catch (_: Exception) {
-                // Return original text as fallback if network fails
+                // Network unavailable or failed
             }
             return@withContext TranslationWithRomaji(
-                translatedText = cachedTranslation ?: trimmed,
-                romaji = cachedRomaji
+                translatedText = cachedTranslation ?: "",
+                romaji = cachedRomaji ?: RomajiConverter.toRomaji(trimmed).takeIf { it != trimmed }
             )
         }
     }
@@ -109,12 +109,13 @@ object GoogleLyricsTranslator {
         if (trimmed.isBlank()) return null
         romajiCache[trimmed]?.let { return it }
         val result = translateTextWithRomaji(trimmed, "en")
-        return result.romaji
+        return result.romaji ?: RomajiConverter.toRomaji(trimmed).takeIf { it != trimmed }
     }
 
     /**
      * Translates a full list of synced LyricLines into the target language concurrently,
-     * populating both Indonesian translation and accurate Google Romaji (with full Kanji readings).
+     * populating both Indonesian translation and accurate Google Romaji.
+     * Automatically falls back to offline Hepburn Romaji when disconnected.
      */
     suspend fun translateLines(
         lines: List<LyricLine>,
@@ -125,9 +126,10 @@ object GoogleLyricsTranslator {
                 val trimmed = line.text.trim()
                 if (trimmed.isNotBlank()) {
                     val result = translateTextWithRomaji(trimmed, targetLang)
+                    val offlineRomaji = RomajiConverter.toRomaji(trimmed).takeIf { it != trimmed }
                     line.copy(
                         translation = result.translatedText.takeIf { it.isNotBlank() },
-                        romaji = result.romaji?.takeIf { it.isNotBlank() } ?: line.romaji
+                        romaji = result.romaji?.takeIf { it.isNotBlank() } ?: line.romaji ?: offlineRomaji
                     )
                 } else {
                     line
