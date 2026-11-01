@@ -145,7 +145,7 @@ fun KanaBottomNav(
         scope.launch {
             // 1. Pop-Up Spring Animation on the clicked tab icon & pill
             launch {
-                tabPopScale.snapTo(1.24f)
+                tabPopScale.snapTo(1.28f)
                 tabPopScale.animateTo(
                     targetValue = 1.0f,
                     animationSpec = spring(
@@ -155,7 +155,7 @@ fun KanaBottomNav(
                 )
             }
             launch {
-                tabPopOffsetY.snapTo(-6f)
+                tabPopOffsetY.snapTo(-11f)
                 tabPopOffsetY.animateTo(
                     targetValue = 0f,
                     animationSpec = spring(
@@ -335,7 +335,7 @@ fun KanaBottomNav(
         // --- Gelombang Pantulan Kaca & Pop-Up Cahaya (Glass Light Refraction & Bloom) ---
         if (waveAlpha.value > 0.005f || flashAlpha.value > 0.005f) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                val originPx = Offset(size.width * waveOriginX, size.height * 0.72f)
+                val originPx = Offset(size.width * waveOriginX, size.height * 0.74f)
                 val maxRadius = size.width * 0.95f
                 val currentRadius = waveProgress.value * maxRadius
                 val alpha = waveAlpha.value
@@ -352,15 +352,15 @@ fun KanaBottomNav(
                                 Color.Transparent
                             ),
                             center = originPx,
-                            radius = 65.dp.toPx() * (0.8f + 0.4f * (1f - flash))
+                            radius = 72.dp.toPx() * (0.8f + 0.4f * (1f - flash))
                         ),
                         center = originPx,
-                        radius = 65.dp.toPx() * (0.8f + 0.4f * (1f - flash))
+                        radius = 72.dp.toPx() * (0.8f + 0.4f * (1f - flash))
                     )
 
                     // Specular 4-point star lens flare (pantulan silau kaca tajam)
-                    val flareLenH = 70.dp.toPx() * flash
-                    val flareLenV = 36.dp.toPx() * flash
+                    val flareLenH = 76.dp.toPx() * flash
+                    val flareLenV = 40.dp.toPx() * flash
                     // Horizontal flare streak
                     drawLine(
                         brush = Brush.horizontalGradient(
@@ -683,8 +683,8 @@ fun KanaBottomNav(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(start = 6.dp, end = 6.dp, bottom = 2.dp),
+                    .height(62.dp)
+                    .padding(start = 4.dp, end = 4.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -725,7 +725,7 @@ fun KanaBottomNav(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
+                            .height(56.dp)
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,
@@ -741,39 +741,52 @@ fun KanaBottomNav(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Pop-up illuminated glowing glass pill behind active / clicked tab
-                        if (isGlassEnabled && (isSelected || isJustClicked)) {
+                        // Pop-up illuminated glowing pill behind active / clicked tab (enlarged by 5-6px)
+                        if (isSelected || isJustClicked) {
                             val pillAlpha by animateFloatAsState(
                                 targetValue = if (isSelected) 1f else flashAlpha.value,
                                 animationSpec = tween(180),
                                 label = "PillAlpha"
                             )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.86f)
-                                    .height(44.dp)
-                                    .graphicsLayer { alpha = pillAlpha }
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                songAccent.copy(alpha = if (isLight) 0.22f else 0.28f),
-                                                songAccent.copy(alpha = if (isLight) 0.08f else 0.12f)
+                            if (isGlassEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.92f)
+                                        .height(50.dp)
+                                        .graphicsLayer { alpha = pillAlpha }
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    songAccent.copy(alpha = if (isLight) 0.22f else 0.28f),
+                                                    songAccent.copy(alpha = if (isLight) 0.08f else 0.12f)
+                                                )
                                             )
                                         )
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = if (isLight) 0.65f else 0.38f),
-                                                songAccent.copy(alpha = 0.45f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(18.dp)
-                                    )
-                            )
+                                        .border(
+                                            width = 1.dp,
+                                            brush = Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = if (isLight) 0.65f else 0.38f),
+                                                    songAccent.copy(alpha = 0.45f),
+                                                    Color.Transparent
+                                                )
+                                            ),
+                                            shape = RoundedCornerShape(22.dp)
+                                        )
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.92f)
+                                        .height(50.dp)
+                                        .graphicsLayer { alpha = pillAlpha }
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(
+                                            KanaTheme.colors.accent.copy(alpha = 0.14f)
+                                        )
+                                )
+                            }
                         }
 
                         Column(
@@ -790,14 +803,14 @@ fun KanaBottomNav(
                                 painter = painterResource(id = tab.iconRes),
                                 contentDescription = stringResource(id = tab.titleRes),
                                 tint = animatedTint,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(26.dp)
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(2.5.dp))
                             Text(
                                 text = stringResource(id = tab.titleRes),
                                 style = KanaTheme.typography.caption.copy(
-                                    fontSize = 11.sp,
-                                    lineHeight = 13.sp,
+                                    fontSize = 12.sp,
+                                    lineHeight = 14.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                 ),
                                 color = animatedTint,
