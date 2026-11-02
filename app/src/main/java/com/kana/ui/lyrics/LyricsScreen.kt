@@ -11,7 +11,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -58,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -716,29 +716,30 @@ private fun SyncedLyricsList(
                 val itemCenter = visibleItem.offset + (visibleItem.size / 2)
                 val targetCenter = viewportH / 2
                 val distance = itemCenter - targetCenter
-                if (kotlin.math.abs(distance) > 4) {
+                if (kotlin.math.abs(distance) > 2) {
                     listState.animateScrollBy(
                         value = distance.toFloat(),
                         animationSpec = tween(
-                            durationMillis = 650,
+                            durationMillis = 520,
                             easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
                         )
                     )
                 }
             } else {
-                listState.animateScrollToItem(activeIndex)
-                delay(60)
+                val targetOffset = if (viewportH > 0) -(viewportH / 2 - 40) else 0
+                listState.animateScrollToItem(activeIndex, scrollOffset = targetOffset)
+                delay(50)
                 val newVisible = listState.layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
                 val newVpH = listState.layoutInfo.viewportSize.height
                 if (newVpH > 0 && newVisible != null) {
                     val itemCenter = newVisible.offset + (newVisible.size / 2)
                     val targetCenter = newVpH / 2
                     val distance = itemCenter - targetCenter
-                    if (kotlin.math.abs(distance) > 4) {
+                    if (kotlin.math.abs(distance) > 2) {
                         listState.animateScrollBy(
                             value = distance.toFloat(),
                             animationSpec = tween(
-                                durationMillis = 450,
+                                durationMillis = 380,
                                 easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
                             )
                         )
@@ -754,9 +755,9 @@ private fun SyncedLyricsList(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                start = 24.dp,
-                end = 24.dp,
-                top = (halfHeight - 36.dp).coerceAtLeast(60.dp),
+                start = 20.dp,
+                end = 20.dp,
+                top = (halfHeight - 32.dp).coerceAtLeast(60.dp),
                 bottom = halfHeight
             ),
             modifier = Modifier.fillMaxSize()
@@ -767,16 +768,15 @@ private fun SyncedLyricsList(
                 contentType = { _, _ -> "lyrics_line" }
             ) { index, item ->
                 val isActive = index == activeIndex
-                val isUpcoming = index > activeIndex
 
                 val textColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else if (isUpcoming) Color.White.copy(alpha = 0.40f) else Color.White.copy(alpha = 0.20f),
-                    animationSpec = tween(durationMillis = 280),
+                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.38f),
+                    animationSpec = tween(durationMillis = 260),
                     label = "LyricsTextColorAnimation"
                 )
 
                 val lineScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.06f else if (isUpcoming) 0.98f else 0.94f,
+                    targetValue = if (isActive) 1.04f else 1.0f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow
@@ -784,23 +784,13 @@ private fun SyncedLyricsList(
                     label = "ActiveLineScale"
                 )
 
-                val lineOffsetY by animateDpAsState(
-                    targetValue = if (isActive) 0.dp else if (isUpcoming) 6.dp else (-4).dp,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "ActiveLineOffsetY"
-                )
-
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = if (isActive) 14.dp else 9.dp)
+                        .padding(vertical = if (isActive) 14.dp else 10.dp)
                         .graphicsLayer {
                             scaleX = lineScale
                             scaleY = lineScale
-                            translationY = lineOffsetY.toPx()
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -817,13 +807,13 @@ private fun SyncedLyricsList(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // 1. Teks Asli (Lirik Utama) - Selalu di tengah
+                        // 1. Teks Asli (Lirik Utama) - Selalu di tengah, bold Spotify style
                         Text(
                             text = item.text.ifBlank { "..." },
                             color = textColor,
-                            fontSize = if (isActive) 29.sp else 21.sp,
-                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            lineHeight = if (isActive) 39.sp else 30.sp,
+                            fontSize = if (isActive) 26.sp else 22.sp,
+                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                            lineHeight = if (isActive) 36.sp else 31.sp,
                             textAlign = TextAlign.Center
                         )
 
@@ -834,10 +824,10 @@ private fun SyncedLyricsList(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = romaji,
-                                    color = textColor.copy(alpha = if (isActive) 0.84f else 0.35f),
-                                    fontSize = if (isActive) 16.sp else 13.sp,
+                                    color = if (isActive) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.32f),
+                                    fontSize = if (isActive) 15.sp else 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    lineHeight = if (isActive) 23.sp else 19.sp,
+                                    lineHeight = if (isActive) 22.sp else 18.sp,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -848,10 +838,10 @@ private fun SyncedLyricsList(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = item.translation,
-                                color = if (isActive) KanaTheme.colors.accent else textColor.copy(alpha = 0.40f),
-                                fontSize = if (isActive) 16.sp else 13.sp,
-                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                lineHeight = if (isActive) 23.sp else 19.sp,
+                                color = if (isActive) KanaTheme.colors.accent else Color.White.copy(alpha = 0.35f),
+                                fontSize = if (isActive) 15.sp else 13.sp,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                lineHeight = if (isActive) 22.sp else 18.sp,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -860,28 +850,28 @@ private fun SyncedLyricsList(
             }
         }
 
-        // Top Gradient Dissolve Scrim (YouTube Music style)
+        // Top Gradient Dissolve Scrim (Spotify style)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(90.dp)
+                .height(72.dp)
                 .align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.85f),
-                            Color.Black.copy(alpha = 0.35f),
+                            Color.Black.copy(alpha = 0.75f),
+                            Color.Black.copy(alpha = 0.30f),
                             Color.Transparent
                         )
                     )
                 )
         )
 
-        // Bottom Gradient Dissolve Scrim (YouTube Music style)
+        // Bottom Gradient Dissolve Scrim (Spotify style)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(110.dp)
+                .height(84.dp)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
@@ -997,10 +987,10 @@ private fun PlainLyricsView(
                 ) {
                     Text(
                         text = line.ifBlank { " " },
-                        color = Color.White.copy(alpha = 0.90f),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 30.sp,
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 32.sp,
                         textAlign = TextAlign.Center
                     )
                     if (showRomaji) {
@@ -1153,23 +1143,22 @@ private fun LyricsBottomTransport(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Color.Black.copy(alpha = 0.65f))
-            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 6.dp)
     ) {
-        // Scrubber slider
+        // Scrubber slider (Spotify white track style)
         val duration = playerUiState.durationMs.coerceAtLeast(1L)
         val pos = playerUiState.currentPositionMs.coerceIn(0L, duration)
 
         var isScrubbing by remember { mutableStateOf(false) }
-        var scrubPos by remember { mutableStateOf(0f) }
+        var scrubPos by remember { mutableFloatStateOf(0f) }
 
         val activePos = if (isScrubbing) scrubPos.toLong() else pos
 
         KanaSlider(
             value = activePos.toFloat(),
             valueRange = 0f..duration.toFloat(),
+            activeTrackColor = Color.White,
+            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
             onValueChange = {
                 isScrubbing = true
                 scrubPos = it
@@ -1181,44 +1170,53 @@ private fun LyricsBottomTransport(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = TimeFormat.formatMs(activePos),
                 style = KanaTheme.typography.caption,
-                color = Color.White.copy(alpha = 0.60f),
-                fontSize = 11.sp
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
             )
             Text(
                 text = TimeFormat.formatMs(duration),
                 style = KanaTheme.typography.caption,
-                color = Color.White.copy(alpha = 0.60f),
-                fontSize = 11.sp
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
             )
         }
 
-        // Controls
+        // Spotify-style transport controls (Center Play/Pause with Previous & Next)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(top = 8.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onPrevious, modifier = Modifier.size(44.dp)) {
+            IconButton(
+                onClick = onPrevious,
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_skip_previous),
                     contentDescription = "Previous",
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
+
+            Spacer(modifier = Modifier.width(36.dp))
 
             IconButton(
                 onClick = onPlayPause,
                 modifier = Modifier
-                    .size(54.dp)
+                    .size(60.dp)
                     .clip(CircleShape)
                     .background(Color.White)
             ) {
@@ -1228,16 +1226,21 @@ private fun LyricsBottomTransport(
                     ),
                     contentDescription = if (playerUiState.isPlaying) "Pause" else "Play",
                     tint = Color.Black,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(32.dp)
                 )
             }
 
-            IconButton(onClick = onNext, modifier = Modifier.size(44.dp)) {
+            Spacer(modifier = Modifier.width(36.dp))
+
+            IconButton(
+                onClick = onNext,
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_skip_next),
                     contentDescription = "Next",
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
         }
