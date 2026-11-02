@@ -88,10 +88,16 @@ object LrcParser {
         // Sort chronologically by timestamp
         val sortedLines = parsedLines.sortedBy { it.timestampMs }
 
+        // Drop any leading blank lines before the first line with actual text
+        val firstNonBlankIdx = sortedLines.indexOfFirst { it.text.isNotBlank() }
+        val cleanLines = if (firstNonBlankIdx > 0) {
+            sortedLines.drop(firstNonBlankIdx)
+        } else sortedLines
+
         return LyricsData(
             isSynced = true,
-            lines = sortedLines,
-            plainLyrics = sortedLines.joinToString("\n") { it.text },
+            lines = cleanLines,
+            plainLyrics = cleanLines.joinToString("\n") { it.text },
             source = source
         )
     }

@@ -689,8 +689,18 @@ private fun SyncedLyricsList(
         lines.indexOfLast { effectivePos >= it.timestampMs }
     }
 
+    // Target index to keep centered vertically:
+    // When playback is before the first lyric line (intro), target line 0 so it's already centered!
+    val targetIndex = if (activeIndex >= 0) activeIndex else 0
+
     var isUserScrolling by remember { mutableStateOf(false) }
     var lastInteractionTime by remember { mutableLongStateOf(0L) }
+
+    // Reset scroll state to the beginning whenever lyrics change (new song loaded)
+    LaunchedEffect(lines) {
+        isUserScrolling = false
+        listState.scrollToItem(0)
+    }
 
     // Auto-resume sync after 3.5 seconds of user inactivity
     LaunchedEffect(isUserScrolling, lastInteractionTime) {
@@ -703,31 +713,32 @@ private fun SyncedLyricsList(
     val haptic = LocalHapticFeedback.current
 
     // Smoothly autoscroll to keep active line centered vertically with upward sliding transition
-    LaunchedEffect(activeIndex, isUserScrolling) {
-        if (activeIndex >= 0 && !isUserScrolling && activeIndex < lines.size) {
+    LaunchedEffect(targetIndex, isUserScrolling, lines) {
+        if (!isUserScrolling && lines.isNotEmpty() && targetIndex in lines.indices) {
             while (listState.layoutInfo.viewportSize.height <= 0) {
                 delay(16)
             }
             val viewportH = listState.layoutInfo.viewportSize.height
             val targetCenter = viewportH / 2
-            val visibleItem = listState.layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
+            val visibleItem = listState.layoutInfo.visibleItemsInfo.find { it.index == targetIndex }
 
             if (visibleItem != null) {
                 val itemCenter = visibleItem.offset + (visibleItem.size / 2)
                 val distance = itemCenter - targetCenter
                 if (kotlin.math.abs(distance) > 2) {
+                    val animDuration = if (targetIndex == 0 && kotlin.math.abs(distance) > viewportH / 3) 250 else 420
                     listState.animateScrollBy(
                         value = distance.toFloat(),
                         animationSpec = tween(
-                            durationMillis = 420,
+                            durationMillis = animDuration,
                             easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
                         )
                     )
                 }
             } else {
-                listState.scrollToItem(activeIndex)
+                listState.scrollToItem(targetIndex)
                 delay(24)
-                val newVisible = listState.layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
+                val newVisible = listState.layoutInfo.visibleItemsInfo.find { it.index == targetIndex }
                 val newVpH = listState.layoutInfo.viewportSize.height
                 if (newVpH > 0 && newVisible != null) {
                     val itemCenter = newVisible.offset + (newVisible.size / 2)
