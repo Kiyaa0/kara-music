@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,10 +53,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
@@ -186,6 +189,10 @@ fun NowPlayingScreen(
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val dismissThresholdPx = with(density) { 120.dp.toPx() }
+    val swipeUpThresholdPx = with(density) { 48.dp.toPx() }
+    val haptic = LocalHapticFeedback.current
+    var totalUpwardDrag by remember { mutableFloatStateOf(0f) }
+    var isLyricsSwipeTriggered by remember { mutableStateOf(false) }
 
     var isDismissing by remember { mutableStateOf(false) }
 
@@ -420,25 +427,38 @@ fun NowPlayingScreen(
                 )
                 .clip(currentCornerShape)
                 .nowPlayingSheetBorder(isGlassEnabled, isLight)
-                .pointerInput(Unit) {
+                .pointerInput(onOpenLyrics) {
                     detectVerticalDragGestures(
+                        onDragStart = {
+                            totalUpwardDrag = 0f
+                            isLyricsSwipeTriggered = false
+                        },
                         onDragEnd = {
-                            val shouldDismiss = offsetY.value > dismissThresholdPx
-                            if (shouldDismiss) {
-                                performDismiss()
+                            if (!isLyricsSwipeTriggered && totalUpwardDrag < -swipeUpThresholdPx) {
+                                isLyricsSwipeTriggered = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenLyrics()
                             } else {
-                                coroutineScope.launch {
-                                    offsetY.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMedium
-                                        )
-                                    )
+                                val shouldDismiss = offsetY.value > dismissThresholdPx
+                                if (shouldDismiss) {
+                                    performDismiss()
                                 }
                             }
+                            coroutineScope.launch {
+                                offsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                )
+                            }
+                            totalUpwardDrag = 0f
+                            isLyricsSwipeTriggered = false
                         },
                         onDragCancel = {
+                            totalUpwardDrag = 0f
+                            isLyricsSwipeTriggered = false
                             coroutineScope.launch {
                                 offsetY.animateTo(
                                     targetValue = 0f,
@@ -450,11 +470,24 @@ fun NowPlayingScreen(
                             }
                         },
                         onVerticalDrag = { change, dragAmount ->
-                            if (dragAmount > 0f || offsetY.value > 0f) {
+                            if (offsetY.value > 0f || dragAmount > 0f) {
+                                // Drag down to dismiss Now Playing sheet
                                 change.consume()
                                 val nextOffset = (offsetY.value + dragAmount).coerceAtLeast(0f)
                                 coroutineScope.launch {
                                     offsetY.snapTo(nextOffset)
+                                }
+                            } else if (dragAmount < 0f) {
+                                // Drag up to open Lyrics screen
+                                change.consume()
+                                totalUpwardDrag += dragAmount
+                                coroutineScope.launch {
+                                    offsetY.snapTo((totalUpwardDrag * 0.25f).coerceIn(-48f, 0f))
+                                }
+                                if (!isLyricsSwipeTriggered && totalUpwardDrag <= -swipeUpThresholdPx) {
+                                    isLyricsSwipeTriggered = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenLyrics()
                                 }
                             }
                         }
