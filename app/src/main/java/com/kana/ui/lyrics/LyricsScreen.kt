@@ -9,10 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -680,9 +678,13 @@ private fun SyncedLyricsList(
         lines.indexOfLast { effectivePos >= it.timestampMs }
     }
 
-    // Target index to keep centered vertically:
-    // When playback is before the first lyric line (intro), target line 0 so it's already centered!
-    val targetIndex = if (activeIndex >= 0) activeIndex else 0
+    // Reset scroll to top ONLY when a completely different song loads
+    val songKey = remember(lines) { lines.firstOrNull()?.text ?: "" }
+    LaunchedEffect(songKey) {
+        if (lines.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
 
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var isUserScrolling by remember { mutableStateOf(false) }
@@ -699,33 +701,41 @@ private fun SyncedLyricsList(
 
     val haptic = LocalHapticFeedback.current
 
-    // Smoothly autoscroll to keep active line centered vertically with upward sliding transition
-    LaunchedEffect(targetIndex, isUserScrolling, showRomaji, showTranslation) {
-        if (!isUserScrolling && lines.isNotEmpty() && targetIndex in lines.indices) {
+    // Smoothly autoscroll to keep active line centered vertically with fluid upward sliding glide
+    LaunchedEffect(activeIndex, isUserScrolling, showRomaji, showTranslation) {
+        if (!isUserScrolling && lines.isNotEmpty()) {
             while (listState.layoutInfo.viewportSize.height <= 0) {
                 delay(16)
             }
             val viewportH = listState.layoutInfo.viewportSize.height
             val targetCenter = viewportH / 2
-            val visibleItem = listState.layoutInfo.visibleItemsInfo.find { it.index == targetIndex }
+            val targetIdx = if (activeIndex >= 0) activeIndex else 0
+
+            val visibleItem = listState.layoutInfo.visibleItemsInfo.find { it.index == targetIdx }
 
             if (visibleItem != null) {
                 val itemCenter = visibleItem.offset + (visibleItem.size / 2)
                 val distance = itemCenter - targetCenter
                 if (kotlin.math.abs(distance) > 2) {
-                    val animDuration = if (targetIndex == 0 && kotlin.math.abs(distance) > viewportH / 3) 250 else 400
                     listState.animateScrollBy(
                         value = distance.toFloat(),
                         animationSpec = tween(
-                            durationMillis = animDuration,
-                            easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
+                            durationMillis = 650,
+                            easing = FastOutSlowInEasing
                         )
                     )
                 }
             } else {
-                listState.scrollToItem(targetIndex)
+                // If item is far off-screen (e.g. user seeking far forward/back), jump close first then center
+                val currentFirst = listState.firstVisibleItemIndex
+                val jumpTarget = if (targetIdx > currentFirst) {
+                    (targetIdx - 1).coerceAtLeast(0)
+                } else {
+                    (targetIdx + 1).coerceAtMost(lines.lastIndex)
+                }
+                listState.scrollToItem(jumpTarget)
                 delay(24)
-                val newVisible = listState.layoutInfo.visibleItemsInfo.find { it.index == targetIndex }
+                val newVisible = listState.layoutInfo.visibleItemsInfo.find { it.index == targetIdx }
                 val newVpH = listState.layoutInfo.viewportSize.height
                 if (newVpH > 0 && newVisible != null) {
                     val itemCenter = newVisible.offset + (newVisible.size / 2)
@@ -734,8 +744,8 @@ private fun SyncedLyricsList(
                         listState.animateScrollBy(
                             value = distance.toFloat(),
                             animationSpec = tween(
-                                durationMillis = 300,
-                                easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
+                                durationMillis = 450,
+                                easing = FastOutSlowInEasing
                             )
                         )
                     }
@@ -764,28 +774,28 @@ private fun SyncedLyricsList(
             ) { index, item ->
                 val isActive = index == activeIndex
 
+                // Smooth color transition
                 val textColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.38f),
-                    animationSpec = tween(durationMillis = 260),
-                    label = "LyricsTextColorAnimation"
+                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.35f),
+                    animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                    label = "LyricsTextColor"
                 )
 
+                // Smooth scale transition without layout shifting
                 val lineScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.04f else 1.0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "ActiveLineScale"
+                    targetValue = if (isActive) 1.05f else 0.96f,
+                    animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                    label = "LyricsLineScale"
                 )
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = if (isActive) 14.dp else 10.dp)
+                        .padding(vertical = 12.dp)
                         .graphicsLayer {
                             scaleX = lineScale
                             scaleY = lineScale
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -802,13 +812,13 @@ private fun SyncedLyricsList(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // 1. Teks Asli (Lirik Utama) - Selalu di tengah, bold Spotify style
+                        // 1. Teks Asli (Lirik Utama) - Selalu di tengah, bold Spotify style, ukuran stabil tanpa layout jump
                         Text(
                             text = item.text.ifBlank { "..." },
                             color = textColor,
-                            fontSize = if (isActive) 26.sp else 22.sp,
+                            fontSize = 24.sp,
                             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                            lineHeight = if (isActive) 36.sp else 31.sp,
+                            lineHeight = 34.sp,
                             textAlign = TextAlign.Center
                         )
 
@@ -817,12 +827,17 @@ private fun SyncedLyricsList(
                             val romaji = item.romaji ?: remember(item.text) { RomajiConverter.toRomaji(item.text) }
                             if (romaji.isNotBlank() && romaji != item.text) {
                                 Spacer(modifier = Modifier.height(4.dp))
+                                val romajiColor by animateColorAsState(
+                                    targetValue = if (isActive) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f),
+                                    animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                                    label = "RomajiColor"
+                                )
                                 Text(
                                     text = romaji,
-                                    color = if (isActive) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.32f),
-                                    fontSize = if (isActive) 15.sp else 13.sp,
+                                    color = romajiColor,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
-                                    lineHeight = if (isActive) 22.sp else 18.sp,
+                                    lineHeight = 20.sp,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -831,12 +846,17 @@ private fun SyncedLyricsList(
                         // 3. Terjemahan Google (Bahasa Indonesia Sinkron)
                         if (showTranslation && !item.translation.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))
+                            val translationColor by animateColorAsState(
+                                targetValue = if (isActive) KanaTheme.colors.accent else Color.White.copy(alpha = 0.28f),
+                                animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                                label = "TranslationColor"
+                            )
                             Text(
                                 text = item.translation,
-                                color = if (isActive) KanaTheme.colors.accent else Color.White.copy(alpha = 0.35f),
-                                fontSize = if (isActive) 15.sp else 13.sp,
+                                color = translationColor,
+                                fontSize = 14.sp,
                                 fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                lineHeight = if (isActive) 22.sp else 18.sp,
+                                lineHeight = 20.sp,
                                 textAlign = TextAlign.Center
                             )
                         }
