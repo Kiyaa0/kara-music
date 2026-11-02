@@ -24,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,7 +59,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,7 +73,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -219,7 +218,6 @@ fun LyricsScreen(
                 artist = playerUiState.currentItemArtist ?: "",
                 coverBitmap = coverBitmap,
                 lyricsSource = (lyricsState as? LyricsUiState.Success)?.lyrics?.source ?: LyricsSource.NONE,
-                timeOffsetMs = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L,
                 showRomaji = showRomaji,
                 showTranslation = showTranslation,
                 isTranslating = isTranslating,
@@ -384,7 +382,6 @@ private fun LyricsHeader(
     artist: String,
     coverBitmap: Bitmap?,
     lyricsSource: LyricsSource,
-    timeOffsetMs: Long,
     showRomaji: Boolean = false,
     showTranslation: Boolean = false,
     isTranslating: Boolean = false,
@@ -460,11 +457,13 @@ private fun LyricsHeader(
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             // Info Judul Lagu & Artis (Rata kiri di ujung atas, ringkas & rapi)
             Column(
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
@@ -496,14 +495,6 @@ private fun LyricsHeader(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (timeOffsetMs != 0L) {
-                            Text(
-                                text = " (${if (timeOffsetMs > 0) "+${timeOffsetMs}ms" else "${timeOffsetMs}ms"})",
-                                style = KanaTheme.typography.caption,
-                                color = KanaTheme.colors.accent,
-                                fontSize = 11.sp
-                            )
-                        }
                     } else {
                         Text(
                             text = artist.ifBlank { "Kana Music" },
@@ -518,7 +509,7 @@ private fun LyricsHeader(
             }
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(4.dp))
 
         // Tombol Aksi di Kanan (.LRC lokal, Translate ID, Romajiあ/A, Offset±s, Cari Online)
         Row(
@@ -529,7 +520,7 @@ private fun LyricsHeader(
             IconButton(
                 onClick = onPickLrc,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.35f))
             ) {
@@ -537,17 +528,17 @@ private fun LyricsHeader(
                     painter = painterResource(id = R.drawable.ic_folder),
                     contentDescription = "Pilih File .LRC",
                     tint = Color.White,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(2.dp))
 
             // Terjemahan Otomatis Google (Bahasa Indonesia)
             IconButton(
                 onClick = onToggleTranslation,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(if (showTranslation) KanaTheme.colors.accent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.35f))
             ) {
@@ -555,7 +546,7 @@ private fun LyricsHeader(
                     CircularProgressIndicator(
                         color = Color.White,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(12.dp)
                     )
                 } else {
                     Text(
@@ -567,13 +558,13 @@ private fun LyricsHeader(
                 }
             }
 
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(2.dp))
 
             // Cara Baca Romaji (あ/A)
             IconButton(
                 onClick = onToggleRomaji,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(if (showRomaji) KanaTheme.colors.accent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.35f))
             ) {
@@ -581,17 +572,17 @@ private fun LyricsHeader(
                     text = "あ/A",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
+                    fontSize = 9.5.sp
                 )
             }
 
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(2.dp))
 
             // Kalibrasi Offset Waktu
             IconButton(
                 onClick = onToggleOffset,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.35f))
             ) {
@@ -599,17 +590,17 @@ private fun LyricsHeader(
                     text = "±s",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 10.5.sp
                 )
             }
 
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(2.dp))
 
             // Cari Lirik Online
             IconButton(
                 onClick = onOpenSearch,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.35f))
             ) {
@@ -617,7 +608,7 @@ private fun LyricsHeader(
                     painter = painterResource(id = R.drawable.ic_search),
                     contentDescription = "Cari Lirik Online",
                     tint = Color.White,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -693,19 +684,15 @@ private fun SyncedLyricsList(
     // When playback is before the first lyric line (intro), target line 0 so it's already centered!
     val targetIndex = if (activeIndex >= 0) activeIndex else 0
 
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var isUserScrolling by remember { mutableStateOf(false) }
-    var lastInteractionTime by remember { mutableLongStateOf(0L) }
 
-    // Reset scroll state to the beginning whenever lyrics change (new song loaded)
-    LaunchedEffect(lines) {
-        isUserScrolling = false
-        listState.scrollToItem(0)
-    }
-
-    // Auto-resume sync after 3.5 seconds of user inactivity
-    LaunchedEffect(isUserScrolling, lastInteractionTime) {
-        if (isUserScrolling) {
-            delay(3500)
+    LaunchedEffect(isDragged) {
+        if (isDragged) {
+            isUserScrolling = true
+        } else if (isUserScrolling) {
+            // Auto-resume sync after 3 seconds of user inactivity after dragging
+            delay(3000)
             isUserScrolling = false
         }
     }
@@ -713,7 +700,7 @@ private fun SyncedLyricsList(
     val haptic = LocalHapticFeedback.current
 
     // Smoothly autoscroll to keep active line centered vertically with upward sliding transition
-    LaunchedEffect(targetIndex, isUserScrolling, lines) {
+    LaunchedEffect(targetIndex, isUserScrolling, showRomaji, showTranslation) {
         if (!isUserScrolling && lines.isNotEmpty() && targetIndex in lines.indices) {
             while (listState.layoutInfo.viewportSize.height <= 0) {
                 delay(16)
@@ -726,7 +713,7 @@ private fun SyncedLyricsList(
                 val itemCenter = visibleItem.offset + (visibleItem.size / 2)
                 val distance = itemCenter - targetCenter
                 if (kotlin.math.abs(distance) > 2) {
-                    val animDuration = if (targetIndex == 0 && kotlin.math.abs(distance) > viewportH / 3) 250 else 420
+                    val animDuration = if (targetIndex == 0 && kotlin.math.abs(distance) > viewportH / 3) 250 else 400
                     listState.animateScrollBy(
                         value = distance.toFloat(),
                         animationSpec = tween(
@@ -747,7 +734,7 @@ private fun SyncedLyricsList(
                         listState.animateScrollBy(
                             value = distance.toFloat(),
                             animationSpec = tween(
-                                durationMillis = 350,
+                                durationMillis = 300,
                                 easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
                             )
                         )
@@ -768,19 +755,7 @@ private fun SyncedLyricsList(
                 top = (halfHeight - 28.dp).coerceAtLeast(0.dp),
                 bottom = halfHeight
             ),
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.any { it.pressed }) {
-                                isUserScrolling = true
-                                lastInteractionTime = System.currentTimeMillis()
-                            }
-                        }
-                    }
-                }
+            modifier = Modifier.fillMaxSize()
         ) {
             itemsIndexed(
                 items = lines,
