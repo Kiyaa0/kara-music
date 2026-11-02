@@ -73,6 +73,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -690,17 +692,10 @@ private fun SyncedLyricsList(
     var isUserScrolling by remember { mutableStateOf(false) }
     var lastInteractionTime by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) {
-            isUserScrolling = true
-            lastInteractionTime = System.currentTimeMillis()
-        }
-    }
-
-    // Auto-resume sync after 4 seconds of user inactivity
+    // Auto-resume sync after 3.5 seconds of user inactivity
     LaunchedEffect(isUserScrolling, lastInteractionTime) {
         if (isUserScrolling) {
-            delay(4000)
+            delay(3500)
             isUserScrolling = false
         }
     }
@@ -710,37 +705,39 @@ private fun SyncedLyricsList(
     // Smoothly autoscroll to keep active line centered vertically with upward sliding transition
     LaunchedEffect(activeIndex, isUserScrolling) {
         if (activeIndex >= 0 && !isUserScrolling && activeIndex < lines.size) {
-            val visibleItem = listState.layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
+            while (listState.layoutInfo.viewportSize.height <= 0) {
+                delay(16)
+            }
             val viewportH = listState.layoutInfo.viewportSize.height
-            if (viewportH > 0 && visibleItem != null) {
+            val targetCenter = viewportH / 2
+            val visibleItem = listState.layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
+
+            if (visibleItem != null) {
                 val itemCenter = visibleItem.offset + (visibleItem.size / 2)
-                val targetCenter = viewportH / 2
                 val distance = itemCenter - targetCenter
                 if (kotlin.math.abs(distance) > 2) {
                     listState.animateScrollBy(
                         value = distance.toFloat(),
                         animationSpec = tween(
-                            durationMillis = 520,
-                            easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+                            durationMillis = 420,
+                            easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
                         )
                     )
                 }
             } else {
-                val targetOffset = if (viewportH > 0) -(viewportH / 2 - 40) else 0
-                listState.animateScrollToItem(activeIndex, scrollOffset = targetOffset)
-                delay(50)
+                listState.scrollToItem(activeIndex)
+                delay(24)
                 val newVisible = listState.layoutInfo.visibleItemsInfo.find { it.index == activeIndex }
                 val newVpH = listState.layoutInfo.viewportSize.height
                 if (newVpH > 0 && newVisible != null) {
                     val itemCenter = newVisible.offset + (newVisible.size / 2)
-                    val targetCenter = newVpH / 2
-                    val distance = itemCenter - targetCenter
+                    val distance = itemCenter - (newVpH / 2)
                     if (kotlin.math.abs(distance) > 2) {
                         listState.animateScrollBy(
                             value = distance.toFloat(),
                             animationSpec = tween(
-                                durationMillis = 380,
-                                easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+                                durationMillis = 350,
+                                easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
                             )
                         )
                     }
@@ -757,10 +754,22 @@ private fun SyncedLyricsList(
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                top = (halfHeight - 32.dp).coerceAtLeast(60.dp),
+                top = (halfHeight - 28.dp).coerceAtLeast(0.dp),
                 bottom = halfHeight
             ),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.any { it.pressed }) {
+                                isUserScrolling = true
+                                lastInteractionTime = System.currentTimeMillis()
+                            }
+                        }
+                    }
+                }
         ) {
             itemsIndexed(
                 items = lines,
@@ -849,40 +858,6 @@ private fun SyncedLyricsList(
                 }
             }
         }
-
-        // Top Gradient Dissolve Scrim (Spotify style)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.75f),
-                            Color.Black.copy(alpha = 0.30f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
-        // Bottom Gradient Dissolve Scrim (Spotify style)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(84.dp)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.50f),
-                            Color.Black.copy(alpha = 0.92f)
-                        )
-                    )
-                )
-        )
 
         // Floating Sync Button when user scrolls manually
         AnimatedVisibility(
