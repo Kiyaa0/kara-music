@@ -19,6 +19,7 @@ import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +76,7 @@ import com.kana.ui.settings.SleepTimerModalSheet
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.ColorUtils
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -604,19 +606,96 @@ fun NowPlayingScreen(
                 )
                 Spacer(modifier = Modifier.height(14.dp))
             } else {
-                // Full Cover Mode: Spacer matches cover height precisely
+                // Full Cover Mode: Gesture-enabled area matching cover height precisely
                 val screenWidth = LocalConfiguration.current.screenWidthDp.dp
                 val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val headerOffset = if (activePlaylistName != null) 25.dp else 0.dp
                 val coverSpacerHeight = (screenWidth * 1.05f - statusBarTop - 18.dp - headerOffset).coerceAtLeast(100.dp)
-                Spacer(
+                val density = LocalDensity.current
+                val slideDist = with(density) { screenWidth.toPx() + 24.dp.toPx() }
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(coverSpacerHeight)
+                        .pointerInput(currentSong, prevSong, nextSong, slideDist) {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    isUserDragging = true
+                                },
+                                onDragEnd = {
+                                    val threshold = slideDist * 0.18f
+                                    val currentVal = dragOffsetX.value
+                                    coroutineScope.launch {
+                                        if (currentVal < -threshold && nextSong != null) {
+                                            isManualSwipeTransition = true
+                                            onNext()
+                                            dragOffsetX.animateTo(
+                                                targetValue = -slideDist,
+                                                animationSpec = tween(
+                                                    durationMillis = 180,
+                                                    easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
+                                                )
+                                            )
+                                            dragOffsetX.snapTo(0f)
+                                        } else if (currentVal > threshold && prevSong != null) {
+                                            isManualSwipeTransition = true
+                                            onPrevious(true)
+                                            dragOffsetX.animateTo(
+                                                targetValue = slideDist,
+                                                animationSpec = tween(
+                                                    durationMillis = 180,
+                                                    easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
+                                                )
+                                            )
+                                            dragOffsetX.snapTo(0f)
+                                        } else {
+                                            dragOffsetX.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        }
+                                        isUserDragging = false
+                                    }
+                                },
+                                onDragCancel = {
+                                    coroutineScope.launch {
+                                        dragOffsetX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.9f,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                        isUserDragging = false
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val currentVal = dragOffsetX.value
+                                    val newVal = currentVal + dragAmount
+                                    val boundedVal = when {
+                                        newVal < 0 && nextSong == null -> currentVal + dragAmount * 0.25f
+                                        newVal > 0 && prevSong == null -> currentVal + dragAmount * 0.25f
+                                        else -> newVal
+                                    }
+                                    coroutineScope.launch {
+                                        dragOffsetX.snapTo(boundedVal)
+                                    }
+                                }
+                            )
+                        }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = handleCoverClick
+                            onClick = {
+                                if (!isUserDragging && abs(dragOffsetX.value) < 18f) {
+                                    handleCoverClick()
+                                }
+                            }
                         )
                 )
                 Spacer(modifier = Modifier.height(14.dp))
