@@ -42,7 +42,7 @@ fun NowPlayingBackground(
     modifier: Modifier = Modifier
 ) {
     val backgroundBrushModifier = if (isGlassEnabled) {
-        val baseTop = if (isLight) Color(0xFFF7F8FD) else Color(0xFF10121D)
+        val baseTop = if (isLight) Color(0xFFF7F8FD) else Color(0xFF0F111B)
         val baseBottom = if (isLight) Color(0xFFE9EDF5) else Color(0xFF06070B)
         Modifier
             .background(Brush.verticalGradient(listOf(baseTop, baseBottom)))
@@ -50,24 +50,24 @@ fun NowPlayingBackground(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        animatedSongAccent.copy(alpha = if (isLight) 0.22f else 0.32f),
-                        animatedSongAccent.copy(alpha = if (isLight) 0.06f else 0.10f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.35f else 0.42f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.12f else 0.16f),
                         Color.Transparent
                     ),
-                    radius = screenWidthPx * 1.35f,
-                    center = Offset(screenWidthPx * 0.70f, screenHeightPx * 0.28f)
+                    radius = screenWidthPx * 1.4f,
+                    center = Offset(screenWidthPx * 0.70f, screenHeightPx * 0.25f)
                 )
             )
             // Lower accent ambient counter-glow (caustics behind controls)
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        animatedSongAccent.copy(alpha = if (isLight) 0.14f else 0.22f),
-                        animatedSongAccent.copy(alpha = if (isLight) 0.04f else 0.06f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.25f else 0.32f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.08f else 0.12f),
                         Color.Transparent
                     ),
-                    radius = screenWidthPx * 1.1f,
-                    center = Offset(screenWidthPx * 0.25f, screenHeightPx * 0.78f)
+                    radius = screenWidthPx * 1.2f,
+                    center = Offset(screenWidthPx * 0.25f, screenHeightPx * 0.80f)
                 )
             )
     } else {
@@ -95,11 +95,11 @@ fun NowPlayingBackground(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                scaleX = 1.35f
-                                scaleY = 1.35f
-                                alpha = if (isGlassEnabled) 0.45f else 0.98f
+                                scaleX = 1.45f
+                                scaleY = 1.45f
+                                alpha = if (isGlassEnabled) 0.88f else 0.98f
                             }
-                            .blur(if (isGlassEnabled) 36.dp else ADAPTIVE_BLUR_DP)
+                            .blur(if (isGlassEnabled) 56.dp else ADAPTIVE_BLUR_DP)
                     )
                 }
             }
@@ -108,13 +108,13 @@ fun NowPlayingBackground(
             val scrimColors = if (isGlassEnabled) {
                 if (isLight) {
                     listOf(
-                        Color.White.copy(alpha = 0.50f),
-                        Color.White.copy(alpha = 0.72f)
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.50f)
                     )
                 } else {
                     listOf(
-                        Color.Black.copy(alpha = 0.30f),
-                        Color.Black.copy(alpha = 0.55f)
+                        Color.Black.copy(alpha = 0.18f),
+                        Color.Black.copy(alpha = 0.40f)
                     )
                 }
             } else {

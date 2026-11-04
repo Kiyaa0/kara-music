@@ -113,9 +113,9 @@ import com.kana.ui.theme.KanaTheme
 import com.kana.util.ColorUtils
 import com.kana.util.TimeFormat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kana.ui.theme.Glassmorphism
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
@@ -536,10 +536,32 @@ fun LyricsScreen(
                     .clip(RoundedCornerShape(24.dp))
                     .hazeBlur(
                         input = HazeInput.Sources(lyricsHazeState),
-                        style = HazeMaterials.ultraThin()
+                        style = Glassmorphism.iosFrostedGlass(
+                            isLight = false,
+                            blurRadius = 36.dp,
+                            noiseFactor = 0.12f
+                        )
                     )
-                    .background(Color.Black.copy(alpha = 0.40f))
-                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), RoundedCornerShape(24.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.12f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                    .border(
+                        BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.45f),
+                                    Color.White.copy(alpha = 0.08f)
+                                )
+                            )
+                        ),
+                        RoundedCornerShape(24.dp)
+                    )
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             )
         }

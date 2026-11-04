@@ -38,10 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.kana.ui.theme.Glassmorphism
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -620,28 +620,24 @@ fun NowPlayingAudioBadge(
     val badgeHazeModifier = if (isGlassEnabled && hazeState != null) {
         Modifier.hazeBlur(
             input = HazeInput.Sources(hazeState),
-            style = HazeMaterials.ultraThin(containerColor = Color.Transparent)
+            style = Glassmorphism.iosFrostedGlass(
+                isLight = isLight,
+                accentColor = animatedSongAccent,
+                blurRadius = 24.dp,
+                noiseFactor = 0.08f
+            )
         )
     } else Modifier
 
     val badgeBackground = remember(isGlassEnabled, isLight, animatedSongAccent, hazeState != null) {
         if (isGlassEnabled) {
             if (hazeState != null) {
-                if (isLight) {
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.50f),
-                            animatedSongAccent.copy(alpha = 0.12f)
-                        )
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isLight) 0.22f else 0.08f),
+                        Color.Transparent
                     )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.12f),
-                            animatedSongAccent.copy(alpha = 0.12f)
-                        )
-                    )
-                }
+                )
             } else {
                 if (isLight) {
                     Brush.verticalGradient(

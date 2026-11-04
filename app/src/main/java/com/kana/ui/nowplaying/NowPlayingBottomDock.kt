@@ -39,11 +39,11 @@ import com.kana.R
 import com.kana.audio.OutputState
 import com.kana.lyrics.LyricsUiState
 import com.kana.playback.PlayerUiState
+import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -72,12 +72,12 @@ fun NowPlayingBottomDock(
 
     val dockGlassBorder = if (isGlassEnabled) {
         Modifier.border(
-            width = 1.2.dp,
+            width = 1.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (isLight) 0.98f else 0.50f),
-                    animatedSongAccent.copy(alpha = if (isLight) 0.30f else 0.45f),
-                    Color.White.copy(alpha = if (isLight) 0.45f else 0.12f)
+                    Color.White.copy(alpha = if (isLight) 0.90f else 0.45f),
+                    animatedSongAccent.copy(alpha = if (isLight) 0.25f else 0.30f),
+                    Color.White.copy(alpha = if (isLight) 0.20f else 0.08f)
                 )
             ),
             shape = dockShape
@@ -89,27 +89,24 @@ fun NowPlayingBottomDock(
     val dockHazeModifier = if (isGlassEnabled && hazeState != null) {
         Modifier.hazeBlur(
             input = HazeInput.Sources(hazeState),
-            style = HazeMaterials.ultraThin(containerColor = Color.Transparent)
+            style = Glassmorphism.iosFrostedGlass(
+                isLight = isLight,
+                accentColor = animatedSongAccent,
+                blurRadius = 36.dp,
+                noiseFactor = 0.12f
+            )
         )
     } else Modifier
 
     val dockBackground = if (isGlassEnabled) {
         if (hazeState != null) {
-            if (isLight) {
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.50f),
-                        Color(0xFFF2F5FB).copy(alpha = 0.38f)
-                    )
+            // Subtle specular gradient sheen over the frosted blur
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (isLight) 0.22f else 0.08f),
+                    Color.Transparent
                 )
-            } else {
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF1B1E2E).copy(alpha = 0.52f),
-                        Color(0xFF0D0F18).copy(alpha = 0.40f)
-                    )
-                )
-            }
+            )
         } else {
             if (isLight) {
                 Brush.verticalGradient(

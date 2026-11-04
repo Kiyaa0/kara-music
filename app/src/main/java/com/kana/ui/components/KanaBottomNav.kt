@@ -49,10 +49,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import com.kana.ui.theme.Glassmorphism
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -172,20 +172,18 @@ fun KanaBottomNav(
     val glassBorderModifier = remember(isGlassEnabled, isLight, songAccent, navShape) {
         if (isGlassEnabled) {
             Modifier.border(
-                width = 1.2.dp,
+                width = 1.dp,
                 brush = Brush.verticalGradient(
                     colors = if (isLight) {
                         listOf(
-                            Color.White.copy(alpha = 0.95f),
-                            songAccent.copy(alpha = 0.40f),
-                            Color.White.copy(alpha = 0.35f),
-                            Color.White.copy(alpha = 0.20f)
+                            Color.White.copy(alpha = 0.90f),
+                            songAccent.copy(alpha = 0.35f),
+                            Color.White.copy(alpha = 0.15f)
                         )
                     } else {
                         listOf(
-                            Color.White.copy(alpha = 0.65f),
-                            songAccent.copy(alpha = 0.45f),
-                            Color.White.copy(alpha = 0.18f),
+                            Color.White.copy(alpha = 0.45f),
+                            songAccent.copy(alpha = 0.35f),
                             Color.White.copy(alpha = 0.08f)
                         )
                     }
@@ -200,21 +198,13 @@ fun KanaBottomNav(
     val backgroundBrush = remember(isGlassEnabled, isLight, surfaceColor, surfaceElevatedColor, hazeState != null) {
         if (isGlassEnabled) {
             if (hazeState != null) {
-                if (isLight) {
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.55f),
-                            Color(0xFFF2F5FB).copy(alpha = 0.45f)
-                        )
+                // Subtle gradient sheen over the frosted glass
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isLight) 0.22f else 0.08f),
+                        Color.Transparent
                     )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF161928).copy(alpha = 0.55f),
-                            Color(0xFF0C0E18).copy(alpha = 0.42f)
-                        )
-                    )
-                }
+                )
             } else {
                 if (isLight) {
                     Brush.verticalGradient(
@@ -252,7 +242,12 @@ fun KanaBottomNav(
     val navHazeModifier = if (isGlassEnabled && hazeState != null) {
         Modifier.hazeBlur(
             input = HazeInput.Sources(hazeState),
-            style = HazeMaterials.ultraThin(containerColor = Color.Transparent)
+            style = Glassmorphism.iosFrostedGlass(
+                isLight = isLight,
+                accentColor = songAccent,
+                blurRadius = 36.dp,
+                noiseFactor = 0.12f
+            )
         )
     } else Modifier
 
