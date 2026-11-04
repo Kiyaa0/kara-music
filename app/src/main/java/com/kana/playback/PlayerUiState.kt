@@ -101,5 +101,8 @@ data class PlayerUiState(
     val audioFormat: AudioTrackFormat? = null,
     val isUsbDacConnected: Boolean = false,
     val nextMediaUri: Uri? = null,
-    val prevMediaUri: Uri? = null
+    val prevMediaUri: Uri? = null,
+    val abLoopPointA: Long? = null,
+    val abLoopPointB: Long? = null,
+    val isAbLoopActive: Boolean = false
 )

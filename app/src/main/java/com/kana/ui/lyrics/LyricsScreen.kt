@@ -708,48 +708,38 @@ private fun SyncedLyricsList(
                 delay(16)
             }
             val viewportH = listState.layoutInfo.viewportSize.height
-            val targetCenter = viewportH / 2
             val targetIdx = if (activeIndex >= 0) activeIndex else 0
 
             val visibleItem = listState.layoutInfo.visibleItemsInfo.find { it.index == targetIdx }
 
             if (visibleItem != null) {
+                // Item is already in layout: calculate exact difference from center
                 val itemCenter = visibleItem.offset + (visibleItem.size / 2)
+                val targetCenter = viewportH / 2
                 val distance = itemCenter - targetCenter
                 if (kotlin.math.abs(distance) > 2) {
                     listState.animateScrollBy(
                         value = distance.toFloat(),
                         animationSpec = tween(
-                            durationMillis = 650,
+                            durationMillis = 550,
                             easing = FastOutSlowInEasing
                         )
                     )
                 }
             } else {
-                // If item is far off-screen (e.g. user seeking far forward/back), jump close first then center
-                val currentFirst = listState.firstVisibleItemIndex
-                val jumpTarget = if (targetIdx > currentFirst) {
-                    (targetIdx - 1).coerceAtLeast(0)
-                } else {
-                    (targetIdx + 1).coerceAtMost(lines.lastIndex)
-                }
-                listState.scrollToItem(jumpTarget)
-                delay(24)
-                val newVisible = listState.layoutInfo.visibleItemsInfo.find { it.index == targetIdx }
-                val newVpH = listState.layoutInfo.viewportSize.height
-                if (newVpH > 0 && newVisible != null) {
-                    val itemCenter = newVisible.offset + (newVisible.size / 2)
-                    val distance = itemCenter - (newVpH / 2)
-                    if (kotlin.math.abs(distance) > 2) {
-                        listState.animateScrollBy(
-                            value = distance.toFloat(),
-                            animationSpec = tween(
-                                durationMillis = 450,
-                                easing = FastOutSlowInEasing
-                            )
-                        )
-                    }
-                }
+                // Item is not yet in view (e.g. user seeked or opened screen mid-song).
+                // Use animateScrollToItem with negative scrollOffset to smoothly position it at screen center:
+                // offset = -((viewportH - itemHeightEstimate) / 2)
+                val estimatedHeight = listState.layoutInfo.visibleItemsInfo
+                    .map { it.size }
+                    .average()
+                    .takeIf { !it.isNaN() }?.toInt() ?: 120
+                val centerOffset = -((viewportH - estimatedHeight) / 2)
+
+                listState.animateScrollToItem(
+                    index = targetIdx,
+                    scrollOffset = centerOffset
+                )
             }
         }
     }
@@ -762,7 +752,7 @@ private fun SyncedLyricsList(
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                top = (halfHeight - 28.dp).coerceAtLeast(0.dp),
+                top = halfHeight,
                 bottom = halfHeight
             ),
             modifier = Modifier.fillMaxSize()

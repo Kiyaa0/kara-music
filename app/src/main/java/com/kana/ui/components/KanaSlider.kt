@@ -5,7 +5,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +43,9 @@ fun KanaSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     activeTrackColor: Color? = null,
     inactiveTrackColor: Color? = null,
+    abLoopStartFraction: Float? = null,
+    abLoopEndFraction: Float? = null,
+    abLoopHighlightColor: Color? = null,
     onValueChangeFinished: (() -> Unit)? = null
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -126,5 +133,60 @@ fun KanaSlider(
                 .clip(shape)
                 .background(resolvedActiveColor)
         )
+
+        // A-B Loop Range & Pin Markers
+        if (abLoopStartFraction != null) {
+            val startF = abLoopStartFraction.coerceIn(0f, 1f)
+            val endF = (abLoopEndFraction ?: 1f).coerceIn(startF, 1f)
+            val loopWidthFraction = (endF - startF).coerceAtLeast(0f)
+            val loopColor = abLoopHighlightColor ?: resolvedActiveColor
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(trackHeight + 8.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                val fullWidth = maxWidth
+                val startOffset = fullWidth * startF
+                val loopWidth = fullWidth * loopWidthFraction
+
+                // Highlighted interval bar
+                if (loopWidthFraction > 0.001f) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = startOffset)
+                            .width(loopWidth)
+                            .height(trackHeight + 2.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(loopColor.copy(alpha = 0.35f))
+                            .border(1.dp, loopColor.copy(alpha = 0.85f), RoundedCornerShape(3.dp))
+                    )
+                }
+
+                // Marker A Pin
+                Box(
+                    modifier = Modifier
+                        .offset(x = (startOffset - 1.dp).coerceAtLeast(0.dp))
+                        .width(3.dp)
+                        .height(trackHeight + 8.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(loopColor)
+                )
+
+                // Marker B Pin (if set)
+                if (abLoopEndFraction != null) {
+                    val endOffset = (fullWidth * endF - 2.dp).coerceAtLeast(0.dp)
+                    Box(
+                        modifier = Modifier
+                            .offset(x = endOffset)
+                            .width(3.dp)
+                            .height(trackHeight + 8.dp)
+                            .clip(RoundedCornerShape(1.5.dp))
+                            .background(loopColor)
+                    )
+                }
+            }
+        }
     }
 }

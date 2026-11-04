@@ -174,6 +174,7 @@ class PlayerController(
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                clearAbLoop()
                 _uiState.update { it.copy(errorMessage = null) }
                 updateUiState(controller)
                 val uri = mediaItem?.localConfiguration?.uri
@@ -263,9 +264,23 @@ class PlayerController(
         progressJob?.cancel()
         progressJob = scope.launch {
             while (isActive && controller.isPlaying) {
-                delay(200)
+                val delayTime = if (_uiState.value.isAbLoopActive) 100L else 200L
+                delay(delayTime)
+                checkAndHandleAbLoop(controller)
                 updateUiState(controller)
                 checkAndHandleCrossfade(controller)
+            }
+        }
+    }
+
+    private fun checkAndHandleAbLoop(controller: MediaController) {
+        val a = _uiState.value.abLoopPointA
+        val b = _uiState.value.abLoopPointB
+        if (a != null && b != null && b > a) {
+            val pos = controller.currentPosition
+            if (pos >= b) {
+                controller.seekTo(a)
+                _uiState.update { it.copy(currentPositionMs = a) }
             }
         }
     }
@@ -939,6 +954,74 @@ class PlayerController(
             )
         }
         updateUiState(controller)
+    }
+
+    fun setAbPointA(positionMs: Long? = null) {
+        val pos = (positionMs ?: mediaController?.currentPosition ?: _uiState.value.currentPositionMs).coerceAtLeast(0L)
+        _uiState.update { current ->
+            val currentB = current.abLoopPointB
+            val validB = if (currentB != null && currentB > pos) currentB else null
+            current.copy(
+                abLoopPointA = pos,
+                abLoopPointB = validB,
+                isAbLoopActive = validB != null
+            )
+        }
+    }
+
+    fun setAbPointB(positionMs: Long? = null) {
+        val a = _uiState.value.abLoopPointA ?: ((mediaController?.currentPosition ?: _uiState.value.currentPositionMs) - 5000L).coerceAtLeast(0L)
+        val requested = positionMs ?: mediaController?.currentPosition ?: _uiState.value.currentPositionMs
+        val duration = _uiState.value.durationMs.coerceAtLeast(1L)
+        val pos = if (requested > a) requested.coerceAtMost(duration) else (a + 1000L).coerceAtMost(duration)
+        _uiState.update { current ->
+            current.copy(
+                abLoopPointA = a,
+                abLoopPointB = pos,
+                isAbLoopActive = true
+            )
+        }
+        val controller = mediaController ?: return
+        if (controller.currentPosition >= pos || controller.currentPosition < a) {
+            seekTo(a)
+        }
+    }
+
+    fun toggleAbLoop() {
+        val a = _uiState.value.abLoopPointA
+        val b = _uiState.value.abLoopPointB
+        when {
+            a == null -> setAbPointA()
+            b == null -> setAbPointB()
+            else -> clearAbLoop()
+        }
+    }
+
+    fun clearAbLoop() {
+        _uiState.update { current ->
+            current.copy(
+                abLoopPointA = null,
+                abLoopPointB = null,
+                isAbLoopActive = false
+            )
+        }
+    }
+
+    fun adjustAbPointA(deltaMs: Long) {
+        val currentA = _uiState.value.abLoopPointA ?: return
+        val currentB = _uiState.value.abLoopPointB
+        val maxA = if (currentB != null) (currentB - 500L).coerceAtLeast(0L) else _uiState.value.durationMs
+        val newA = (currentA + deltaMs).coerceIn(0L, maxA)
+        _uiState.update { it.copy(abLoopPointA = newA) }
+    }
+
+    fun adjustAbPointB(deltaMs: Long) {
+        val currentB = _uiState.value.abLoopPointB ?: return
+        val currentA = _uiState.value.abLoopPointA ?: 0L
+        val duration = _uiState.value.durationMs.coerceAtLeast(currentA + 500L)
+        val minB = currentA + 500L
+        val newB = (currentB + deltaMs).coerceIn(minB, duration)
+        _uiState.update { it.copy(abLoopPointB = newB) }
     }
 
     fun clearError() {
