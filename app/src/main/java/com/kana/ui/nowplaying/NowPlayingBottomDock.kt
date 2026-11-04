@@ -75,9 +75,9 @@ fun NowPlayingBottomDock(
             width = 1.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (isLight) 0.90f else 0.45f),
-                    animatedSongAccent.copy(alpha = if (isLight) 0.25f else 0.30f),
-                    Color.White.copy(alpha = if (isLight) 0.20f else 0.08f)
+                    Color.White.copy(alpha = if (isLight) 0.95f else 0.45f),
+                    animatedSongAccent.copy(alpha = if (isLight) 0.28f else 0.30f),
+                    Color.White.copy(alpha = if (isLight) 0.25f else 0.08f)
                 )
             ),
             shape = dockShape
@@ -166,8 +166,9 @@ fun NowPlayingBottomDock(
             .shadow(
                 elevation = if (isGlassEnabled) 12.dp else (if (isLight) 6.dp else 0.dp),
                 shape = dockShape,
+                ambientColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = if (isLight) 0.12f else 0.20f) else Color.Black,
                 spotColor = if (isGlassEnabled) {
-                    if (isLight) Color.Black.copy(alpha = 0.10f) else animatedSongAccent.copy(alpha = 0.25f)
+                    if (isLight) animatedSongAccent.copy(alpha = 0.20f) else animatedSongAccent.copy(alpha = 0.25f)
                 } else {
                     if (isLight) Color.Black.copy(alpha = 0.08f) else Color.Transparent
                 }
@@ -190,7 +191,7 @@ fun NowPlayingBottomDock(
                         Brush.horizontalGradient(
                             listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = if (isLight) 0.85f else 0.40f),
+                                Color.White.copy(alpha = if (isLight) 0.95f else 0.40f),
                                 Color.Transparent
                             )
                         )
