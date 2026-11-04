@@ -99,4 +99,7 @@
     <string name="select_playlist">Select Playlist</string>
     <string name="no_track_selected">No track selected</string>
     <string name="unknown_artist">Unknown Artist</string>
+    <string name="notification_permission">Player Notification</string>
+    <string name="permission_active">Active</string>
+    <string name="permission_inactive">Inactive</string>
 </resources>

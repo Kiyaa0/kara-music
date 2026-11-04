@@ -99,4 +99,7 @@
     <string name="select_playlist">Pilih Daftar Putar</string>
     <string name="no_track_selected">Tidak ada lagu terpilih</string>
     <string name="unknown_artist">Artis Tidak Dikenal</string>
+    <string name="notification_permission">Notifikasi Pemutar</string>
+    <string name="permission_active">Aktif</string>
+    <string name="permission_inactive">Belum Aktif</string>
 </resources>

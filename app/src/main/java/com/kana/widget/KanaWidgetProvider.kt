@@ -93,18 +93,21 @@ class KanaWidgetProvider : AppWidgetProvider() {
             // Play/Pause intent
             val playPauseIntent = Intent(context, KanaWidgetProvider::class.java).apply {
                 action = ACTION_PLAY_PAUSE
+                `package` = context.packageName
             }
             val playPausePending = PendingIntent.getBroadcast(context, 1, playPauseIntent, flags)
 
             // Next intent
             val nextIntent = Intent(context, KanaWidgetProvider::class.java).apply {
                 action = ACTION_NEXT
+                `package` = context.packageName
             }
             val nextPending = PendingIntent.getBroadcast(context, 2, nextIntent, flags)
 
             // Prev intent
             val prevIntent = Intent(context, KanaWidgetProvider::class.java).apply {
                 action = ACTION_PREV
+                `package` = context.packageName
             }
             val prevPending = PendingIntent.getBroadcast(context, 3, prevIntent, flags)
 
