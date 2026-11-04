@@ -748,18 +748,17 @@ class PlayerController(
     }
 
     private fun performSeekNext(controller: MediaController) {
-        val repeatMode = controller.repeatMode
-        if (repeatMode == Player.REPEAT_MODE_ONE) {
-            controller.seekTo(0L)
-            controller.play()
-        } else if (controller.hasNextMediaItem()) {
+        if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
             controller.play()
-        } else if (repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
+        } else if (controller.mediaItemCount > 0) {
             val firstIdx = if (controller.shuffleModeEnabled && !controller.currentTimeline.isEmpty) {
                 controller.currentTimeline.getFirstWindowIndex(true).coerceAtLeast(0)
             } else 0
             controller.seekToDefaultPosition(firstIdx)
+            controller.play()
+        } else {
+            controller.seekTo(0L)
             controller.play()
         }
         _uiState.update { it.copy(isPlaying = true) }
@@ -788,7 +787,7 @@ class PlayerController(
         } else if (controller.hasPreviousMediaItem()) {
             controller.seekToPreviousMediaItem()
             controller.play()
-        } else if (controller.repeatMode == Player.REPEAT_MODE_ALL && controller.mediaItemCount > 0) {
+        } else if (controller.mediaItemCount > 0) {
             val lastIdx = if (controller.shuffleModeEnabled && !controller.currentTimeline.isEmpty) {
                 controller.currentTimeline.getLastWindowIndex(true).coerceAtLeast(0)
             } else controller.mediaItemCount - 1

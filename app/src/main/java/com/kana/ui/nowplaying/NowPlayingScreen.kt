@@ -16,6 +16,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -188,7 +189,7 @@ fun NowPlayingScreen(
     val density = LocalDensity.current
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
-    val dismissThresholdPx = with(density) { 120.dp.toPx() }
+    val dismissThresholdPx = with(density) { 70.dp.toPx() }
     val swipeUpThresholdPx = with(density) { 48.dp.toPx() }
     val haptic = LocalHapticFeedback.current
     var totalUpwardDrag by remember { mutableFloatStateOf(0f) }
@@ -230,9 +231,16 @@ fun NowPlayingScreen(
     }
 
     // Identify current, previous, and next song from the active queue
-    val currentIndex = remember(queue, playerUiState.mediaUri) {
+    val currentIndex = remember(queue, playerUiState.mediaUri, playerUiState.currentItemTitle) {
         if (playerUiState.mediaUri == null) -1
-        else queue.indexOfFirst { it.mediaUri == playerUiState.mediaUri }
+        else {
+            val idx = queue.indexOfFirst { it.mediaUri == playerUiState.mediaUri }
+            if (idx != -1) idx
+            else queue.indexOfFirst {
+                it.title.equals(playerUiState.currentItemTitle, ignoreCase = true) &&
+                (playerUiState.currentItemArtist == null || it.artist.equals(playerUiState.currentItemArtist, ignoreCase = true))
+            }
+        }
     }
 
     val currentSong = remember(queue, currentIndex, playerUiState.mediaUri) {
@@ -305,6 +313,13 @@ fun NowPlayingScreen(
     var isAutoTransitioning by remember { mutableStateOf(false) }
     var autoSlideDirection by remember { mutableIntStateOf(1) } // 1 for next, -1 for prev
     var isManualSwipeTransition by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isManualSwipeTransition) {
+        if (isManualSwipeTransition) {
+            delay(1200)
+            isManualSwipeTransition = false
+        }
+    }
 
     // When a song finishes naturally or track changes, trigger the auto-slide transition
     LaunchedEffect(playerUiState.mediaUri) {
@@ -442,16 +457,17 @@ fun NowPlayingScreen(
                                 val shouldDismiss = offsetY.value > dismissThresholdPx
                                 if (shouldDismiss) {
                                     performDismiss()
+                                } else {
+                                    coroutineScope.launch {
+                                        offsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        )
+                                    }
                                 }
-                            }
-                            coroutineScope.launch {
-                                offsetY.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    )
-                                )
                             }
                             totalUpwardDrag = 0f
                             isLyricsSwipeTriggered = false

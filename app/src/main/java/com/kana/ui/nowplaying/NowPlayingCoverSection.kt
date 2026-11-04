@@ -119,7 +119,6 @@ fun NowPlayingCoverCard(
                 this.translationX = translationX
                 this.scaleX = scale
                 this.scaleY = scale
-                this.rotationZ = if (isPlaying) (rotationState?.value ?: 0f) else 0f
             }
             .shadow(
                 elevation = 20.dp,
@@ -169,59 +168,68 @@ fun NowPlayingCoverCard(
         contentAlignment = Alignment.Center
     ) {
         if (isVinyl) {
-            // Concentric vinyl grooves
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(14.dp)
-                    .border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(30.dp)
-                    .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(48.dp)
-                    .border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape)
-            )
-
-            // Center Circular Album Label
-            Box(
-                modifier = Modifier
-                    .fillMaxSize(fraction = 0.54f)
-                    .clip(CircleShape)
-                    .background(KanaTheme.colors.surfaceElevated)
-                    .border(2.dp, Color(0xFF222226), CircleShape),
+                    .graphicsLayer {
+                        this.rotationZ = if (isPlaying) (rotationState?.value ?: 0f) else 0f
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "Cover Art",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_music_note),
-                        contentDescription = "Cover Art Placeholder",
-                        tint = KanaTheme.colors.accent.copy(alpha = 0.55f),
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-
-                // Center spindle hole
+                // Concentric vinyl grooves
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black)
-                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                        .fillMaxSize()
+                        .padding(14.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape)
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(30.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(48.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape)
+                )
+
+                // Center Circular Album Label
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize(fraction = 0.54f)
+                        .clip(CircleShape)
+                        .background(KanaTheme.colors.surfaceElevated)
+                        .border(2.dp, Color(0xFF222226), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Cover Art",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_music_note),
+                            contentDescription = "Cover Art Placeholder",
+                            tint = KanaTheme.colors.accent.copy(alpha = 0.55f),
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+
+                    // Center spindle hole
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black)
+                            .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    )
+                }
             }
         } else {
             if (bitmap != null) {
@@ -301,24 +309,22 @@ fun NowPlayingCoverCarousel(
                                     dragOffsetX.animateTo(
                                         targetValue = -slideDist,
                                         animationSpec = tween(
-                                            durationMillis = 160,
+                                            durationMillis = 180,
                                             easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
                                         )
                                     )
                                     dragOffsetX.snapTo(0f)
-                                    onManualSwipeTransitionChange(false)
                                 } else if (currentVal > threshold && prevSong != null) {
                                     onManualSwipeTransitionChange(true)
                                     onPrevious(true)
                                     dragOffsetX.animateTo(
                                         targetValue = slideDist,
                                         animationSpec = tween(
-                                            durationMillis = 160,
+                                            durationMillis = 180,
                                             easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
                                         )
                                     )
                                     dragOffsetX.snapTo(0f)
-                                    onManualSwipeTransitionChange(false)
                                 } else {
                                     dragOffsetX.animateTo(
                                         targetValue = 0f,
@@ -431,7 +437,7 @@ fun NowPlayingCoverCarousel(
                     isLight = isLight,
                     accentColor = animatedSongAccent,
                     onClick = {
-                        if (!isUserDragging && abs(dragOffsetX.value) < 5f) {
+                        if (!isUserDragging && abs(dragOffsetX.value) < 18f) {
                             onCoverClick()
                         }
                     }

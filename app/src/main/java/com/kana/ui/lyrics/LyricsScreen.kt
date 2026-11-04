@@ -9,8 +9,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,10 +40,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -74,11 +86,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
@@ -105,6 +120,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun LyricsScreen(
@@ -119,9 +135,77 @@ fun LyricsScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onClose)
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val dismissThresholdPx = with(density) { 70.dp.toPx() }
+    val offsetY = remember { Animatable(0f) }
+    var isDismissing by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
+
+    val performDismiss: () -> Unit = {
+        if (!isDismissing) {
+            isDismissing = true
+            scope.launch {
+                offsetY.animateTo(
+                    targetValue = screenHeightPx,
+                    animationSpec = tween(
+                        durationMillis = 280,
+                        easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                    )
+                )
+                onClose()
+            }
+        }
+    }
+
+    BackHandler(enabled = !isDismissing, onBack = performDismiss)
+
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val delta = available.y
+                if (delta < 0 && offsetY.value > 0f) {
+                    val newOffset = (offsetY.value + delta).coerceAtLeast(0f)
+                    val consumed = offsetY.value - newOffset
+                    scope.launch { offsetY.snapTo(newOffset) }
+                    return Offset(0f, -consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0) {
+                    val newOffset = (offsetY.value + available.y).coerceAtLeast(0f)
+                    scope.launch { offsetY.snapTo(newOffset) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (offsetY.value > dismissThresholdPx) {
+                    performDismiss()
+                    return available
+                } else if (offsetY.value > 0f) {
+                    offsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
+                    return available
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (offsetY.value > dismissThresholdPx) {
+                    performDismiss()
+                } else if (offsetY.value > 0f) {
+                    offsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var showOffsetControls by remember { mutableStateOf(false) }
@@ -181,52 +265,130 @@ fun LyricsScreen(
     val lyricsState by lyricsRepository.lyricsState.collectAsStateWithLifecycle()
     val lyricsHazeState = rememberHazeState()
 
+    val dragFraction = (offsetY.value / screenHeightPx).coerceIn(0f, 1f)
+    val currentScale = 1f - (0.04f * dragFraction)
+    val bottomCornerRadius = (28 * dragFraction).dp
+    val currentCornerShape = RoundedCornerShape(
+        topStart = 28.dp,
+        topEnd = 28.dp,
+        bottomStart = bottomCornerRadius,
+        bottomEnd = bottomCornerRadius
+    )
+
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xFF0F0F0F))
+        modifier = modifier.fillMaxSize()
     ) {
-        // Background blurred album art & gradient layer
-        val bmp = coverBitmap
-        if (bmp != null && !bmp.isRecycled) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+        val backdropAlpha = (0.55f * (1f - dragFraction)).coerceAtLeast(0f)
+        if (backdropAlpha > 0f) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = 0.28f }
-                    .then(
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                            Modifier.blur(ADAPTIVE_BLUR_DP)
-                        } else Modifier
+                    .background(Color.Black.copy(alpha = backdropAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = performDismiss
                     )
             )
         }
 
+        // Sliding sheet container
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(backgroundBrush)
-        )
-
-        // Main Foreground content
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .graphicsLayer {
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+                .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                .clip(currentCornerShape)
+                .background(Color(0xFF0F0F0F))
+                .nestedScroll(nestedScrollConnection)
         ) {
-            // 1. Lyrics Header Bar
-            LyricsHeader(
-                title = playerUiState.currentItemTitle ?: "Lyrics",
-                artist = playerUiState.currentItemArtist ?: "",
-                coverBitmap = coverBitmap,
-                lyricsSource = (lyricsState as? LyricsUiState.Success)?.lyrics?.source ?: LyricsSource.NONE,
-                showRomaji = showRomaji,
-                showTranslation = showTranslation,
-                isTranslating = isTranslating,
-                onClose = onClose,
+            // Background blurred album art & gradient layer
+            val bmp = coverBitmap
+            if (bmp != null && !bmp.isRecycled) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = 0.28f }
+                        .then(
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                Modifier.blur(ADAPTIVE_BLUR_DP)
+                            } else Modifier
+                        )
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(backgroundBrush)
+            )
+
+            // Main Foreground content
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                // 1. Lyrics Header Bar
+                LyricsHeader(
+                    title = playerUiState.currentItemTitle ?: "Lyrics",
+                    artist = playerUiState.currentItemArtist ?: "",
+                    coverBitmap = coverBitmap,
+                    lyricsSource = (lyricsState as? LyricsUiState.Success)?.lyrics?.source ?: LyricsSource.NONE,
+                    showRomaji = showRomaji,
+                    showTranslation = showTranslation,
+                    isTranslating = isTranslating,
+                    onClose = performDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    val shouldDismiss = offsetY.value > dismissThresholdPx
+                                    if (shouldDismiss) {
+                                        performDismiss()
+                                    } else {
+                                        scope.launch {
+                                            offsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        offsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    if (offsetY.value > 0f || dragAmount > 0f) {
+                                        change.consume()
+                                        val nextOffset = (offsetY.value + dragAmount).coerceAtLeast(0f)
+                                        scope.launch {
+                                            offsetY.snapTo(nextOffset)
+                                        }
+                                    }
+                                }
+                            )
+                        },
                 onOpenSearch = { showSearchDialog = true },
                 onToggleOffset = { showOffsetControls = !showOffsetControls },
                 onToggleRomaji = {
@@ -375,6 +537,7 @@ fun LyricsScreen(
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             )
         }
+    }
 
         // Search Online Dialog
         if (showSearchDialog) {
@@ -407,11 +570,11 @@ private fun LyricsHeader(
     onToggleOffset: () -> Unit,
     onToggleRomaji: () -> Unit = {},
     onToggleTranslation: () -> Unit = {},
-    onPickLrc: () -> Unit
+    onPickLrc: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
