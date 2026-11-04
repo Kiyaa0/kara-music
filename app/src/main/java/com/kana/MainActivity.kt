@@ -14,11 +14,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -715,10 +718,27 @@ class MainActivity : ComponentActivity() {
                         playerState.currentPositionMs.toFloat() / playerState.durationMs
                     } else 0f
 
+                    val bottomNavScale by animateFloatAsState(
+                        targetValue = if (showNowPlaying) 0.93f else 1.0f,
+                        animationSpec = tween(340, easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)),
+                        label = "BottomNavDockScale"
+                    )
+                    val bottomNavAlpha by animateFloatAsState(
+                        targetValue = if (showNowPlaying) 0.65f else 1.0f,
+                        animationSpec = tween(340, easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)),
+                        label = "BottomNavDockAlpha"
+                    )
+
                     KanaBottomNav(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = bottomNavScale
+                                scaleY = bottomNavScale
+                                alpha = bottomNavAlpha
+                                transformOrigin = TransformOrigin(0.5f, 0.94f)
+                            },
                         selectedTab = currentTab,
                         onTabSelected = { tab ->
                             selectedAlbum = null
@@ -760,14 +780,18 @@ class MainActivity : ComponentActivity() {
                         onToggleFavorite = { toggleFavoriteSong(null) }
                     )
 
-                    // Fullscreen NowPlaying Overlay
+                    // Fullscreen NowPlaying Overlay with morph expansion from MiniPlayer
                     AnimatedVisibility(
                         visible = showNowPlaying,
                         enter = slideInVertically(
-                            animationSpec = tween(320, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
-                            initialOffsetY = { fullHeight -> fullHeight }
-                        ) + fadeIn(animationSpec = tween(150)),
-                        exit = fadeOut(animationSpec = tween(80))
+                            animationSpec = tween(340, easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)),
+                            initialOffsetY = { fullHeight -> (fullHeight * 0.85f).toInt() }
+                        ) + scaleIn(
+                            animationSpec = tween(340, easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)),
+                            initialScale = 0.82f,
+                            transformOrigin = TransformOrigin(0.5f, 0.94f)
+                        ) + fadeIn(animationSpec = tween(180)),
+                        exit = fadeOut(animationSpec = tween(90))
                     ) {
                         NowPlayingScreen(
                             playerUiState = playerState,

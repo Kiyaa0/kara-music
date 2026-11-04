@@ -206,8 +206,8 @@ fun NowPlayingScreen(
                 offsetY.animateTo(
                     targetValue = screenHeightPx,
                     animationSpec = tween(
-                        durationMillis = 280,
-                        easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                        durationMillis = 320,
+                        easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)
                     )
                 )
                 onClose()
@@ -401,14 +401,20 @@ fun NowPlayingScreen(
     }
 
     val dragFraction = (offsetY.value / screenHeightPx).coerceIn(0f, 1f)
-    val currentScale = 1f - (0.04f * dragFraction)
+    // Smooth morph scale towards the floating mini player dock (shrinks from 1.0 down to ~0.82)
+    val currentScale = 1f - (0.18f * dragFraction)
     val bottomCornerRadius = (28 * dragFraction).dp
+    val topCornerRadius = (28 + 4 * dragFraction).dp
     val currentCornerShape = RoundedCornerShape(
-        topStart = 28.dp,
-        topEnd = 28.dp,
+        topStart = topCornerRadius,
+        topEnd = topCornerRadius,
         bottomStart = bottomCornerRadius,
         bottomEnd = bottomCornerRadius
     )
+    val sheetAlpha = if (dragFraction > 0.60f) {
+        (1f - ((dragFraction - 0.60f) / 0.40f)).coerceIn(0f, 1f)
+    } else 1f
+    val controlsAlpha = (1f - (dragFraction * 2.2f)).coerceIn(0f, 1f)
 
     Box(
         modifier = modifier.fillMaxSize()
@@ -435,11 +441,12 @@ fun NowPlayingScreen(
                 .graphicsLayer {
                     scaleX = currentScale
                     scaleY = currentScale
-                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    alpha = sheetAlpha
+                    transformOrigin = TransformOrigin(0.5f, 0.94f)
                 }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
                 .shadow(
-                    elevation = 24.dp,
+                    elevation = if (dragFraction > 0f) (24 * (1f - dragFraction * 0.5f)).dp else 24.dp,
                     shape = currentCornerShape
                 )
                 .clip(currentCornerShape)
@@ -569,7 +576,8 @@ fun NowPlayingScreen(
                 isLight = isLight,
                 fullCoverArtEnabled = fullCoverArtEnabled,
                 animatedSongAccent = animatedSongAccent,
-                onDismiss = performDismiss
+                onDismiss = performDismiss,
+                modifier = Modifier.graphicsLayer { alpha = controlsAlpha }
             )
 
             if (!fullCoverArtEnabled) {
@@ -703,7 +711,9 @@ fun NowPlayingScreen(
 
             // Middle Controls Group (Title, Seek Bar, Transport, Audio Badge)
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = controlsAlpha },
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Track Title & Artist Info + Favorite & Details buttons
@@ -750,7 +760,9 @@ fun NowPlayingScreen(
                 isGlassEnabled = isGlassEnabled,
                 isLight = isLight,
                 animatedSongAccent = animatedSongAccent,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .graphicsLayer { alpha = controlsAlpha }
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -763,7 +775,9 @@ fun NowPlayingScreen(
                 isGlassEnabled = isGlassEnabled,
                 isLight = isLight,
                 onClick = onOpenLyrics,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .graphicsLayer { alpha = controlsAlpha }
             )
 
             Spacer(modifier = Modifier.weight(1f))
@@ -778,7 +792,8 @@ fun NowPlayingScreen(
                 onVolumeChanged = { currentVolume = it },
                 isGlassEnabled = isGlassEnabled,
                 isLight = isLight,
-                animatedSongAccent = animatedSongAccent
+                animatedSongAccent = animatedSongAccent,
+                modifier = Modifier.graphicsLayer { alpha = controlsAlpha }
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -794,7 +809,8 @@ fun NowPlayingScreen(
                 onOpenQueue = onOpenQueue,
                 isGlassEnabled = isGlassEnabled,
                 isLight = isLight,
-                animatedSongAccent = animatedSongAccent
+                animatedSongAccent = animatedSongAccent,
+                modifier = Modifier.graphicsLayer { alpha = controlsAlpha }
             )
         }
 
