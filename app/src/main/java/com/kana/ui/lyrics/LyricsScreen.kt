@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -97,6 +98,11 @@ import com.kana.ui.theme.KanaTheme
 import com.kana.util.ColorUtils
 import com.kana.util.TimeFormat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -173,6 +179,7 @@ fun LyricsScreen(
     }
 
     val lyricsState by lyricsRepository.lyricsState.collectAsStateWithLifecycle()
+    val lyricsHazeState = rememberHazeState()
 
     Box(
         modifier = modifier
@@ -276,11 +283,12 @@ fun LyricsScreen(
                 )
             }
 
-            // 2. Lyrics Content Area
+            // 2. Lyrics Content Area (Haze Source for backdrop blur)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .hazeSource(state = lyricsHazeState)
             ) {
                 when (val state = lyricsState) {
                     is LyricsUiState.Loading -> {
@@ -347,13 +355,24 @@ fun LyricsScreen(
                 }
             }
 
-            // 3. Mini Transport Controls at the bottom
+            // 3. Mini Transport Controls at the bottom with Frosted Glass Backdrop Blur
             LyricsBottomTransport(
                 playerUiState = playerUiState,
                 onPlayPause = onPlayPause,
                 onNext = onNext,
                 onPrevious = onPrevious,
-                onSeekTo = onSeekTo
+                onSeekTo = onSeekTo,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .hazeBlur(
+                        input = HazeInput.Sources(lyricsHazeState),
+                        style = HazeMaterials.ultraThin()
+                    )
+                    .background(Color.Black.copy(alpha = 0.40f))
+                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             )
         }
 
@@ -1109,12 +1128,11 @@ private fun LyricsBottomTransport(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onSeekTo: (Long) -> Unit
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
+        modifier = modifier
     ) {
         // Scrubber slider (Spotify white track style)
         val duration = playerUiState.durationMs.coerceAtLeast(1L)
