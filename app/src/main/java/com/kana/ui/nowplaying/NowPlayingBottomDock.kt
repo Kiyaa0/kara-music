@@ -40,6 +40,10 @@ import com.kana.audio.OutputState
 import com.kana.lyrics.LyricsUiState
 import com.kana.playback.PlayerUiState
 import com.kana.ui.theme.KanaTheme
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -60,6 +64,7 @@ fun NowPlayingBottomDock(
     isGlassEnabled: Boolean,
     isLight: Boolean,
     animatedSongAccent: Color,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -81,21 +86,46 @@ fun NowPlayingBottomDock(
         Modifier
     }
 
+    val dockHazeModifier = if (isGlassEnabled && hazeState != null) {
+        Modifier.hazeBlur(
+            input = HazeInput.Sources(hazeState),
+            style = HazeMaterials.ultraThin(containerColor = Color.Transparent)
+        )
+    } else Modifier
+
     val dockBackground = if (isGlassEnabled) {
-        if (isLight) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.88f),
-                    Color(0xFFF2F5FB).copy(alpha = 0.72f)
+        if (hazeState != null) {
+            if (isLight) {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.50f),
+                        Color(0xFFF2F5FB).copy(alpha = 0.38f)
+                    )
                 )
-            )
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF1B1E2E).copy(alpha = 0.52f),
+                        Color(0xFF0D0F18).copy(alpha = 0.40f)
+                    )
+                )
+            }
         } else {
-            Brush.verticalGradient(
-                listOf(
-                    Color(0xFF1B1E2E).copy(alpha = 0.82f),
-                    Color(0xFF0D0F18).copy(alpha = 0.68f)
+            if (isLight) {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.88f),
+                        Color(0xFFF2F5FB).copy(alpha = 0.72f)
+                    )
                 )
-            )
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF1B1E2E).copy(alpha = 0.82f),
+                        Color(0xFF0D0F18).copy(alpha = 0.68f)
+                    )
+                )
+            }
         }
     } else {
         val flatColor = if (isLight) KanaTheme.colors.surface.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.40f)
@@ -146,6 +176,7 @@ fun NowPlayingBottomDock(
                 }
             )
             .clip(dockShape)
+            .then(dockHazeModifier)
             .then(dockGlassBorder)
             .background(dockBackground)
             .padding(horizontal = 16.dp, vertical = 2.dp)

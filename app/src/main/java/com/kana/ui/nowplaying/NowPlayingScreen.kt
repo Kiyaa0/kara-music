@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -185,6 +187,7 @@ fun NowPlayingScreen(
     }
 
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val nowPlayingHazeState = rememberHazeState()
     val coroutineScope = rememberCoroutineScope()
     val offsetY = remember { Animatable(0f) }
     val configuration = LocalConfiguration.current
@@ -528,7 +531,10 @@ fun NowPlayingScreen(
             animatedSongAccent = animatedSongAccent,
             baseScrim = baseScrim,
             screenWidthPx = screenWidthPx,
-            screenHeightPx = screenHeightPx
+            screenHeightPx = screenHeightPx,
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = nowPlayingHazeState)
         )
 
         // --- 2. Full Cover Art Header Mode (if enabled) ---
@@ -760,6 +766,7 @@ fun NowPlayingScreen(
                 isGlassEnabled = isGlassEnabled,
                 isLight = isLight,
                 animatedSongAccent = animatedSongAccent,
+                hazeState = nowPlayingHazeState,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .graphicsLayer { alpha = controlsAlpha }
@@ -810,6 +817,7 @@ fun NowPlayingScreen(
                 isGlassEnabled = isGlassEnabled,
                 isLight = isLight,
                 animatedSongAccent = animatedSongAccent,
+                hazeState = nowPlayingHazeState,
                 modifier = Modifier.graphicsLayer { alpha = controlsAlpha }
             )
         }

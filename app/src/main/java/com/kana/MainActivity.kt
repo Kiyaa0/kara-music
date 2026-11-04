@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Color
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -257,6 +259,7 @@ class MainActivity : ComponentActivity() {
             var showSongInfo by remember { mutableStateOf(false) }
             var showSettings by remember { mutableStateOf(false) }
             var showFilterSheet by remember { mutableStateOf(false) }
+            val mainHazeState = rememberHazeState()
             var showTagEditor by remember { mutableStateOf(false) }
             var songForTagEditor by remember { mutableStateOf<Song?>(null) }
             var showQueue by remember { mutableStateOf(false) }
@@ -537,7 +540,12 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // Main Content Pages (Library / Albums / Songs & Search)
-                        LibraryScreen(
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .hazeSource(state = mainHazeState)
+                        ) {
+                            LibraryScreen(
                             currentTab = currentTab,
                             songs = songs,
                             albums = albums,
@@ -712,6 +720,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
 
                     // Bottom Section: Unified Floating Dock (MiniPlayer + Bar Durasi + Navigation Bar)
                     val progress = if (playerState.durationMs > 0) {
@@ -777,7 +786,8 @@ class MainActivity : ComponentActivity() {
                         onPrevious = { playerController.seekToPrevious(forcePreviousTrack = true) },
                         onMiniPlayerClick = { showNowPlaying = true },
                         isFavorited = isCurrentSongFavorited,
-                        onToggleFavorite = { toggleFavoriteSong(null) }
+                        onToggleFavorite = { toggleFavoriteSong(null) },
+                        hazeState = mainHazeState
                     )
 
                     // Fullscreen NowPlaying Overlay with morph expansion from MiniPlayer

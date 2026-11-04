@@ -49,6 +49,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -127,6 +131,7 @@ fun KanaBottomNav(
     onToggleFavorite: () -> Unit = {},
     miniPlayerStyle: MiniPlayerStyle = MiniPlayerStyle.BANNER,
     cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
     val navShape = remember(cornerStyle) { RoundedCornerShape(cornerStyle.cornerRadiusDp.dp) }
@@ -192,22 +197,40 @@ fun KanaBottomNav(
         }
     }
 
-    val backgroundBrush = remember(isGlassEnabled, isLight, surfaceColor, surfaceElevatedColor) {
+    val backgroundBrush = remember(isGlassEnabled, isLight, surfaceColor, surfaceElevatedColor, hazeState != null) {
         if (isGlassEnabled) {
-            if (isLight) {
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.92f),
-                        Color(0xFFF2F5FB).copy(alpha = 0.84f)
+            if (hazeState != null) {
+                if (isLight) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.55f),
+                            Color(0xFFF2F5FB).copy(alpha = 0.45f)
+                        )
                     )
-                )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF161928).copy(alpha = 0.55f),
+                            Color(0xFF0C0E18).copy(alpha = 0.42f)
+                        )
+                    )
+                }
             } else {
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF161928).copy(alpha = 0.90f),
-                        Color(0xFF0C0E18).copy(alpha = 0.84f)
+                if (isLight) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            Color(0xFFF2F5FB).copy(alpha = 0.84f)
+                        )
                     )
-                )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF161928).copy(alpha = 0.90f),
+                            Color(0xFF0C0E18).copy(alpha = 0.84f)
+                        )
+                    )
+                }
             }
         } else {
             SolidColor(
@@ -226,6 +249,13 @@ fun KanaBottomNav(
         )
     }
 
+    val navHazeModifier = if (isGlassEnabled && hazeState != null) {
+        Modifier.hazeBlur(
+            input = HazeInput.Sources(hazeState),
+            style = HazeMaterials.ultraThin(containerColor = Color.Transparent)
+        )
+    } else Modifier
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -237,6 +267,7 @@ fun KanaBottomNav(
                 spotColor = Color.Black.copy(alpha = if (isLight) 0.12f else 0.35f)
             )
             .clip(navShape)
+            .then(navHazeModifier)
             .then(glassBorderModifier)
             .background(backgroundBrush)
     ) {

@@ -38,6 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -591,6 +595,7 @@ fun NowPlayingAudioBadge(
     isGlassEnabled: Boolean,
     isLight: Boolean,
     animatedSongAccent: Color,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
     if (audioBadgeText.isNullOrBlank()) return
@@ -612,22 +617,47 @@ fun NowPlayingAudioBadge(
         }
     }
 
-    val badgeBackground = remember(isGlassEnabled, isLight, animatedSongAccent) {
+    val badgeHazeModifier = if (isGlassEnabled && hazeState != null) {
+        Modifier.hazeBlur(
+            input = HazeInput.Sources(hazeState),
+            style = HazeMaterials.ultraThin(containerColor = Color.Transparent)
+        )
+    } else Modifier
+
+    val badgeBackground = remember(isGlassEnabled, isLight, animatedSongAccent, hazeState != null) {
         if (isGlassEnabled) {
-            if (isLight) {
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.82f),
-                        animatedSongAccent.copy(alpha = 0.12f)
+            if (hazeState != null) {
+                if (isLight) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.50f),
+                            animatedSongAccent.copy(alpha = 0.12f)
+                        )
                     )
-                )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.12f),
+                            animatedSongAccent.copy(alpha = 0.12f)
+                        )
+                    )
+                }
             } else {
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        animatedSongAccent.copy(alpha = 0.14f)
+                if (isLight) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.82f),
+                            animatedSongAccent.copy(alpha = 0.12f)
+                        )
                     )
-                )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.16f),
+                            animatedSongAccent.copy(alpha = 0.14f)
+                        )
+                    )
+                }
             }
         } else {
             val flatColor = if (isLight) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.12f)
@@ -644,6 +674,7 @@ fun NowPlayingAudioBadge(
                 spotColor = Color.Black.copy(alpha = if (isLight) 0.08f else 0.20f)
             )
             .clip(AudioBadgeShape)
+            .then(badgeHazeModifier)
             .then(badgeGlassBorder)
             .background(badgeBackground)
             .padding(horizontal = 18.dp, vertical = 6.dp),
