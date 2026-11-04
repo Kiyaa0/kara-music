@@ -153,7 +153,7 @@ fun NowPlayingTrackInfo(
             horizontalAlignment = Alignment.Start
         ) {
             Text(
-                text = title ?: "No Track Playing",
+                text = title ?: "Tidak Ada Lagu",
                 style = KanaTheme.typography.titleNowPlaying,
                 color = KanaTheme.colors.onBackground,
                 maxLines = 1,
@@ -162,7 +162,7 @@ fun NowPlayingTrackInfo(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = artist ?: "Unknown Artist",
+                text = artist ?: "Pilih lagu untuk diputar",
                 style = KanaTheme.typography.artistNowPlaying,
                 color = KanaTheme.colors.onSurfaceVariant,
                 maxLines = 1,

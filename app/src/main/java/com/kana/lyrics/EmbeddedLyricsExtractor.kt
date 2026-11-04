@@ -2,16 +2,66 @@ package com.kana.lyrics
 
 import android.content.Context
 import android.net.Uri
+import java.io.File
+import java.io.FileInputStream
 import java.io.InputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 
 object EmbeddedLyricsExtractor {
 
-    fun extractLyrics(context: Context, uri: Uri?): String? {
+    /**
+     * Mengantisipasi pengambilan lirik tertanam bila lagu/file tidak ada atau URI tidak valid.
+     */
+    fun extractLyrics(context: Context, uri: Uri?, filePath: String? = null): String? {
+        // 1. Antisipasi via direct file path jika file lokal ada dan dapat dibaca
+        if (!filePath.isNullOrBlank()) {
+            try {
+                val file = File(filePath)
+                if (file.exists() && file.isFile && file.canRead()) {
+                    FileInputStream(file).use { stream ->
+                        val result = extractLyrics(stream)
+                        if (!result.isNullOrBlank()) return result
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 2. Antisipasi via ContentResolver URI
         if (uri == null) return null
         return try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            val stream = try {
+                context.contentResolver.openInputStream(uri)
+            } catch (_: Exception) {
+                null
+            } ?: if (uri.scheme == "file" || uri.path != null) {
+                try {
+                    val file = uri.path?.let { File(it) }
+                    if (file != null && file.exists() && file.isFile && file.canRead()) {
+                        FileInputStream(file)
+                    } else null
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+
+            stream?.use { s ->
+                extractLyrics(s)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Antisipasi pembacaan langsung dari file path audio.
+     */
+    fun extractLyrics(filePath: String?): String? {
+        if (filePath.isNullOrBlank()) return null
+        return try {
+            val file = File(filePath)
+            if (!file.exists() || !file.isFile || !file.canRead()) return null
+            FileInputStream(file).use { stream ->
                 extractLyrics(stream)
             }
         } catch (_: Exception) {
@@ -20,26 +70,30 @@ object EmbeddedLyricsExtractor {
     }
 
     fun extractLyrics(stream: InputStream): String? {
-        val buffered = stream.buffered(65536)
-        buffered.mark(16)
-        val header = ByteArray(4)
-        val read = buffered.read(header)
-        buffered.reset()
-        if (read < 4) return null
+        return try {
+            val buffered = stream.buffered(65536)
+            buffered.mark(16)
+            val header = ByteArray(4)
+            val read = buffered.read(header)
+            buffered.reset()
+            if (read < 4) return null
 
-        return when {
-            // ID3v2 check ("ID3")
-            header[0] == 'I'.code.toByte() && header[1] == 'D'.code.toByte() && header[2] == '3'.code.toByte() -> {
-                extractFromId3(buffered)
+            when {
+                // ID3v2 check ("ID3")
+                header[0] == 'I'.code.toByte() && header[1] == 'D'.code.toByte() && header[2] == '3'.code.toByte() -> {
+                    extractFromId3(buffered)
+                }
+                // FLAC check ("fLaC")
+                header[0] == 'f'.code.toByte() && header[1] == 'L'.code.toByte() && header[2] == 'a'.code.toByte() && header[3] == 'C'.code.toByte() -> {
+                    extractFromFlac(buffered)
+                }
+                // MP4 / M4A (contains "ftyp" or atom structure)
+                else -> {
+                    extractFromMp4OrGeneric(buffered)
+                }
             }
-            // FLAC check ("fLaC")
-            header[0] == 'f'.code.toByte() && header[1] == 'L'.code.toByte() && header[2] == 'a'.code.toByte() && header[3] == 'C'.code.toByte() -> {
-                extractFromFlac(buffered)
-            }
-            // MP4 / M4A (contains "ftyp" or atom structure)
-            else -> {
-                extractFromMp4OrGeneric(buffered)
-            }
+        } catch (_: Exception) {
+            null
         }
     }
 

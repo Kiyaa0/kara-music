@@ -496,6 +496,12 @@ fun LyricsScreen(
                         }
                     }
 
+                    is LyricsUiState.NoSong -> {
+                        NoSongView(
+                            onClose = performDismiss
+                        )
+                    }
+
                     is LyricsUiState.Error, is LyricsUiState.Idle -> {
                         NoLyricsView(
                             errorMessage = (lyricsState as? LyricsUiState.Error)?.message,
@@ -1176,6 +1182,71 @@ private fun PlainLyricsView(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NoSongView(
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_music_note),
+                contentDescription = null,
+                tint = KanaTheme.colors.accent.copy(alpha = 0.85f),
+                modifier = Modifier.size(38.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text(
+            text = "Tidak Ada Lagu Diputar",
+            style = KanaTheme.typography.titleNowPlaying,
+            fontWeight = FontWeight.Bold,
+            color = Color.White
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Pilih dan putar lagu dari perpustakaan untuk melihat lirik secara sinkron di sini.",
+            style = KanaTheme.typography.caption,
+            color = Color.White.copy(alpha = 0.65f),
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Button(
+            onClick = onClose,
+            shape = RoundedCornerShape(24.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = KanaTheme.colors.accent,
+                contentColor = Color.Black
+            )
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_library),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Kembali ke Pustaka", fontWeight = FontWeight.Bold)
         }
     }
 }

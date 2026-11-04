@@ -23,6 +23,7 @@ import java.security.MessageDigest
 sealed interface LyricsUiState {
     data object Idle : LyricsUiState
     data object Loading : LyricsUiState
+    data object NoSong : LyricsUiState
     data class Success(val lyrics: LyricsData) : LyricsUiState
     data class Error(val message: String) : LyricsUiState
 }
@@ -48,9 +49,18 @@ class LyricsRepository(private val context: Context) {
         val effectiveTitle = title ?: song?.title
         val effectiveArtist = artist ?: song?.artist ?: ""
 
-        if (effectiveTitle.isNullOrBlank()) {
-            _lyricsState.value = LyricsUiState.Error("No song information available")
+        if (effectiveTitle.isNullOrBlank() || (song == null && title.isNullOrBlank())) {
+            _lyricsState.value = LyricsUiState.NoSong
             return@withContext
+        }
+
+        // Antisipasi bila file audio lokal sudah dihapus atau tidak ditemukan di disk
+        if (song != null && !song.filePath.isNullOrBlank()) {
+            val audioFile = File(song.filePath)
+            if (!audioFile.exists() && (song.mediaUri.scheme == "file" || song.filePath.startsWith("/"))) {
+                _lyricsState.value = LyricsUiState.Error("File lagu tidak ditemukan di penyimpanan perangkat")
+                return@withContext
+            }
         }
 
         val songKey = buildCacheKey(effectiveTitle, effectiveArtist)
@@ -82,8 +92,8 @@ class LyricsRepository(private val context: Context) {
             return@withContext
         }
 
-        // 3. Check embedded lyrics via MediaMetadataRetriever
-        val embedded = extractEmbeddedLyrics(song?.mediaUri)
+        // 3. Check embedded lyrics via EmbeddedLyricsExtractor
+        val embedded = extractEmbeddedLyrics(song)
         if (!embedded.isNullOrBlank()) {
             val parsed = LrcParser.parse(embedded, LyricsSource.EMBEDDED).copy(
                 trackName = effectiveTitle,
@@ -272,9 +282,9 @@ class LyricsRepository(private val context: Context) {
         return null
     }
 
-    private fun extractEmbeddedLyrics(uri: Uri?): String? {
-        if (uri == null) return null
-        return EmbeddedLyricsExtractor.extractLyrics(context, uri)
+    private fun extractEmbeddedLyrics(song: Song?): String? {
+        if (song == null) return null
+        return EmbeddedLyricsExtractor.extractLyrics(context, song.mediaUri, song.filePath)
     }
 
     private fun fetchFromLrclib(

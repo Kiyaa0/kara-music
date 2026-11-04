@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.widget.Toast
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -235,10 +236,18 @@ class PlayerController(
                     ?: controller.currentMediaItem?.localConfiguration?.uri?.lastPathSegment
                     ?: "Track"
                 Log.e("Kana", "Player error for '$failedTitle': ${error.errorCodeName} (${error.errorCode}) - ${error.message}", error)
-                val userMsg = "Gagal memutar: $failedTitle"
+                val isFileNotFound = error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+                val userMsg = if (isFileNotFound) "File lagu tidak ditemukan: $failedTitle" else "Gagal memutar: $failedTitle"
                 _uiState.update { it.copy(errorMessage = userMsg, isPlaying = false) }
 
-                // Jika ada track berikutnya di antrean, lewati file yang rusak dan lanjutkan
+                // Antisipasi bila file audio fisik terhapus dari perangkat
+                if (isFileNotFound) {
+                    scope.launch(Dispatchers.Main) {
+                        Toast.makeText(context, "Lagu tidak ditemukan di penyimpanan: $failedTitle", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                // Jika ada track berikutnya di antrean, lewati file yang rusak/hilang dan lanjutkan
                 if (controller.hasNextMediaItem()) {
                     Log.d("Kana", "Skipping to next item in queue after error")
                     controller.seekToNextMediaItem()
