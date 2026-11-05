@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,6 +54,111 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
+ * Shared Vinyl Record Composable used by both Now Playing and Mini Player.
+ * When [isMini] is false, displays full concentric grooves and large spindle hole for Now Playing.
+ * When [isMini] is true, displays a clean compact vinyl record suitable for the mini player.
+ */
+@Composable
+fun VinylCover(
+    bitmap: Bitmap?,
+    rotationDegrees: Float,
+    modifier: Modifier = Modifier,
+    isMini: Boolean = false,
+    contentDescription: String = "Vinyl Record"
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(CircleShape)
+            .background(Color(0xFF0F0F12))
+            .border(
+                width = if (isMini) 1.dp else 2.dp,
+                color = Color.White.copy(alpha = if (isMini) 0.14f else 0.18f),
+                shape = CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    this.rotationZ = rotationDegrees
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (!isMini) {
+                // Concentric vinyl grooves (large)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(30.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(48.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape)
+                )
+            } else {
+                // Subtle single groove for mini version
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(3.dp)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                )
+            }
+
+            // Center Circular Album Label (54% ratio in both full and mini for perfect morph alignment)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize(fraction = 0.54f)
+                    .clip(CircleShape)
+                    .background(KanaTheme.colors.surfaceElevated)
+                    .border(if (isMini) 1.dp else 2.dp, Color(0xFF222226), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = contentDescription,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_music_note),
+                        contentDescription = "Cover Art Placeholder",
+                        tint = KanaTheme.colors.accent.copy(alpha = 0.55f),
+                        modifier = Modifier.size(if (isMini) 12.dp else 36.dp)
+                    )
+                }
+
+                // Center spindle hole
+                Box(
+                    modifier = Modifier
+                        .size(if (isMini) 6.dp else 20.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black)
+                        .border(
+                            width = if (isMini) 1.dp else 1.5.dp,
+                            color = Color.White.copy(alpha = 0.45f),
+                            shape = CircleShape
+                        )
+                )
+            }
+        }
+    }
+}
+
+/**
  * Individual album art card supporting Full Bleed or Floating Rounded Card
  * or Retro Vinyl Record with Glassmorphism or Standard theme styling.
  */
@@ -64,6 +170,7 @@ fun NowPlayingCoverCard(
     isFullBleed: Boolean = false,
     isVinyl: Boolean = false,
     isPlaying: Boolean = false,
+    rotationDegrees: Float = 0f,
     isGlassEnabled: Boolean = false,
     isLight: Boolean = false,
     accentColor: Color = Color.Transparent,
@@ -77,19 +184,6 @@ fun NowPlayingCoverCard(
             onClick = onClick
         )
     } else Modifier
-
-    val rotationState = if (isVinyl) {
-        val infiniteTransition = rememberInfiniteTransition(label = "VinylSpin")
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(14000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "VinylRotation"
-        )
-    } else null
 
     val cardModifier = if (isFullBleed) {
         modifier
@@ -125,10 +219,7 @@ fun NowPlayingCoverCard(
                 shape = CircleShape,
                 spotColor = Color.Black.copy(alpha = 0.55f)
             )
-            .clip(CircleShape)
             .then(clickableModifier)
-            .background(Color(0xFF0F0F12))
-            .border(2.dp, Color.White.copy(alpha = 0.18f), CircleShape)
     } else {
         val glassCardBorder = if (isGlassEnabled) {
             Modifier.border(
@@ -163,75 +254,18 @@ fun NowPlayingCoverCard(
             .then(glassCardBorder)
     }
 
-    Box(
-        modifier = cardModifier,
-        contentAlignment = Alignment.Center
-    ) {
-        if (isVinyl) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        this.rotationZ = if (isPlaying) (rotationState?.value ?: 0f) else 0f
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                // Concentric vinyl grooves
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(30.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(48.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape)
-                )
-
-                // Center Circular Album Label
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize(fraction = 0.54f)
-                        .clip(CircleShape)
-                        .background(KanaTheme.colors.surfaceElevated)
-                        .border(2.dp, Color(0xFF222226), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Cover Art",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_music_note),
-                            contentDescription = "Cover Art Placeholder",
-                            tint = KanaTheme.colors.accent.copy(alpha = 0.55f),
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-
-                    // Center spindle hole
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black)
-                            .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                    )
-                }
-            }
-        } else {
+    if (isVinyl) {
+        VinylCover(
+            bitmap = bitmap,
+            rotationDegrees = rotationDegrees,
+            isMini = false,
+            modifier = cardModifier
+        )
+    } else {
+        Box(
+            modifier = cardModifier,
+            contentAlignment = Alignment.Center
+        ) {
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
@@ -275,6 +309,7 @@ fun NowPlayingCoverCarousel(
     isFullBleed: Boolean,
     isVinyl: Boolean = false,
     isPlaying: Boolean = false,
+    rotationDegrees: Float = 0f,
     isGlassEnabled: Boolean,
     isLight: Boolean,
     animatedSongAccent: Color,
@@ -374,6 +409,7 @@ fun NowPlayingCoverCarousel(
                     isFullBleed = isFullBleed,
                     isVinyl = isVinyl,
                     isPlaying = isPlaying,
+                    rotationDegrees = rotationDegrees,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     accentColor = animatedSongAccent,
@@ -391,6 +427,7 @@ fun NowPlayingCoverCarousel(
                     isFullBleed = isFullBleed,
                     isVinyl = isVinyl,
                     isPlaying = isPlaying,
+                    rotationDegrees = rotationDegrees,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     accentColor = animatedSongAccent
@@ -405,7 +442,8 @@ fun NowPlayingCoverCarousel(
                         scale = coverScale,
                         isFullBleed = isFullBleed,
                         isVinyl = isVinyl,
-                        isPlaying = isPlaying,
+                        isPlaying = false,
+                        rotationDegrees = 0f,
                         isGlassEnabled = isGlassEnabled,
                         isLight = isLight,
                         accentColor = animatedSongAccent
@@ -419,7 +457,8 @@ fun NowPlayingCoverCarousel(
                         scale = coverScale,
                         isFullBleed = isFullBleed,
                         isVinyl = isVinyl,
-                        isPlaying = isPlaying,
+                        isPlaying = false,
+                        rotationDegrees = 0f,
                         isGlassEnabled = isGlassEnabled,
                         isLight = isLight,
                         accentColor = animatedSongAccent
@@ -433,6 +472,7 @@ fun NowPlayingCoverCarousel(
                     isFullBleed = isFullBleed,
                     isVinyl = isVinyl,
                     isPlaying = isPlaying,
+                    rotationDegrees = rotationDegrees,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     accentColor = animatedSongAccent,

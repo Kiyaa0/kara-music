@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -141,6 +142,9 @@ fun NowPlayingTrackInfo(
     isGlassEnabled: Boolean,
     isLight: Boolean,
     animatedSongAccent: Color,
+    titleModifier: Modifier = Modifier,
+    artistModifier: Modifier = Modifier,
+    actionsAlpha: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -162,7 +166,9 @@ fun NowPlayingTrackInfo(
                 color = KanaTheme.colors.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee()
+                modifier = Modifier
+                    .basicMarquee()
+                    .then(titleModifier)
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
@@ -171,105 +177,118 @@ fun NowPlayingTrackInfo(
                 color = KanaTheme.colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee()
+                modifier = Modifier
+                    .basicMarquee()
+                    .then(artistModifier)
             )
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Quick Favorite Button (Individual song)
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .shadow(
-                    elevation = if (isGlassEnabled) 3.dp else 0.dp,
-                    shape = CircleShape,
-                    spotColor = if (isFavorited) Color(0xFFEF4444).copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.15f)
-                )
-                .clip(CircleShape)
-                .then(
-                    if (isGlassEnabled) {
-                        Modifier.border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (isLight) 0.80f else 0.35f),
-                                    (if (isFavorited) Color(0xFFEF4444) else animatedSongAccent).copy(alpha = 0.35f)
-                                )
-                            ),
-                            shape = CircleShape
-                        )
-                    } else Modifier
-                )
-                .background(
-                    if (isGlassEnabled) {
-                        if (isFavorited) {
-                            Color(0xFFEF4444).copy(alpha = if (isLight) 0.16f else 0.25f)
+        Row(
+            modifier = Modifier.graphicsLayer { alpha = actionsAlpha },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Quick Favorite Button (Individual song)
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .shadow(
+                        elevation = if (isGlassEnabled) 3.dp else 0.dp,
+                        shape = CircleShape,
+                        spotColor = if (isFavorited) {
+                            Color(0xFFEF4444).copy(alpha = 0.35f)
+                        } else if (isGlassEnabled) {
+                            animatedSongAccent.copy(alpha = if (isLight) 0.18f else 0.28f)
                         } else {
-                            if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
+                            Color.Black.copy(alpha = 0.15f)
                         }
-                    } else {
-                        if (isFavorited) Color(0xFFEF4444).copy(alpha = 0.15f) else animatedSongAccent.copy(alpha = 0.15f)
-                    }
+                    )
+                    .clip(CircleShape)
+                    .then(
+                        if (isGlassEnabled) {
+                            Modifier.border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (isLight) 0.80f else 0.35f),
+                                        (if (isFavorited) Color(0xFFEF4444) else animatedSongAccent).copy(alpha = 0.35f)
+                                    )
+                                ),
+                                shape = CircleShape
+                            )
+                        } else Modifier
+                    )
+                    .background(
+                        if (isGlassEnabled) {
+                            if (isFavorited) {
+                                Color(0xFFEF4444).copy(alpha = if (isLight) 0.16f else 0.25f)
+                            } else {
+                                if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
+                            }
+                        } else {
+                            if (isFavorited) Color(0xFFEF4444).copy(alpha = 0.15f) else animatedSongAccent.copy(alpha = 0.15f)
+                        }
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleFavorite()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(
+                        id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                    ),
+                    contentDescription = if (isFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
+                    tint = if (isFavorited) Color(0xFFEF4444) else animatedSongAccent,
+                    modifier = Modifier.size(20.dp)
                 )
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleFavorite()
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(
-                    id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border
-                ),
-                contentDescription = if (isFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
-                tint = if (isFavorited) Color(0xFFEF4444) else animatedSongAccent,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+            }
 
-        Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-        // Song Details / Audio Info circular button (3-dots button)
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .shadow(
-                    elevation = if (isGlassEnabled) 3.dp else 0.dp,
-                    shape = CircleShape,
-                    spotColor = Color.Black.copy(alpha = 0.15f)
+            // Song Details / Audio Info circular button (3-dots button)
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .shadow(
+                        elevation = if (isGlassEnabled) 3.dp else 0.dp,
+                        shape = CircleShape,
+                        spotColor = Color.Black.copy(alpha = 0.15f)
+                    )
+                    .clip(CircleShape)
+                    .then(
+                        if (isGlassEnabled) {
+                            Modifier.border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (isLight) 0.80f else 0.35f),
+                                        animatedSongAccent.copy(alpha = 0.35f)
+                                    )
+                                ),
+                                shape = CircleShape
+                            )
+                        } else Modifier
+                    )
+                    .background(
+                        if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
+                        } else {
+                            animatedSongAccent.copy(alpha = 0.15f)
+                        }
+                    )
+                    .clickable { onOpenSongInfo() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_more_vert),
+                    contentDescription = "Song Details and Audio Info",
+                    tint = animatedSongAccent,
+                    modifier = Modifier.size(20.dp)
                 )
-                .clip(CircleShape)
-                .then(
-                    if (isGlassEnabled) {
-                        Modifier.border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (isLight) 0.80f else 0.35f),
-                                    animatedSongAccent.copy(alpha = 0.35f)
-                                )
-                            ),
-                            shape = CircleShape
-                        )
-                    } else Modifier
-                )
-                .background(
-                    if (isGlassEnabled) {
-                        if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
-                    } else {
-                        animatedSongAccent.copy(alpha = 0.15f)
-                    }
-                )
-                .clickable { onOpenSongInfo() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_more_vert),
-                contentDescription = "Song Details and Audio Info",
-                tint = animatedSongAccent,
-                modifier = Modifier.size(20.dp)
-            )
+            }
         }
     }
 }
@@ -496,7 +515,11 @@ fun NowPlayingTransportControls(
             containerColor = if (!isGlassEnabled) KanaTheme.colors.surfaceElevated else null,
             glassBorder = sideBtnBorder,
             elevation = if (isGlassEnabled) (if (isLight) 4.dp else 2.dp) else null,
-            spotColor = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.35f),
+            spotColor = if (isGlassEnabled) {
+                if (isLight) animatedSongAccent.copy(alpha = 0.18f) else animatedSongAccent.copy(alpha = 0.30f)
+            } else {
+                if (isLight) Color.Black.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.35f)
+            },
             contentColor = sideBtnContent,
             contentDescription = "Previous"
         )
@@ -530,7 +553,11 @@ fun NowPlayingTransportControls(
             containerColor = if (!isGlassEnabled) KanaTheme.colors.surfaceElevated else null,
             glassBorder = sideBtnBorder,
             elevation = if (isGlassEnabled) (if (isLight) 4.dp else 2.dp) else null,
-            spotColor = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.35f),
+            spotColor = if (isGlassEnabled) {
+                if (isLight) animatedSongAccent.copy(alpha = 0.18f) else animatedSongAccent.copy(alpha = 0.30f)
+            } else {
+                if (isLight) Color.Black.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.35f)
+            },
             contentColor = sideBtnContent,
             contentDescription = "Next"
         )
@@ -667,7 +694,11 @@ fun NowPlayingAudioBadge(
             .shadow(
                 elevation = if (isGlassEnabled) 3.dp else 0.dp,
                 shape = AudioBadgeShape,
-                spotColor = Color.Black.copy(alpha = if (isLight) 0.08f else 0.20f)
+                spotColor = if (isGlassEnabled) {
+                    if (isLight) animatedSongAccent.copy(alpha = 0.15f) else animatedSongAccent.copy(alpha = 0.25f)
+                } else {
+                    Color.Black.copy(alpha = if (isLight) 0.08f else 0.20f)
+                }
             )
             .clip(AudioBadgeShape)
             .then(badgeHazeModifier)

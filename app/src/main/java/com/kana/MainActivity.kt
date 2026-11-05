@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import com.kana.ui.library.LibraryScreen
 import com.kana.ui.library.LibrarySubView
 import com.kana.ui.lyrics.LyricsScreen
 import com.kana.ui.nowplaying.NowPlayingScreen
+import com.kana.ui.nowplaying.PlayerMorphAnchors
 import com.kana.ui.nowplaying.OutputSheet
 import com.kana.ui.nowplaying.QueueSheet
 import com.kana.ui.nowplaying.SongInfoSheet
@@ -117,24 +119,40 @@ class MainActivity : ComponentActivity() {
         usbDacMonitor.start()
         bitPerfectManager.start()
 
-        val permissionToRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_AUDIO
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
 
         var hasPermission by mutableStateOf(
-            ContextCompat.checkSelfPermission(this, permissionToRequest) == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
         )
 
-        val requestPermissionLauncher = registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { isGranted ->
-            hasPermission = isGranted
+        val requestPermissionsLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { permissions ->
+            hasPermission = permissions[audioPermission]
+                ?: (ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED)
         }
 
-        if (!hasPermission) {
-            requestPermissionLauncher.launch(permissionToRequest)
+        val initialPermissionsToRequest = buildList {
+            if (!hasPermission) {
+                add(audioPermission)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val hasNotif = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasNotif) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+
+        if (initialPermissionsToRequest.isNotEmpty()) {
+            requestPermissionsLauncher.launch(initialPermissionsToRequest.toTypedArray())
         }
 
         setContent {
@@ -269,6 +287,23 @@ class MainActivity : ComponentActivity() {
             val currentQueue by playerController.currentQueue.collectAsStateWithLifecycle()
             var songForActionSheet by remember { mutableStateOf<Song?>(null) }
             var actionSheetPlaylistContext by remember { mutableStateOf<String?>(null) }
+            val playerMorphAnchors = remember { PlayerMorphAnchors() }
+
+            // Continuous shared rotation for vinyl records across Now Playing and Mini Player
+            LaunchedEffect(playerState.isPlaying) {
+                if (playerState.isPlaying) {
+                    var lastFrameNanos = 0L
+                    while (true) {
+                        withFrameNanos { frameTimeNanos ->
+                            if (lastFrameNanos != 0L) {
+                                val dtSeconds = (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
+                                playerMorphAnchors.vinylRotationDegrees = (playerMorphAnchors.vinylRotationDegrees + dtSeconds * (360f / 14f)) % 360f
+                            }
+                            lastFrameNanos = frameTimeNanos
+                        }
+                    }
+                }
+            }
 
             // Intercept Back button gesture so overlays/sheets close without exiting the app
             BackHandler(enabled = songForActionSheet != null || showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || showFilterSheet || showTagEditor || selectedAlbum != null) {
@@ -435,9 +470,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                // 3. Overlay opacity sekitar 60% sesuai tema (TIDAK TRANSPARAN)
+                                // 3. Overlay opacity sesuai tema (menjaga kecerahan murni di light mode tanpa kusam)
                                 val themeOverlayColor = when (mode) {
-                                    AppearanceMode.LIGHT -> Color.White.copy(alpha = 0.60f)
+                                    AppearanceMode.LIGHT -> Color.White.copy(alpha = 0.72f)
                                     AppearanceMode.AMOLED -> Color.Black.copy(alpha = 0.70f)
                                     AppearanceMode.DARK -> Color(0xFF0F111A).copy(alpha = 0.60f)
                                 }
@@ -563,7 +598,19 @@ class MainActivity : ComponentActivity() {
                         currentPlayingUri = playerState.mediaUri,
                         thumbnailLoader = thumbnailLoader,
                         onRequestPermission = {
-                            requestPermissionLauncher.launch(permissionToRequest)
+                            val perms = buildList {
+                                add(audioPermission)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val hasNotif = ContextCompat.checkSelfPermission(
+                                        this@MainActivity,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!hasNotif) {
+                                        add(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }
+                            }
+                            requestPermissionsLauncher.launch(perms.toTypedArray())
                         },
                         onSongClick = { song ->
                             val index = songs.indexOf(song).coerceAtLeast(0)
@@ -771,6 +818,7 @@ class MainActivity : ComponentActivity() {
                         },
                         isGlassEnabled = isGlassEnabled,
                         miniPlayerStyle = miniPlayerStyle,
+                        coverStyle = nowPlayingCoverStyle,
                         cornerStyle = cornerStyle,
                         songAccent = animatedSongAccent,
                         backgroundCoverBitmap = currentSongCoverBitmap,
@@ -787,7 +835,8 @@ class MainActivity : ComponentActivity() {
                         onMiniPlayerClick = { showNowPlaying = true },
                         isFavorited = isCurrentSongFavorited,
                         onToggleFavorite = { toggleFavoriteSong(null) },
-                        hazeState = mainHazeState
+                        hazeState = mainHazeState,
+                        morphAnchors = playerMorphAnchors
                     )
 
                     // Fullscreen NowPlaying Overlay with morph expansion from MiniPlayer
@@ -870,7 +919,8 @@ class MainActivity : ComponentActivity() {
                             onToggleFavorite = { toggleFavoriteSong(null) },
                             onSetSleepTimer = { playerController.startSleepTimer(it) },
                             onAddSleepTimerMinutes = { playerController.addSleepTimerMinutes(it) },
-                            onCancelSleepTimer = { playerController.cancelSleepTimer() }
+                            onCancelSleepTimer = { playerController.cancelSleepTimer() },
+                            morphAnchors = playerMorphAnchors
                         )
                     }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +72,11 @@ import com.kana.R
 import com.kana.library.ThumbnailLoader
 import com.kana.settings.CornerStyle
 import com.kana.settings.MiniPlayerStyle
+import com.kana.settings.NowPlayingCoverStyle
+import com.kana.ui.nowplaying.MorphPart
+import com.kana.ui.nowplaying.PlayerMorphAnchors
+import com.kana.ui.nowplaying.VinylCover
+import com.kana.ui.nowplaying.morphMini
 import com.kana.ui.theme.KanaTheme
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -90,17 +96,6 @@ enum class MainNavTab(val titleRes: Int, val iconRes: Int) {
     }
 }
 
-private val BannerScrimGradient = Brush.horizontalGradient(
-    0.0f to Color.Black.copy(alpha = 0.88f),
-    0.40f to Color.Black.copy(alpha = 0.72f),
-    0.68f to Color.Black.copy(alpha = 0.35f),
-    1.0f to Color.Black.copy(alpha = 0.12f)
-)
-private val BannerVignetteGradient = Brush.verticalGradient(
-    0.0f to Color.Transparent,
-    0.65f to Color.Transparent,
-    1.0f to Color.Black.copy(alpha = 0.45f)
-)
 private val DurationBarShape = RoundedCornerShape(percent = 50)
 
 /**
@@ -130,8 +125,10 @@ fun KanaBottomNav(
     isFavorited: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     miniPlayerStyle: MiniPlayerStyle = MiniPlayerStyle.BANNER,
+    coverStyle: NowPlayingCoverStyle = NowPlayingCoverStyle.CARD,
     cornerStyle: CornerStyle = CornerStyle.ROUNDED_PILL,
     hazeState: HazeState? = null,
+    morphAnchors: PlayerMorphAnchors? = null,
     modifier: Modifier = Modifier
 ) {
     val navShape = remember(cornerStyle) { RoundedCornerShape(cornerStyle.cornerRadiusDp.dp) }
@@ -251,6 +248,40 @@ fun KanaBottomNav(
         )
     } else Modifier
 
+    val bannerScrimBrush = remember(isLight) {
+        if (isLight) {
+            Brush.horizontalGradient(
+                0.0f to Color.White.copy(alpha = 0.94f),
+                0.42f to Color.White.copy(alpha = 0.80f),
+                0.70f to Color.White.copy(alpha = 0.35f),
+                1.0f to Color.White.copy(alpha = 0.05f)
+            )
+        } else {
+            Brush.horizontalGradient(
+                0.0f to Color.Black.copy(alpha = 0.88f),
+                0.40f to Color.Black.copy(alpha = 0.72f),
+                0.68f to Color.Black.copy(alpha = 0.35f),
+                1.0f to Color.Black.copy(alpha = 0.12f)
+            )
+        }
+    }
+
+    val bannerVignetteBrush = remember(isLight) {
+        if (isLight) {
+            Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.65f to Color.Transparent,
+                1.0f to Color.White.copy(alpha = 0.35f)
+            )
+        } else {
+            Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.65f to Color.Transparent,
+                1.0f to Color.Black.copy(alpha = 0.45f)
+            )
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -259,7 +290,11 @@ fun KanaBottomNav(
             .shadow(
                 elevation = if (isGlassEnabled) 14.dp else 8.dp,
                 shape = navShape,
-                spotColor = Color.Black.copy(alpha = if (isLight) 0.12f else 0.35f)
+                spotColor = if (isGlassEnabled) {
+                    if (isLight) songAccent.copy(alpha = 0.20f) else songAccent.copy(alpha = 0.35f)
+                } else {
+                    Color.Black.copy(alpha = if (isLight) 0.10f else 0.35f)
+                }
             )
             .clip(navShape)
             .then(navHazeModifier)
@@ -359,11 +394,18 @@ fun KanaBottomNav(
                     if (miniPlayerStyle == MiniPlayerStyle.BANNER) {
                         // Layer 1: Full-Bleed Cover Art Banner
                         if (coverBitmap != null) {
+                            val bannerModifier = if (coverStyle == NowPlayingCoverStyle.VINYL) {
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier
+                                    .fillMaxSize()
+                                    .morphMini(morphAnchors, MorphPart.Cover)
+                            }
                             Image(
                                 bitmap = coverBitmap!!.asImageBitmap(),
                                 contentDescription = "Cover Art Banner",
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = bannerModifier
                             )
                         } else {
                             // Gradient placeholder jika belum ada cover
@@ -374,36 +416,47 @@ fun KanaBottomNav(
                             )
                         }
 
-                        // Layer 2: Scrim Gradient Horizontal (Gelap di kiri untuk teks & tombol, transparan di kanan untuk cover)
+                        // Layer 2: Scrim Gradient Horizontal (Menjaga keterbacaan teks tanpa menutupi cover sepenuhnya)
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(BannerScrimGradient)
+                                .background(bannerScrimBrush)
                         )
 
                         // Layer 3: Vignette vertikal halus di bagian bawah agar menyatu mulus dengan dock
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(BannerVignetteGradient)
+                                .background(bannerVignetteBrush)
                         )
 
-                        // Layer 4: Foreground Content (Tombol Play/Pause lingkaran di kiri, Judul + Artis rata kiri)
+                        // Layer 4: Foreground Content (Tombol Play/Pause lingkaran di kiri, Judul + Artis rata kiri, Vinyl di kanan jika gaya VINYL)
+                        val bannerPlayBg = if (isLight) Color.White.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.35f)
+                        val bannerPlayBorder = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.48f)
+                        val bannerPlayTint = if (isLight) {
+                            if (isGlassEnabled) songAccent else KanaTheme.colors.onBackground
+                        } else Color.White
+                        val bannerTitleColor = if (isLight) KanaTheme.colors.onBackground else Color.White
+                        val bannerArtistColor = if (isLight) KanaTheme.colors.onBackground.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.78f)
+
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(start = 14.dp, end = 16.dp),
+                                .padding(
+                                    start = 14.dp,
+                                    end = if (coverStyle == NowPlayingCoverStyle.VINYL) 12.dp else 16.dp
+                                ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Tombol Circular Play / Pause di kiri dengan outline transparan dan backdrop gelap
+                            // Tombol Circular Play / Pause di kiri dengan outline transparan dan backdrop adaptif
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.35f))
+                                    .background(bannerPlayBg)
                                     .border(
                                         width = 1.2.dp,
-                                        color = Color.White.copy(alpha = 0.48f),
+                                        color = bannerPlayBorder,
                                         shape = CircleShape
                                     )
                                     .clickable(
@@ -416,14 +469,14 @@ fun KanaBottomNav(
                                 Icon(
                                     painter = painterResource(id = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                                     contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = Color.White,
+                                    tint = bannerPlayTint,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
 
                             Spacer(modifier = Modifier.width(12.dp))
 
-                            // Info Lagu (Judul Bold putih & Artis putih sekunder, rata kiri)
+                            // Info Lagu (Judul & Artis adaptif terang/gelap, rata kiri)
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -437,9 +490,10 @@ fun KanaBottomNav(
                                         fontSize = 14.5.sp,
                                         letterSpacing = 0.15.sp
                                     ),
-                                    color = Color.White,
+                                    color = bannerTitleColor,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.morphMini(morphAnchors, MorphPart.Title)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -448,10 +502,35 @@ fun KanaBottomNav(
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Normal
                                     ),
-                                    color = Color.White.copy(alpha = 0.78f),
+                                    color = bannerArtistColor,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.morphMini(morphAnchors, MorphPart.Artist)
                                 )
+                            }
+
+                            // Jika gaya cover VINYL, tampilkan piringan hitam di sebelah kanan dengan aspect ratio 1:1 untuk morph
+                            if (coverStyle == NowPlayingCoverStyle.VINYL) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .aspectRatio(1f)
+                                        .shadow(
+                                            elevation = 6.dp,
+                                            shape = CircleShape,
+                                            spotColor = Color.Black.copy(alpha = 0.45f)
+                                        )
+                                        .morphMini(morphAnchors, MorphPart.Cover),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    VinylCover(
+                                        bitmap = coverBitmap,
+                                        rotationDegrees = morphAnchors?.vinylRotationDegrees ?: 0f,
+                                        isMini = true,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -462,13 +541,38 @@ fun KanaBottomNav(
                                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CoverArt(
-                                artworkUri = trackArtworkUri,
-                                thumbnailLoader = thumbnailLoader,
-                                cornerRadius = (cornerStyle.cornerRadiusDp / 2).coerceAtLeast(8).dp,
-                                sizeDp = 48,
-                                modifier = Modifier.size(44.dp)
-                            )
+                            if (coverStyle == NowPlayingCoverStyle.VINYL) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .aspectRatio(1f)
+                                        .shadow(
+                                            elevation = 6.dp,
+                                            shape = CircleShape,
+                                            spotColor = Color.Black.copy(alpha = 0.45f)
+                                        )
+                                        .morphMini(morphAnchors, MorphPart.Cover),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    VinylCover(
+                                        bitmap = coverBitmap,
+                                        rotationDegrees = morphAnchors?.vinylRotationDegrees ?: 0f,
+                                        isMini = true,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            } else {
+                                CoverArt(
+                                    artworkUri = trackArtworkUri,
+                                    thumbnailLoader = thumbnailLoader,
+                                    cornerRadius = (cornerStyle.cornerRadiusDp / 2).coerceAtLeast(8).dp,
+                                    sizeDp = 48,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .aspectRatio(1f)
+                                        .morphMini(morphAnchors, MorphPart.Cover)
+                                )
+                            }
 
                             Spacer(modifier = Modifier.width(12.dp))
 
@@ -486,7 +590,8 @@ fun KanaBottomNav(
                                     ),
                                     color = KanaTheme.colors.onBackground,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.morphMini(morphAnchors, MorphPart.Title)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -494,7 +599,8 @@ fun KanaBottomNav(
                                     style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
                                     color = KanaTheme.colors.onSurfaceVariant,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.morphMini(morphAnchors, MorphPart.Artist)
                                 )
                             }
 

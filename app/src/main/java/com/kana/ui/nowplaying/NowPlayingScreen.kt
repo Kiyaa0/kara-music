@@ -9,6 +9,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -111,6 +112,7 @@ fun NowPlayingScreen(
     onSetSleepTimer: (Int) -> Unit = {},
     onAddSleepTimerMinutes: (Int) -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
+    morphAnchors: PlayerMorphAnchors? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -147,7 +149,12 @@ fun NowPlayingScreen(
             }
         }
         val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
-        context.registerReceiver(receiver, filter)
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_EXPORTED
+        )
         onDispose {
             context.unregisterReceiver(receiver)
         }
@@ -200,6 +207,18 @@ fun NowPlayingScreen(
     var totalUpwardDrag by remember { mutableFloatStateOf(0f) }
     var isLyricsSwipeTriggered by remember { mutableStateOf(false) }
 
+    // ---- Morph ke mini player ----
+    val isFullBleed = coverStyle == NowPlayingCoverStyle.FULL_BLEED || fullCoverArtEnabled
+    val morph = morphAnchors?.takeIf { !isFullBleed && it.isReady }
+    val morphEnabled = morph != null
+    // Jarak geser sampai cover pas di posisi mini. Kalau morph mati = tinggi layar (perilaku lama).
+    val morphDistancePx = morph?.travelDistancePx() ?: screenHeightPx
+
+    DisposableEffect(morphAnchors) {
+        morphAnchors?.sheetOpen = true
+        onDispose { morphAnchors?.sheetOpen = false }
+    }
+
     var isDismissing by remember { mutableStateOf(false) }
 
     val performDismiss: () -> Unit = {
@@ -207,7 +226,7 @@ fun NowPlayingScreen(
             isDismissing = true
             coroutineScope.launch {
                 offsetY.animateTo(
-                    targetValue = screenHeightPx,
+                    targetValue = morphDistancePx,
                     animationSpec = tween(
                         durationMillis = 320,
                         easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)
@@ -403,9 +422,9 @@ fun NowPlayingScreen(
         }
     }
 
-    val dragFraction = (offsetY.value / screenHeightPx).coerceIn(0f, 1f)
-    // Smooth morph scale towards the floating mini player dock (shrinks from 1.0 down to ~0.82)
-    val currentScale = 1f - (0.18f * dragFraction)
+    // 0f = Now Playing penuh, 1f = cover sudah di posisi mini player
+    val dragFraction = (offsetY.value / morphDistancePx).coerceIn(0f, 1f)
+    val currentScale = if (morphEnabled) 1f else 1f - (0.18f * dragFraction)
     val bottomCornerRadius = (28 * dragFraction).dp
     val topCornerRadius = (28 + 4 * dragFraction).dp
     val currentCornerShape = RoundedCornerShape(
@@ -414,21 +433,35 @@ fun NowPlayingScreen(
         bottomStart = bottomCornerRadius,
         bottomEnd = bottomCornerRadius
     )
-    val sheetAlpha = if (dragFraction > 0.60f) {
+    // Saat morph, container harus tetap opaque supaya cover/judul/artis yang terbang
+    // tidak ikut pudar. Yang dipudarkan cuma background-nya.
+    val sheetAlpha = if (morphEnabled) 1f else if (dragFraction > 0.60f) {
         (1f - ((dragFraction - 0.60f) / 0.40f)).coerceIn(0f, 1f)
     } else 1f
-    val controlsAlpha = (1f - (dragFraction * 2.2f)).coerceIn(0f, 1f)
+    val backgroundAlpha = if (morphEnabled) (1f - dragFraction * 1.5f).coerceIn(0f, 1f) else 1f
+    val controlsAlpha = (1f - (dragFraction * (if (morphEnabled) 3f else 2.2f))).coerceIn(0f, 1f)
+    val groupAlpha = if (morphEnabled) 1f else controlsAlpha
+    val partAlpha = if (morphEnabled) controlsAlpha else 1f
+
+    val sheetShift: () -> Float = { offsetY.value }
+    val morphProgress: () -> Float = { (offsetY.value / morphDistancePx).coerceIn(0f, 1f) }
+    fun morphMod(part: MorphPart): Modifier =
+        if (morphAnchors != null && !isFullBleed)
+            Modifier.morphFull(morphAnchors, part, morphEnabled, sheetShift, morphProgress)
+        else Modifier
 
     Box(
         modifier = modifier.fillMaxSize()
     ) {
         // Dimmed backdrop behind the sheet that fades out in real-time as user drags down
-        val backdropAlpha = (0.55f * (1f - dragFraction)).coerceAtLeast(0f)
+        val backdropColor = if (isLight) Color(0xFF161928) else Color.Black
+        val backdropMaxAlpha = if (isLight) 0.16f else 0.55f
+        val backdropAlpha = (backdropMaxAlpha * (1f - dragFraction)).coerceAtLeast(0f)
         if (backdropAlpha > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = backdropAlpha))
+                    .background(backdropColor.copy(alpha = backdropAlpha))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -449,12 +482,25 @@ fun NowPlayingScreen(
                 }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
                 .shadow(
-                    elevation = if (dragFraction > 0f) (24 * (1f - dragFraction * 0.5f)).dp else 24.dp,
-                    shape = currentCornerShape
+                    elevation = when {
+                        morphEnabled -> (24 * backgroundAlpha).dp
+                        dragFraction > 0f -> (24 * (1f - dragFraction * 0.5f)).dp
+                        else -> 24.dp
+                    },
+                    shape = currentCornerShape,
+                    ambientColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = if (isLight) 0.12f else 0.20f) else Color.Black,
+                    spotColor = if (isGlassEnabled) {
+                        if (isLight) animatedSongAccent.copy(alpha = 0.20f) else animatedSongAccent.copy(alpha = 0.35f)
+                    } else {
+                        Color.Black.copy(alpha = if (isLight) 0.10f else 0.45f)
+                    }
                 )
                 .clip(currentCornerShape)
-                .nowPlayingSheetBorder(isGlassEnabled, isLight)
-                .pointerInput(onOpenLyrics) {
+                .then(
+                    if (morphEnabled && dragFraction > 0.02f) Modifier
+                    else Modifier.nowPlayingSheetBorder(isGlassEnabled, isLight)
+                )
+                .pointerInput(onOpenLyrics, morphDistancePx) {
                     detectVerticalDragGestures(
                         onDragStart = {
                             totalUpwardDrag = 0f
@@ -501,7 +547,7 @@ fun NowPlayingScreen(
                             if (offsetY.value > 0f || dragAmount > 0f) {
                                 // Drag down to dismiss Now Playing sheet
                                 change.consume()
-                                val nextOffset = (offsetY.value + dragAmount).coerceAtLeast(0f)
+                                val nextOffset = (offsetY.value + dragAmount).coerceIn(0f, morphDistancePx)
                                 coroutineScope.launch {
                                     offsetY.snapTo(nextOffset)
                                 }
@@ -523,19 +569,25 @@ fun NowPlayingScreen(
                 }
         ) {
         // --- 1. Background Layers (Glass Frosted Backdrop vs Standard Blurred Cover) ---
-        NowPlayingBackground(
-            isGlassEnabled = isGlassEnabled,
-            isLight = isLight,
-            fullCoverArtEnabled = fullCoverArtEnabled,
-            coverBitmap = coverBitmap,
-            animatedSongAccent = animatedSongAccent,
-            baseScrim = baseScrim,
-            screenWidthPx = screenWidthPx,
-            screenHeightPx = screenHeightPx,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = nowPlayingHazeState)
-        )
+                .graphicsLayer { alpha = backgroundAlpha }
+        ) {
+            NowPlayingBackground(
+                isGlassEnabled = isGlassEnabled,
+                isLight = isLight,
+                fullCoverArtEnabled = fullCoverArtEnabled,
+                coverBitmap = coverBitmap,
+                animatedSongAccent = animatedSongAccent,
+                baseScrim = baseScrim,
+                screenWidthPx = screenWidthPx,
+                screenHeightPx = screenHeightPx,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = nowPlayingHazeState)
+            )
+        }
 
         // --- 2. Full Cover Art Header Mode (if enabled) ---
         if (fullCoverArtEnabled) {
@@ -600,7 +652,9 @@ fun NowPlayingScreen(
                     autoSlideOffset = autoSlideOffset,
                     autoSlideDirection = autoSlideDirection,
                     dragOffsetX = dragOffsetX,
-                    coverScale = coverScale,
+                    coverScale = if (morphEnabled)
+                        coverScale + (1f - coverScale) * (dragFraction * 4f).coerceIn(0f, 1f)
+                    else coverScale,
                     isUserDragging = isUserDragging,
                     onUserDraggingChange = { isUserDragging = it },
                     onManualSwipeTransitionChange = { isManualSwipeTransition = it },
@@ -608,6 +662,7 @@ fun NowPlayingScreen(
                     isFullBleed = false,
                     isVinyl = coverStyle == NowPlayingCoverStyle.VINYL,
                     isPlaying = playerUiState.isPlaying,
+                    rotationDegrees = morphAnchors?.vinylRotationDegrees ?: 0f,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     animatedSongAccent = animatedSongAccent,
@@ -617,6 +672,7 @@ fun NowPlayingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
+                        .then(morphMod(MorphPart.Cover))
                 )
                 Spacer(modifier = Modifier.height(14.dp))
             } else {
@@ -719,7 +775,7 @@ fun NowPlayingScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = controlsAlpha },
+                    .graphicsLayer { alpha = groupAlpha },
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Track Title & Artist Info + Favorite & Details buttons
@@ -731,31 +787,46 @@ fun NowPlayingScreen(
                     onOpenSongInfo = onOpenSongInfo,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
-                    animatedSongAccent = animatedSongAccent
+                    animatedSongAccent = animatedSongAccent,
+                    titleModifier = morphMod(MorphPart.Title),
+                    artistModifier = morphMod(MorphPart.Artist),
+                    actionsAlpha = partAlpha
                 )
 
                 // Seek Bar / Scrubber
-                NowPlayingScrubber(
-                    currentPositionMs = playerUiState.currentPositionMs,
-                    durationMs = playerUiState.durationMs,
-                    onSeekTo = onSeekTo,
-                    isGlassEnabled = isGlassEnabled,
-                    isLight = isLight,
-                    animatedSongAccent = animatedSongAccent
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = partAlpha }
+                ) {
+                    NowPlayingScrubber(
+                        currentPositionMs = playerUiState.currentPositionMs,
+                        durationMs = playerUiState.durationMs,
+                        onSeekTo = onSeekTo,
+                        isGlassEnabled = isGlassEnabled,
+                        isLight = isLight,
+                        animatedSongAccent = animatedSongAccent
+                    )
+                }
 
                 // Transport Controls (Shuffle, Prev, Play/Pause, Next, Repeat)
-                NowPlayingTransportControls(
-                    playerUiState = playerUiState,
-                    onPlayPause = onPlayPause,
-                    onNext = onNext,
-                    onPrevious = onPrevious,
-                    onShuffleToggle = onShuffleToggle,
-                    onRepeatToggle = onRepeatToggle,
-                    isGlassEnabled = isGlassEnabled,
-                    isLight = isLight,
-                    animatedSongAccent = animatedSongAccent
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = partAlpha }
+                ) {
+                    NowPlayingTransportControls(
+                        playerUiState = playerUiState,
+                        onPlayPause = onPlayPause,
+                        onNext = onNext,
+                        onPrevious = onPrevious,
+                        onShuffleToggle = onShuffleToggle,
+                        onRepeatToggle = onRepeatToggle,
+                        isGlassEnabled = isGlassEnabled,
+                        isLight = isLight,
+                        animatedSongAccent = animatedSongAccent
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.weight(0.7f))
