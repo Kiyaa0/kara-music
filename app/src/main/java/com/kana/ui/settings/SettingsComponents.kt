@@ -4,21 +4,23 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
@@ -34,9 +38,208 @@ import com.kana.ui.theme.KanaTheme
 val LocalIsGlassSettings = compositionLocalOf { false }
 
 /**
- * Container grup kategori dengan judul sub-header di atas kartu bersudut membulat.
- * Di tema glass, latar belakang menyatu halus (translucent frosted glass) dengan wallpaper lagu.
+ * Header judul kategori pengaturan bergaya iOS / Spotify yang tenang dan minimalis.
+ * Teks 13sp medium dengan warna abu onSurfaceVariant (bukan aksen).
  */
+@Composable
+fun SettingsSectionHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 24.dp
+) {
+    Text(
+        text = text,
+        style = KanaTheme.typography.caption.copy(
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
+        ),
+        color = KanaTheme.colors.onSurfaceVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = 8.dp)
+    )
+}
+
+/**
+ * Satu container per kelompok pengaturan dengan radius 16dp.
+ * Di tema adaptif menggunakan surface semi-transparan ber-alpha tinggi agar teks
+ * selalu kontras dan mudah dibaca pada wallpaper cover terang maupun gelap.
+ */
+@Composable
+fun SettingsGroup(
+    modifier: Modifier = Modifier,
+    isGlass: Boolean = LocalIsGlassSettings.current,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isLight = KanaTheme.colors.isLight
+    val containerBg = if (isGlass) {
+        if (isLight) Color.White.copy(alpha = 0.88f) else Color(0xFF141722).copy(alpha = 0.85f)
+    } else {
+        KanaTheme.colors.surfaceElevated
+    }
+    val containerBorder = if (isGlass) {
+        BorderStroke(
+            0.5.dp,
+            if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.09f)
+        )
+    } else null
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (containerBorder != null) {
+                    Modifier.border(containerBorder, RoundedCornerShape(16.dp))
+                } else Modifier
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(containerBg)
+    ) {
+        content()
+    }
+}
+
+/**
+ * Baris pengaturan utama (varian navigasi, nilai, dan switch).
+ * - Tinggi minimal 52dp, padding horizontal 16dp
+ * - Judul 16sp
+ * - Keterangan 13sp onSurfaceVariant alpha 0.7
+ * - Nilai kanan 15sp onSurfaceVariant
+ * - Chevron 18dp abu alpha 0.4
+ * - Tanpa ubin ikon squircle berwarna
+ */
+@Composable
+fun SettingsRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    value: String? = null,
+    showChevron: Boolean = false,
+    trailingContent: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 52.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = if (value != null || trailingContent != null || showChevron) 12.dp else 0.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = title,
+                style = KanaTheme.typography.body.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = KanaTheme.colors.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    style = KanaTheme.typography.caption.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.7f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (value != null) {
+            Text(
+                text = value,
+                style = KanaTheme.typography.body.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = KanaTheme.colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = if (showChevron) 8.dp else 0.dp)
+            )
+        }
+
+        if (trailingContent != null) {
+            trailingContent()
+        } else if (showChevron) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Baris pengaturan khusus toggle switch.
+ */
+@Composable
+fun SettingsSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null
+) {
+    SettingsRow(
+        title = title,
+        subtitle = subtitle,
+        modifier = modifier,
+        onClick = { onCheckedChange(!checked) },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = KanaTheme.colors.accent,
+                    uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
+                    uncheckedTrackColor = KanaTheme.colors.surface
+                )
+            )
+        }
+    )
+}
+
+/**
+ * Pemisah tipis 0.5dp ber-alpha 0.12 dengan indent sejajar teks (16dp).
+ */
+@Composable
+fun SettingsDivider(
+    modifier: Modifier = Modifier,
+    startIndent: Dp = 16.dp
+) {
+    val isLight = KanaTheme.colors.isLight
+    val dividerColor = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = startIndent)
+            .height(0.5.dp)
+            .background(dividerColor)
+    )
+}
+
+// =========================================================================
+// KOMPATIBILITAS (Mendukung pemanggil sebelumnya seperti AudioPlaybackMenuView)
+// =========================================================================
+
 @Composable
 fun SettingsCategoryGroup(
     title: String,
@@ -44,52 +247,12 @@ fun SettingsCategoryGroup(
     isGlass: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isLight = KanaTheme.colors.isLight
-    val containerBg = if (isGlass) {
-        if (isLight) Color.White.copy(alpha = 0.42f) else Color(0xFF121420).copy(alpha = 0.30f)
-    } else {
-        KanaTheme.colors.surfaceElevated
-    }
-    val containerBorder = if (isGlass) {
-        BorderStroke(
-            1.dp,
-            if (isLight) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.12f)
-        )
-    } else null
-
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = KanaTheme.typography.caption.copy(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = KanaTheme.colors.accent,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp, top = 2.dp)
-        )
-
-        CompositionLocalProvider(LocalIsGlassSettings provides isGlass) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (containerBorder != null) {
-                            Modifier.border(containerBorder, RoundedCornerShape(22.dp))
-                        } else Modifier
-                    )
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(containerBg)
-            ) {
-                content()
-            }
-        }
+        SettingsSectionHeader(text = title)
+        SettingsGroup(isGlass = isGlass, content = content)
     }
 }
 
-/**
- * Baris item tunggal di dalam kartu pengaturan dengan ikon squircle, teks judul,
- * deskripsi opsional, badge status opsional, dan aksi/chevron di sebelah kanan.
- */
 @Composable
 fun SettingMenuItem(
     title: String,
@@ -101,105 +264,23 @@ fun SettingMenuItem(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    SettingsRow(
+        title = title,
+        subtitle = subtitle ?: badgeText,
+        value = if (trailingContent == null && !showChevron) badgeText else null,
+        showChevron = showChevron,
+        trailingContent = trailingContent,
+        onClick = onClick,
         modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (iconRes != null) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(KanaTheme.colors.accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = null,
-                    tint = KanaTheme.colors.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = KanaTheme.typography.titleItem.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = KanaTheme.colors.onBackground
-            )
-            if (subtitle != null) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
-                    color = KanaTheme.colors.onSurfaceVariant
-                )
-            }
-        }
-
-        if (badgeText != null) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(KanaTheme.colors.accent.copy(alpha = 0.16f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = badgeText,
-                    style = KanaTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp
-                    ),
-                    color = KanaTheme.colors.accent
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-
-        if (trailingContent != null) {
-            trailingContent()
-        } else if (showChevron) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_chevron_right),
-                contentDescription = null,
-                tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
+    )
 }
 
-/**
- * Garis pemisah tipis sekitar 2px yang memisahkan antar menu dan menyatu halus di semua tema.
- */
 @Composable
 fun SettingDivider(
     modifier: Modifier = Modifier,
     isGlass: Boolean = LocalIsGlassSettings.current
 ) {
-    val isLight = KanaTheme.colors.isLight
-    val dividerColor = if (isGlass) {
-        if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
-    } else {
-        if (isLight) Color.Black.copy(alpha = 0.07f) else KanaTheme.colors.outline.copy(alpha = 0.35f)
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(2.dp)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(dividerColor)
-    )
+    SettingsDivider(modifier = modifier, startIndent = 16.dp)
 }
 
 /**
