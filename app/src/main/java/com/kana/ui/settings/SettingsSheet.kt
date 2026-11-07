@@ -34,6 +34,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.kana.audio.OutputState
 import com.kana.R
 import com.kana.settings.AccentPreset
 import com.kana.settings.AppLanguage
@@ -99,6 +102,8 @@ fun SettingsView(
     onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
     replayGainPreventClipping: Boolean = true,
     onTogglePreventClipping: (Boolean) -> Unit = {},
+    outputState: OutputState? = null,
+    onOpenOutputSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showTopInfoSheet by remember { mutableStateOf(false) }
@@ -122,9 +127,9 @@ fun SettingsView(
                         start = 16.dp,
                         end = 16.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    // Top header with title and info button (matching AxManager / Modern M3 settings style)
+                    // Top header with title and info button (matching clean settings style)
                     item {
                         Row(
                             modifier = Modifier
@@ -152,7 +157,7 @@ fun SettingsView(
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_info),
                                     contentDescription = "Settings Info",
-                                    tint = KanaTheme.colors.accent,
+                                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.8f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -178,14 +183,19 @@ fun SettingsView(
                             onCancelSleepTimer = onCancelSleepTimer,
                             fullCoverArtEnabled = fullCoverArtEnabled,
                             onToggleFullCoverArt = onToggleFullCoverArt,
+                            audioVisualizerEnabled = audioVisualizerEnabled,
+                            onToggleAudioVisualizer = onToggleAudioVisualizer,
                             isGlassEnabled = isGlassEnabled,
                             onToggleGlass = onToggleGlass,
                             onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE },
-                            onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK }
+                            onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK },
+                            outputState = outputState,
+                            onOpenOutputSheet = onOpenOutputSheet
                         )
                     }
                 }
             }
+
             SettingsSubScreen.APPEARANCE -> {
                 AppearanceMenuView(
                     currentMode = currentMode,
@@ -288,6 +298,8 @@ fun SettingsSheet(
     onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
     replayGainPreventClipping: Boolean = true,
     onTogglePreventClipping: (Boolean) -> Unit = {},
+    outputState: OutputState? = null,
+    onOpenOutputSheet: (() -> Unit)? = null,
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -313,6 +325,7 @@ fun SettingsSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp)
                             .padding(bottom = 32.dp)
                     ) {
@@ -341,10 +354,14 @@ fun SettingsSheet(
                             onCancelSleepTimer = onCancelSleepTimer,
                             fullCoverArtEnabled = fullCoverArtEnabled,
                             onToggleFullCoverArt = onToggleFullCoverArt,
+                            audioVisualizerEnabled = audioVisualizerEnabled,
+                            onToggleAudioVisualizer = onToggleAudioVisualizer,
                             isGlassEnabled = isGlassEnabled,
                             onToggleGlass = onToggleGlass,
                             onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE },
-                            onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK }
+                            onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK },
+                            outputState = outputState,
+                            onOpenOutputSheet = onOpenOutputSheet
                         )
                     }
                 }

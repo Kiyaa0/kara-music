@@ -720,6 +720,8 @@ class MainActivity : ComponentActivity() {
                         },
                         minDurationSeconds = minDurationSeconds,
                         isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                        outputState = outputState,
+                        onOpenOutputSheet = { showOutput = true },
                         onOpenFilterSheet = { showFilterSheet = true },
                         onOpenTagEditor = { song ->
                             songForTagEditor = song
@@ -1128,6 +1130,11 @@ class MainActivity : ComponentActivity() {
                             onSetSleepTimer = { playerController.startSleepTimer(it) },
                             onAddSleepTimerMinutes = { playerController.addSleepTimerMinutes(it) },
                             onCancelSleepTimer = { playerController.cancelSleepTimer() },
+                            outputState = outputState,
+                            onOpenOutputSheet = {
+                                showSettings = false
+                                showOutput = true
+                            },
                             onDismissRequest = { showSettings = false }
                         )
                     }

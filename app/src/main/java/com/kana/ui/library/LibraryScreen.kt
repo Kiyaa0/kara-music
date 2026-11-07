@@ -199,6 +199,8 @@ fun LibraryScreen(
     onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
     replayGainPreventClipping: Boolean = true,
     onTogglePreventClipping: (Boolean) -> Unit = {},
+    outputState: com.kana.audio.OutputState? = null,
+    onOpenOutputSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     fun playSongs(list: List<Song>, idx: Int, shuffle: Boolean = false) {
@@ -605,7 +607,9 @@ fun LibraryScreen(
                                 replayGainPreAmpDb = replayGainPreAmpDb,
                                 onChangeReplayGainPreAmpDb = onChangeReplayGainPreAmpDb,
                                 replayGainPreventClipping = replayGainPreventClipping,
-                                onTogglePreventClipping = onTogglePreventClipping
+                                onTogglePreventClipping = onTogglePreventClipping,
+                                outputState = outputState,
+                                onOpenOutputSheet = onOpenOutputSheet
                             )
                         }
                     }
