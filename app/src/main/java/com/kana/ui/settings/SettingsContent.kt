@@ -1,27 +1,5 @@
 package com.kana.ui.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -30,34 +8,37 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kana.R
+import com.kana.audio.OutputState
 import com.kana.settings.AppearanceMode
 import com.kana.settings.AppLanguage
-import com.kana.ui.theme.KanaTheme
 
 /**
- * Modular Settings Content containing organized category cards:
- * 1. General (Language, Appearance/Theme)
- * 2. Audio & Playback (Direct Output, Bit-Perfect Engine, Hardware Routing)
- * 3. More (Settings Editor, Developer Diagnostics, About)
+ * Konten Layar Pengaturan Utama Kana Music:
+ * Didesain simpel, tenang, dan terstruktur rapi (ala iOS / Spotify / Poweramp).
+ * Bebas dari ubin ikon berwarna, tanpa badge pil, dengan tipe info audio yang nyata.
+ *
+ * 1. Audio & Pemutaran (Direct Output, Bit-Perfect Engine, Status Output, Transisi)
+ * 2. Tampilan (Gaya Tampilan, Visualisasi Audio)
+ * 3. Pustaka (Filter Pustaka & Blacklist, Editor Tag & Cover Art)
+ * 4. Notifikasi (Notifikasi Pemutar)
+ * 5. Lainnya (Bahasa, Pengembang, Tentang)
  */
 @Composable
 fun SettingsContent(
@@ -78,14 +59,17 @@ fun SettingsContent(
     onCancelSleepTimer: () -> Unit = {},
     fullCoverArtEnabled: Boolean = false,
     onToggleFullCoverArt: (Boolean) -> Unit = {},
+    audioVisualizerEnabled: Boolean = true,
+    onToggleAudioVisualizer: (Boolean) -> Unit = {},
     isGlassEnabled: Boolean = false,
     onToggleGlass: (Boolean) -> Unit = {},
     onOpenAppearanceMenu: () -> Unit = {},
     onOpenAudioPlaybackMenu: () -> Unit = {},
+    outputState: OutputState? = null,
+    onOpenOutputSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showLanguageSheet by remember { mutableStateOf(false) }
-    var showSettingsEditorSheet by remember { mutableStateOf(false) }
     var showDeveloperSheet by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
 
@@ -135,195 +119,196 @@ fun SettingsContent(
         }
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        // ==========================================
-        // 1. KATEGORI UMUM (BAHASA & TAMPILAN)
-        // ==========================================
-        SettingsCategoryGroup(
-            title = stringResource(id = R.string.general),
-            isGlass = isGlassEnabled
-        ) {
-            // Bahasa
-            SettingMenuItem(
-                title = stringResource(id = R.string.language),
-                badgeText = when (currentLanguage) {
-                    AppLanguage.INDONESIAN -> stringResource(id = R.string.language_indonesian)
-                    AppLanguage.ENGLISH -> stringResource(id = R.string.language_english)
-                },
-                iconRes = R.drawable.ic_sync,
-                onClick = { showLanguageSheet = true }
-            )
-
-            SettingDivider()
-
-            // Tampilan & Gaya
-            SettingMenuItem(
-                title = "Tampilan & Gaya",
-                iconRes = R.drawable.ic_palette,
-                onClick = onOpenAppearanceMenu
-            )
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                SettingDivider()
-
-                // Notifikasi Pemutar Musik
-                SettingMenuItem(
-                    title = stringResource(id = R.string.notification_permission),
-                    badgeText = if (hasNotificationPermission) {
-                        stringResource(id = R.string.permission_active)
-                    } else {
-                        stringResource(id = R.string.permission_inactive)
-                    },
-                    iconRes = R.drawable.ic_speaker,
-                    onClick = {
-                        if (hasNotificationPermission) {
-                            try {
-                                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                }
-                                context.startActivity(intent)
-                            } catch (_: Exception) {
-                                Toast.makeText(context, "Izin notifikasi aktif", Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    }
-                )
+    // Format status perangkat keluaran nyata (mis. "USB DAC · 96 kHz · 24-bit" atau "Speaker / Otomatis")
+    val outputDisplayString = remember(outputState) {
+        when (outputState) {
+            is OutputState.BitPerfectActive -> {
+                val sr = outputState.sourceInfo.sampleRateHz.let {
+                    if (it >= 1000) "${it / 1000.0} kHz" else "$it Hz"
+                }
+                val bd = outputState.sourceInfo.bitDepth?.let { "$it-bit" } ?: "24-bit"
+                "${outputState.dacName} · $sr · $bd"
             }
+            is OutputState.DacStandard -> {
+                val dac = outputState.dacInfo
+                val sr = dac?.supportedSampleRates?.maxOrNull()?.let {
+                    if (it >= 1000) "${it / 1000} kHz" else "$it Hz"
+                }
+                val enc = dac?.supportedEncodings?.firstOrNull()?.replace(" PCM", "")?.replace(" (packed)", "")
+                listOfNotNull(outputState.dacName, sr, enc).joinToString(" · ")
+            }
+            else -> "Speaker / Otomatis"
         }
+    }
 
-        // ==========================================
-        // 2. KATEGORI PUSTAKA & METADATA
-        // ==========================================
-        SettingsCategoryGroup(
-            title = "Pustaka Musik & Metadata",
-            isGlass = isGlassEnabled
-        ) {
-            // Filter Pustaka & Blacklist
-            SettingMenuItem(
-                title = "Filter Pustaka & Blacklist",
-                iconRes = R.drawable.ic_browse,
-                onClick = onOpenFilterSheet
-            )
+    val appearanceModeLabel = when {
+        isGlassEnabled -> stringResource(id = R.string.mode_adaptive)
+        currentMode == AppearanceMode.LIGHT -> stringResource(id = R.string.mode_light)
+        currentMode == AppearanceMode.DARK -> stringResource(id = R.string.mode_dark)
+        currentMode == AppearanceMode.AMOLED -> "AMOLED"
+        currentMode == AppearanceMode.MIDNIGHT_NAVY -> "Midnight Navy"
+        currentMode == AppearanceMode.CYBERPUNK -> "Cyberpunk"
+        currentMode == AppearanceMode.WARM_SEPIA -> "Warm Sepia"
+        else -> stringResource(id = R.string.mode_adaptive)
+    }
 
-            SettingDivider()
-
-            // Editor Tag & Cover Art
-            SettingMenuItem(
-                title = "Editor Tag & Cover Art",
-                iconRes = R.drawable.ic_edit,
-                onClick = onOpenTagEditor
-            )
-        }
-
+    Column(modifier = modifier.fillMaxWidth()) {
         // ==========================================
-        // 3. KATEGORI AUDIO & PEMUTARAN (AUDIOPHILE)
+        // 1. AUDIO & PEMUTARAN
         // ==========================================
-        SettingsCategoryGroup(
-            title = stringResource(id = R.string.audio_playback),
-            isGlass = isGlassEnabled
-        ) {
-            // Opsi Output Tanpa Mixer
-            SettingMenuItem(
+        SettingsSectionHeader(
+            text = stringResource(id = R.string.audio_playback),
+            topPadding = 4.dp
+        )
+        SettingsGroup(isGlass = isGlassEnabled) {
+            SettingsSwitchRow(
                 title = stringResource(id = R.string.direct_output),
-                iconRes = R.drawable.ic_flash,
-                badgeText = if (directOutputEnabled) stringResource(id = R.string.direct_pure) else stringResource(id = R.string.mixer),
-                showChevron = false,
-                trailingContent = {
-                    Switch(
-                        checked = directOutputEnabled,
-                        onCheckedChange = onToggleDirectOutput,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = KanaTheme.colors.accent,
-                            uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                            uncheckedTrackColor = KanaTheme.colors.surface
-                        )
-                    )
-                }
+                subtitle = "Bypass Android audio flinger untuk latensi rendah & kemurnian audio",
+                checked = directOutputEnabled,
+                onCheckedChange = onToggleDirectOutput
             )
 
-            SettingDivider()
+            SettingsDivider()
 
-            // Bit-Perfect Engine Switch Item
-            SettingMenuItem(
+            SettingsSwitchRow(
                 title = stringResource(id = R.string.bit_perfect_engine),
-                iconRes = R.drawable.ic_speaker,
-                showChevron = false,
-                trailingContent = {
-                    Switch(
-                        checked = bitPerfectToggle,
-                        onCheckedChange = { bitPerfectToggle = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = KanaTheme.colors.accent,
-                            uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                            uncheckedTrackColor = KanaTheme.colors.surface
-                        )
-                    )
+                subtitle = "Keluaran murni 1:1 tanpa resample",
+                checked = bitPerfectToggle,
+                onCheckedChange = { bitPerfectToggle = it }
+            )
+
+            SettingsDivider()
+
+            SettingsRow(
+                title = stringResource(id = R.string.output),
+                value = outputDisplayString,
+                showChevron = true,
+                onClick = {
+                    if (onOpenOutputSheet != null) {
+                        onOpenOutputSheet()
+                    } else {
+                        showDeveloperSheet = true
+                    }
                 }
             )
 
-            SettingDivider()
+            SettingsDivider()
 
-            // Status Hardware Routing Output
-            SettingMenuItem(
-                title = stringResource(id = R.string.output),
-                iconRes = R.drawable.ic_usb,
-                badgeText = "Hi-Res",
-                onClick = { showDeveloperSheet = true }
-            )
-
-            SettingDivider()
-
-            // Transisi & Normalisasi Audio (Crossfade, Gapless, ReplayGain)
-            SettingMenuItem(
+            SettingsRow(
                 title = "Transisi & Normalisasi Audio",
-                iconRes = R.drawable.ic_equalizer,
+                subtitle = "Crossfade, gapless playback, dan ReplayGain",
+                showChevron = true,
                 onClick = onOpenAudioPlaybackMenu
             )
         }
 
         // ==========================================
-        // 4. KATEGORI LAINNYA & SISTEM (MORE)
+        // 2. TAMPILAN
         // ==========================================
-        SettingsCategoryGroup(
-            title = stringResource(id = R.string.more),
-            isGlass = isGlassEnabled
-        ) {
-            // Editor Pengaturan
-            SettingMenuItem(
-                title = stringResource(id = R.string.settings_editor),
-                iconRes = R.drawable.ic_edit,
-                onClick = { showSettingsEditorSheet = true }
+        SettingsSectionHeader(text = stringResource(id = R.string.appearance))
+        SettingsGroup(isGlass = isGlassEnabled) {
+            SettingsRow(
+                title = "Tampilan & Gaya",
+                value = appearanceModeLabel,
+                showChevron = true,
+                onClick = onOpenAppearanceMenu
             )
 
-            SettingDivider()
+            SettingsDivider()
 
-            // Diagnostik Audio & Developer
-            SettingMenuItem(
+            SettingsSwitchRow(
+                title = "Visualisasi Audio",
+                subtitle = "Tampilkan spektrum gelombang di Now Playing",
+                checked = audioVisualizerEnabled,
+                onCheckedChange = onToggleAudioVisualizer
+            )
+        }
+
+        // ==========================================
+        // 3. PUSTAKA
+        // ==========================================
+        SettingsSectionHeader(text = stringResource(id = R.string.library))
+        SettingsGroup(isGlass = isGlassEnabled) {
+            SettingsRow(
+                title = "Filter Pustaka & Blacklist",
+                subtitle = "Durasi minimum lagu dan folder yang disembunyikan",
+                showChevron = true,
+                onClick = onOpenFilterSheet
+            )
+
+            SettingsDivider()
+
+            SettingsRow(
+                title = "Editor Tag & Cover Art",
+                subtitle = "Ubah metadata judul, artis, album, dan gambar sampul",
+                showChevron = true,
+                onClick = onOpenTagEditor
+            )
+        }
+
+        // ==========================================
+        // 4. NOTIFIKASI
+        // ==========================================
+        SettingsSectionHeader(text = "Notifikasi")
+        SettingsGroup(isGlass = isGlassEnabled) {
+            SettingsRow(
+                title = "Notifikasi Pemutar",
+                subtitle = "Kontrol pemutaran di panel notifikasi & layar kunci",
+                value = if (hasNotificationPermission) "Aktif" else "Nonaktif",
+                showChevron = true,
+                onClick = {
+                    if (hasNotificationPermission) {
+                        try {
+                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            }
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Izin notifikasi aktif", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+            )
+        }
+
+        // ==========================================
+        // 5. LAINNYA
+        // ==========================================
+        SettingsSectionHeader(text = stringResource(id = R.string.more))
+        SettingsGroup(isGlass = isGlassEnabled) {
+            SettingsRow(
+                title = stringResource(id = R.string.language),
+                value = when (currentLanguage) {
+                    AppLanguage.INDONESIAN -> stringResource(id = R.string.language_indonesian)
+                    AppLanguage.ENGLISH -> stringResource(id = R.string.language_english)
+                },
+                showChevron = true,
+                onClick = { showLanguageSheet = true }
+            )
+
+            SettingsDivider()
+
+            SettingsRow(
                 title = stringResource(id = R.string.developer),
-                iconRes = R.drawable.ic_bug,
+                subtitle = "Diagnostik audio engine dan log sistem",
+                showChevron = true,
                 onClick = { showDeveloperSheet = true }
             )
 
-            SettingDivider()
+            SettingsDivider()
 
-            // Tentang Kana Music
-            SettingMenuItem(
+            SettingsRow(
                 title = stringResource(id = R.string.about),
-                badgeText = "v1.0",
-                iconRes = R.drawable.ic_info,
+                value = "v1.0",
+                showChevron = true,
                 onClick = { showAboutSheet = true }
             )
         }
     }
-
-
 
     if (showLanguageSheet) {
         LanguageModalSheet(
@@ -336,10 +321,6 @@ fun SettingsContent(
         )
     }
 
-    if (showSettingsEditorSheet) {
-        SettingsEditorModalSheet(onDismissRequest = { showSettingsEditorSheet = false })
-    }
-
     if (showDeveloperSheet) {
         DeveloperModalSheet(onDismissRequest = { showDeveloperSheet = false })
     }
@@ -348,4 +329,3 @@ fun SettingsContent(
         AboutModalSheet(onDismissRequest = { showAboutSheet = false })
     }
 }
-
