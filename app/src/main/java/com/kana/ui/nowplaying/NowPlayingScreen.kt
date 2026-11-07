@@ -107,6 +107,7 @@ fun NowPlayingScreen(
     fullCoverArtEnabled: Boolean = false,
     coverStyle: NowPlayingCoverStyle = if (fullCoverArtEnabled) NowPlayingCoverStyle.FULL_BLEED else NowPlayingCoverStyle.CARD,
     isGlassEnabled: Boolean = false,
+    audioVisualizerEnabled: Boolean = true,
     isFavorited: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     onSetSleepTimer: (Int) -> Unit = {},
@@ -792,6 +793,22 @@ fun NowPlayingScreen(
                     artistModifier = morphMod(MorphPart.Artist),
                     actionsAlpha = partAlpha
                 )
+
+                // Real-time Audio Visualizer (Spectrum / Wave / Pulse)
+                if (audioVisualizerEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .graphicsLayer { alpha = partAlpha }
+                    ) {
+                        com.kana.ui.components.AudioVisualizer(
+                            isPlaying = playerUiState.isPlaying,
+                            accentColor = animatedSongAccent,
+                            height = 26.dp
+                        )
+                    }
+                }
 
                 // Seek Bar / Scrubber
                 Box(

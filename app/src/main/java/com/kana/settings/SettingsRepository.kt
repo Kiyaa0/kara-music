@@ -303,9 +303,22 @@ class SettingsRepository(context: Context) {
         _replayGainPreventClipping.value = enabled
     }
 
+    private val _audioVisualizerEnabled = MutableStateFlow(readInitialAudioVisualizerEnabled())
+    val audioVisualizerEnabled: StateFlow<Boolean> = _audioVisualizerEnabled.asStateFlow()
+
+    private fun readInitialAudioVisualizerEnabled(): Boolean {
+        return prefs.getBoolean(KEY_AUDIO_VISUALIZER_ENABLED, true)
+    }
+
+    fun setAudioVisualizerEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUDIO_VISUALIZER_ENABLED, enabled).apply()
+        _audioVisualizerEnabled.value = enabled
+    }
+
     companion object {
         private const val PREFS_NAME = "kana_settings"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
+        private const val KEY_AUDIO_VISUALIZER_ENABLED = "audio_visualizer_enabled"
         private const val KEY_FULL_COVER_ART = "full_cover_art_enabled"
         private const val KEY_GLASS_ENABLED = "glass_enabled"
         private const val KEY_ACCENT_PRESET = "accent_preset"
