@@ -208,6 +208,7 @@ fun LyricsScreen(
 
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showSearchDialog by remember { mutableStateOf(false) }
+    var showShareCardSheet by remember { mutableStateOf(false) }
     var showOffsetControls by remember { mutableStateOf(false) }
     var showRomaji by rememberSaveable { mutableStateOf(false) }
     var showTranslation by rememberSaveable { mutableStateOf(false) }
@@ -430,7 +431,21 @@ fun LyricsScreen(
                         }
                     }
                 },
-                onPickLrc = { lrcPickerLauncher.launch("*/*") }
+                onPickLrc = { lrcPickerLauncher.launch("*/*") },
+                onShareCard = { showShareCardSheet = true },
+                onToggleFloating = {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(context)) {
+                        val intent = android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            android.net.Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(intent)
+                        Toast.makeText(context, "Izinkan Kana Music tampil di atas aplikasi lain", Toast.LENGTH_LONG).show()
+                    } else {
+                        com.kana.lyrics.FloatingLyricsService.start(context)
+                        Toast.makeText(context, "Lirik mengambang diaktifkan", Toast.LENGTH_SHORT).show()
+                    }
+                }
             )
 
             // Offset Calibration Bar (if toggled)
@@ -581,6 +596,27 @@ fun LyricsScreen(
                 onDismissRequest = { showSearchDialog = false }
             )
         }
+
+        // Share Lyrics Card Modal Sheet
+        if (showShareCardSheet) {
+            val lyricsLines = when (val state = lyricsState) {
+                is LyricsUiState.Success -> state.lyrics.lines
+                else -> emptyList()
+            }
+            val currentPos = playerUiState.currentPositionMs
+            val currentOffset = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L
+            val computedActiveIndex = lyricsLines.indexOfLast { (currentPos + currentOffset) >= it.timestampMs }
+
+            ShareLyricsCardModalSheet(
+                lines = lyricsLines,
+                activeLineIndex = computedActiveIndex,
+                songTitle = playerUiState.currentItemTitle,
+                songArtist = playerUiState.currentItemArtist,
+                coverBitmap = coverBitmap,
+                accentColor = dynamicDominantColor,
+                onDismissRequest = { showShareCardSheet = false }
+            )
+        }
     }
 }
 
@@ -599,6 +635,8 @@ private fun LyricsHeader(
     onToggleRomaji: () -> Unit = {},
     onToggleTranslation: () -> Unit = {},
     onPickLrc: () -> Unit,
+    onShareCard: () -> Unit = {},
+    onToggleFloating: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -815,6 +853,42 @@ private fun LyricsHeader(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_search),
                     contentDescription = "Cari Lirik Online",
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(2.dp))
+
+            // Lirik Mengambang (Floating Overlay)
+            IconButton(
+                onClick = onToggleFloating,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_fullscreen),
+                    contentDescription = "Lirik Mengambang",
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(2.dp))
+
+            // Bagikan Kartu Lirik
+            IconButton(
+                onClick = onShareCard,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_share),
+                    contentDescription = "Bagikan Kartu Lirik",
                     tint = Color.White,
                     modifier = Modifier.size(15.dp)
                 )
