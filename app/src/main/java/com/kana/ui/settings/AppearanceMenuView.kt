@@ -70,15 +70,32 @@ fun AppearanceMenuView(
     onCornerStyleSelected: (CornerStyle) -> Unit = {},
     fullCoverArtEnabled: Boolean = nowPlayingCoverStyle == NowPlayingCoverStyle.FULL_BLEED,
     onToggleFullCoverArt: (Boolean) -> Unit = {},
+    audioVisualizerEnabled: Boolean = true,
+    onToggleAudioVisualizer: (Boolean) -> Unit = {},
     currentSongAccent: Color = KanaTheme.colors.accent,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLight = currentMode == AppearanceMode.LIGHT
+    val isLight = currentMode == AppearanceMode.LIGHT || currentMode == AppearanceMode.WARM_SEPIA
     val isAmoled = currentMode == AppearanceMode.AMOLED
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     // Warna aksen aktif yang sedang dipilih atau adaptif
-    val effectiveAccent = accentPreset.color ?: currentSongAccent
+    val effectiveAccent = when (accentPreset) {
+        AccentPreset.MATERIAL_YOU -> {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                if (isLight) {
+                    androidx.compose.material3.dynamicLightColorScheme(context).primary
+                } else {
+                    androidx.compose.material3.dynamicDarkColorScheme(context).primary
+                }
+            } else {
+                Color(0xFF3B82F6)
+            }
+        }
+        AccentPreset.DYNAMIC -> currentSongAccent
+        else -> accentPreset.color ?: currentSongAccent
+    }
 
     // Adaptasi visual section terhadap tema aktif
     val sectionBg = remember(isGlassEnabled, isLight, currentMode) {
@@ -89,6 +106,9 @@ fun AppearanceMenuView(
                 AppearanceMode.LIGHT -> Color.White
                 AppearanceMode.DARK -> Color(0xFF181B28)
                 AppearanceMode.AMOLED -> Color(0xFF0A0A0A)
+                AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF131826)
+                AppearanceMode.CYBERPUNK -> Color(0xFF140D28)
+                AppearanceMode.WARM_SEPIA -> Color(0xFFFFFFFF)
             }
         }
     }
@@ -206,6 +226,39 @@ fun AppearanceMenuView(
                     previewCardColor = Color(0xFF0A0A0A),
                     accentColor = effectiveAccent,
                     onClick = { onModeSelected(AppearanceMode.AMOLED) }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                ThemeCard(
+                    title = "Midnight Navy (Deep Sapphire)",
+                    isSelected = currentMode == AppearanceMode.MIDNIGHT_NAVY,
+                    previewBgColor = Color(0xFF0B0E17),
+                    previewCardColor = Color(0xFF131826),
+                    accentColor = Color(0xFF38BDF8),
+                    onClick = { onModeSelected(AppearanceMode.MIDNIGHT_NAVY) }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                ThemeCard(
+                    title = "Cyberpunk Synthwave",
+                    isSelected = currentMode == AppearanceMode.CYBERPUNK,
+                    previewBgColor = Color(0xFF090514),
+                    previewCardColor = Color(0xFF140D28),
+                    accentColor = Color(0xFFA855F7),
+                    onClick = { onModeSelected(AppearanceMode.CYBERPUNK) }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                ThemeCard(
+                    title = "Warm Sepia (Vintage Coffee)",
+                    isSelected = currentMode == AppearanceMode.WARM_SEPIA,
+                    previewBgColor = Color(0xFFFBF7F0),
+                    previewCardColor = Color(0xFFFFFFFF),
+                    accentColor = Color(0xFFD97706),
+                    onClick = { onModeSelected(AppearanceMode.WARM_SEPIA) }
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -329,6 +382,16 @@ fun AppearanceMenuView(
                                                         if (isLight) Color(0xFF6366F1) else Color(0xFF4F46E5)
                                                     )
                                                 )
+                                            } else if (preset == AccentPreset.MATERIAL_YOU) {
+                                                Brush.sweepGradient(
+                                                    colors = listOf(
+                                                        Color(0xFF38BDF8),
+                                                        Color(0xFFA855F7),
+                                                        Color(0xFFFF2D73),
+                                                        Color(0xFF10B981),
+                                                        Color(0xFF38BDF8)
+                                                    )
+                                                )
                                             } else {
                                                 SolidColor(swatchColor)
                                             }
@@ -359,7 +422,7 @@ fun AppearanceMenuView(
                                             )
                                     )
 
-                                    // Ikon Tengah (Checkmark jika terpilih, atau Sync jika Dinamis)
+                                    // Ikon Tengah (Checkmark jika terpilih, Sync jika Dinamis, Palette jika Material You)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -385,6 +448,13 @@ fun AppearanceMenuView(
                                             Icon(
                                                 painter = painterResource(id = R.drawable.ic_sync),
                                                 contentDescription = "Dynamic",
+                                                tint = Color.White.copy(alpha = 0.90f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        } else if (preset == AccentPreset.MATERIAL_YOU) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_palette),
+                                                contentDescription = "Material You",
                                                 tint = Color.White.copy(alpha = 0.90f),
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -511,6 +581,81 @@ fun AppearanceMenuView(
                         onToggleFullCoverArt(false)
                     }
                 )
+            }
+        }
+
+        // Section: VISUALISASI AUDIO NOW PLAYING
+        item(key = "audio_visualizer", contentType = "section") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+                    .clip(sectionShape)
+                    .background(sectionBg)
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = "VISUALISASI AUDIO NOW PLAYING",
+                    style = KanaTheme.typography.caption.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        fontSize = 11.sp
+                    ),
+                    color = effectiveAccent,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (audioVisualizerEnabled) effectiveAccent.copy(alpha = 0.12f)
+                            else if (isLight) Color.Black.copy(alpha = 0.04f)
+                            else Color.White.copy(alpha = 0.05f)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (audioVisualizerEnabled) effectiveAccent.copy(alpha = 0.45f)
+                            else if (isLight) Color.Black.copy(alpha = 0.08f)
+                            else Color.White.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onToggleAudioVisualizer(!audioVisualizerEnabled) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Aktifkan Visualisasi Audio",
+                            style = KanaTheme.typography.titleItem.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                color = KanaTheme.colors.onBackground
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Spektrum gelombang audio interaktif di layar Now Playing",
+                            style = KanaTheme.typography.caption.copy(
+                                color = KanaTheme.colors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        )
+                    }
+
+                    androidx.compose.material3.Switch(
+                        checked = audioVisualizerEnabled,
+                        onCheckedChange = onToggleAudioVisualizer,
+                        colors = androidx.compose.material3.SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = effectiveAccent,
+                            uncheckedThumbColor = Color.White.copy(alpha = 0.8f),
+                            uncheckedTrackColor = KanaTheme.colors.outline
+                        )
+                    )
+                }
             }
         }
 

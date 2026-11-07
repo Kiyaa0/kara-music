@@ -8,6 +8,7 @@ enum class AccentPreset(
     val color: Color?
 ) {
     DYNAMIC("Adaptif Cover", "Dinamis", null),
+    MATERIAL_YOU("Material You", "Sistem", null),
     NEON_PINK("Radiant Pink", "Pink", Color(0xFFFF2D73)),
     ELECTRIC_CYAN("Electric Cyan", "Cyan", Color(0xFF00E5FF)),
     VIOLET_PURPLE("Royal Purple", "Ungu", Color(0xFFA855F7)),
