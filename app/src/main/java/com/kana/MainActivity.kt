@@ -189,9 +189,10 @@ class MainActivity : ComponentActivity() {
             val replayGainMode by settingsRepo.replayGainMode.collectAsStateWithLifecycle()
             val replayGainPreAmpDb by settingsRepo.replayGainPreAmpDb.collectAsStateWithLifecycle()
             val replayGainPreventClipping by settingsRepo.replayGainPreventClipping.collectAsStateWithLifecycle()
+            val audioVisualizerEnabled by settingsRepo.audioVisualizerEnabled.collectAsStateWithLifecycle()
 
             val defaultAccent = KanaTheme.colors.accent
-            val isLightMode = mode == AppearanceMode.LIGHT
+            val isLightMode = mode == AppearanceMode.LIGHT || mode == AppearanceMode.WARM_SEPIA
             var currentSongAccent by remember { mutableStateOf(defaultAccent) }
             var currentSongCoverBitmap by remember { mutableStateOf<Bitmap?>(null) }
             val currentPlayingUri = playerState.mediaUri
@@ -419,12 +420,28 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val resolvedCustomAccent = when (accentPreset) {
+                com.kana.settings.AccentPreset.MATERIAL_YOU -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (isLightMode) {
+                            androidx.compose.material3.dynamicLightColorScheme(this@MainActivity).primary
+                        } else {
+                            androidx.compose.material3.dynamicDarkColorScheme(this@MainActivity).primary
+                        }
+                    } else {
+                        Color(0xFF3B82F6)
+                    }
+                }
+                com.kana.settings.AccentPreset.DYNAMIC -> null
+                else -> accentPreset.color
+            }
+
             CompositionLocalProvider(
                 LocalContext provides localizedContext,
                 LocalConfiguration provides localizedConfig,
                 LocalActivityResultRegistryOwner provides this@MainActivity
             ) {
-                KanaTheme(mode = mode, customAccent = accentPreset.color) {
+                KanaTheme(mode = mode, customAccent = resolvedCustomAccent) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         // --- Main Menu Background Layer (Cover Art ~80% Clarity + Frosted Fade Scrim) ---
                         if (isGlassEnabled) {
@@ -434,11 +451,17 @@ class MainActivity : ComponentActivity() {
                                     AppearanceMode.LIGHT -> Color(0xFFF7F8FD)
                                     AppearanceMode.AMOLED -> Color(0xFF000000)
                                     AppearanceMode.DARK -> Color(0xFF10121D)
+                                    AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF0B0E17)
+                                    AppearanceMode.CYBERPUNK -> Color(0xFF090514)
+                                    AppearanceMode.WARM_SEPIA -> Color(0xFFFBF7F0)
                                 }
                                 val baseBottom = when (mode) {
                                     AppearanceMode.LIGHT -> Color(0xFFE9EDF5)
                                     AppearanceMode.AMOLED -> Color(0xFF000000)
                                     AppearanceMode.DARK -> Color(0xFF06070B)
+                                    AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF04060B)
+                                    AppearanceMode.CYBERPUNK -> Color(0xFF05020B)
+                                    AppearanceMode.WARM_SEPIA -> Color(0xFFEFE7DB)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -475,6 +498,9 @@ class MainActivity : ComponentActivity() {
                                     AppearanceMode.LIGHT -> Color.White.copy(alpha = 0.72f)
                                     AppearanceMode.AMOLED -> Color.Black.copy(alpha = 0.70f)
                                     AppearanceMode.DARK -> Color(0xFF0F111A).copy(alpha = 0.60f)
+                                    AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF090C14).copy(alpha = 0.65f)
+                                    AppearanceMode.CYBERPUNK -> Color(0xFF080410).copy(alpha = 0.65f)
+                                    AppearanceMode.WARM_SEPIA -> Color(0xFFF7F2E8).copy(alpha = 0.72f)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -653,6 +679,8 @@ class MainActivity : ComponentActivity() {
                         },
                         fullCoverArtEnabled = fullCoverArtEnabled,
                         onToggleFullCoverArt = { settingsRepo.setFullCoverArtEnabled(it) },
+                        audioVisualizerEnabled = audioVisualizerEnabled,
+                        onToggleAudioVisualizer = { settingsRepo.setAudioVisualizerEnabled(it) },
                         isGlassEnabled = isGlassEnabled,
                         onToggleGlass = { settingsRepo.setGlassEnabled(it) },
                         accentPreset = accentPreset,
@@ -915,6 +943,7 @@ class MainActivity : ComponentActivity() {
                             safeVolumeEnabled = safeVolumeEnabled,
                             fullCoverArtEnabled = fullCoverArtEnabled,
                             isGlassEnabled = isGlassEnabled,
+                            audioVisualizerEnabled = audioVisualizerEnabled,
                             isFavorited = isCurrentSongFavorited,
                             onToggleFavorite = { toggleFavoriteSong(null) },
                             onSetSleepTimer = { playerController.startSleepTimer(it) },
@@ -1052,6 +1081,8 @@ class MainActivity : ComponentActivity() {
                             },
                             fullCoverArtEnabled = fullCoverArtEnabled,
                             onToggleFullCoverArt = { settingsRepo.setFullCoverArtEnabled(it) },
+                            audioVisualizerEnabled = audioVisualizerEnabled,
+                            onToggleAudioVisualizer = { settingsRepo.setAudioVisualizerEnabled(it) },
                             isGlassEnabled = isGlassEnabled,
                             onToggleGlass = { settingsRepo.setGlassEnabled(it) },
                             accentPreset = accentPreset,
