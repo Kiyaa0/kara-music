@@ -2,6 +2,12 @@ package com.kana.ui.components
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -56,6 +62,18 @@ fun CoverArt(
     }
 
     val shape = RoundedCornerShape(cornerRadius)
+    val isFailed = artworkUri == null || thumbnailLoader?.isFailed(artworkUri, sizeDp) == true
+
+    val infiniteTransition = rememberInfiniteTransition(label = "CoverShimmer")
+    val shimmerAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ShimmerAlpha"
+    )
 
     Box(
         modifier = modifier
@@ -67,7 +85,13 @@ fun CoverArt(
                 }
             )
             .clip(shape)
-            .background(KanaTheme.colors.surfaceElevated),
+            .background(
+                if (bitmap == null && !isFailed) {
+                    KanaTheme.colors.shimmer.copy(alpha = shimmerAlpha)
+                } else {
+                    KanaTheme.colors.surfaceElevated
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {

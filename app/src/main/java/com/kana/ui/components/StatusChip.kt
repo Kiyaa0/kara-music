@@ -35,13 +35,13 @@ fun StatusChip(
     }
 
     val backgroundColor = if (isBitPerfect) {
-        KanaTheme.colors.accent.copy(alpha = 0.16f)
+        KanaTheme.colors.success.copy(alpha = 0.18f)
     } else {
         KanaTheme.colors.onBackground.copy(alpha = 0.08f)
     }
 
     val textColor = if (isBitPerfect) {
-        KanaTheme.colors.accent
+        KanaTheme.colors.success
     } else {
         KanaTheme.colors.onSurfaceVariant
     }
@@ -61,7 +61,7 @@ fun StatusChip(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(KanaTheme.colors.accent)
+                        .background(KanaTheme.colors.success)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
