@@ -179,6 +179,42 @@ fun AppearanceModalSheet(
             onClick = { onModeSelected(AppearanceMode.AMOLED) }
         )
 
+        Spacer(modifier = Modifier.height(12.dp))
+
+        ThemeSelectionCard(
+            title = "Midnight Navy (Deep Sapphire)",
+            subtitle = "Biru safir malam pekat yang mewah dan tenang untuk mata",
+            isSelected = currentMode == AppearanceMode.MIDNIGHT_NAVY,
+            previewBgColor = Color(0xFF0B0E17),
+            previewCardColor = Color(0xFF131826),
+            accentColor = Color(0xFF38BDF8),
+            onClick = { onModeSelected(AppearanceMode.MIDNIGHT_NAVY) }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        ThemeSelectionCard(
+            title = "Cyberpunk Synthwave",
+            subtitle = "Palet neon gelap dengan aksen ungu royal & aksen mint cerah",
+            isSelected = currentMode == AppearanceMode.CYBERPUNK,
+            previewBgColor = Color(0xFF090514),
+            previewCardColor = Color(0xFF140D28),
+            accentColor = Color(0xFFA855F7),
+            onClick = { onModeSelected(AppearanceMode.CYBERPUNK) }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        ThemeSelectionCard(
+            title = "Warm Sepia (Vintage Coffee)",
+            subtitle = "Nuansa kertas vintage krem hangat yang menenangkan pandangan",
+            isSelected = currentMode == AppearanceMode.WARM_SEPIA,
+            previewBgColor = Color(0xFFFBF7F0),
+            previewCardColor = Color(0xFFFFFFFF),
+            accentColor = Color(0xFFD97706),
+            onClick = { onModeSelected(AppearanceMode.WARM_SEPIA) }
+        )
+
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(

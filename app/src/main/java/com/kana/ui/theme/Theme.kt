@@ -56,9 +56,16 @@ fun KanaTheme(
         AppearanceMode.LIGHT -> LightKanaColors
         AppearanceMode.DARK -> DarkKanaColors
         AppearanceMode.AMOLED -> AmoledKanaColors
+        AppearanceMode.MIDNIGHT_NAVY -> MidnightNavyKanaColors
+        AppearanceMode.CYBERPUNK -> CyberpunkKanaColors
+        AppearanceMode.WARM_SEPIA -> WarmSepiaKanaColors
     }
     val colors = if (customAccent != null) {
-        baseColors.copy(accent = customAccent, icon = customAccent)
+        baseColors.copy(
+            accent = customAccent,
+            icon = customAccent,
+            glow = customAccent.copy(alpha = 0.38f)
+        )
     } else {
         baseColors
     }
@@ -71,7 +78,7 @@ fun KanaTheme(
             
             WindowCompat.setDecorFitsSystemWindows(window, false)
 
-            val isLightMode = (mode == AppearanceMode.LIGHT)
+            val isLightMode = (mode == AppearanceMode.LIGHT || mode == AppearanceMode.WARM_SEPIA)
             insetsController.isAppearanceLightStatusBars = isLightMode
             insetsController.isAppearanceLightNavigationBars = isLightMode
         }
