@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
             requestPermissionsLauncher.launch(initialPermissionsToRequest.toTypedArray())
         }
 
+
         setContent {
             val scope = rememberCoroutineScope()
             val mode by settingsRepo.appearanceMode.collectAsStateWithLifecycle()
@@ -1199,6 +1200,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        // Creates a button that mimics a crash when pressed (Firebase Crashlytics test)
+        val crashButton = android.widget.Button(this).apply {
+            text = "Test Crash"
+            setOnClickListener {
+                throw RuntimeException("Test Crash") // Force a crash
+            }
+        }
+        addContentView(
+            crashButton,
+            android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
     }
 }
 
