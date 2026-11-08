@@ -650,28 +650,6 @@ fun DeveloperModalSheet(onDismissRequest: () -> Unit) {
             DevDiagRow(stringResource(id = R.string.hardware_output), stringResource(id = R.string.usb_dac_route))
             DevDiagRow(stringResource(id = R.string.theme_tokens), stringResource(id = R.string.rose_accent))
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(KanaTheme.colors.error.copy(alpha = 0.12f))
-                .clickable {
-                    throw RuntimeException("Test Crash") // Force a crash for Firebase Crashlytics testing
-                }
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Test Crash",
-                style = KanaTheme.typography.body.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    color = KanaTheme.colors.error
-                )
-            )
-        }
     }
 }
 
