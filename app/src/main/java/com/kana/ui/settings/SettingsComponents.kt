@@ -51,7 +51,7 @@ fun SettingsSectionHeader(
         text = text,
         style = KanaTheme.typography.caption.copy(
             fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.SemiBold
         ),
         color = KanaTheme.colors.onSurfaceVariant,
         modifier = modifier
@@ -134,9 +134,9 @@ fun SettingsRow(
         ) {
             Text(
                 text = title,
-                style = KanaTheme.typography.body.copy(
+                style = KanaTheme.typography.titleItem.copy(
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Normal
+                    fontWeight = FontWeight.Medium
                 ),
                 color = KanaTheme.colors.onBackground,
                 maxLines = 1,
@@ -162,7 +162,7 @@ fun SettingsRow(
             Text(
                 text = value,
                 style = KanaTheme.typography.body.copy(
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Normal
                 ),
                 color = KanaTheme.colors.onSurfaceVariant,
