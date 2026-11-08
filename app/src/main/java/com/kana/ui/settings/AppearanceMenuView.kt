@@ -172,14 +172,14 @@ fun AppearanceMenuView(
                     Text(
                         text = "Tampilan & Gaya",
                         style = KanaTheme.typography.titleScreen.copy(
-                            fontSize = 26.sp,
+                            fontSize = 32.sp,
                             fontWeight = FontWeight.Bold
                         ),
                         color = KanaTheme.colors.onBackground
                     )
                     Text(
                         text = "Personalisasi tema, aksen, tata letak, & efek kaca",
-                        style = KanaTheme.typography.caption,
+                        style = KanaTheme.typography.caption.copy(fontSize = 13.sp),
                         color = KanaTheme.colors.onSurfaceVariant
                     )
                 }
@@ -198,13 +198,12 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "TEMA WARNA DASAR",
+                    text = "Tema Warna Dasar",
                     style = KanaTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     ),
-                    color = effectiveAccent,
+                    color = KanaTheme.colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
@@ -285,13 +284,12 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "EFEK ANTARMUKA",
+                    text = "Efek Antarmuka",
                     style = KanaTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     ),
-                    color = effectiveAccent,
+                    color = KanaTheme.colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
@@ -333,19 +331,18 @@ fun AppearanceMenuView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "WARNA AKSEN APLIKASI",
+                        text = "Warna Aksen Aplikasi",
                         style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            fontSize = 11.sp
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
                         ),
-                        color = effectiveAccent
+                        color = KanaTheme.colors.onSurfaceVariant
                     )
                     Text(
                         text = accentPreset.title,
                         style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp
                         ),
                         color = effectiveAccent
                     )
@@ -494,13 +491,12 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "GAYA MINI PLAYER DOCK",
+                    text = "Gaya Mini Player Dock",
                     style = KanaTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     ),
-                    color = effectiveAccent,
+                    color = KanaTheme.colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
@@ -535,13 +531,12 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "GAYA COVER NOW PLAYING",
+                    text = "Gaya Cover Now Playing",
                     style = KanaTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     ),
-                    color = effectiveAccent,
+                    color = KanaTheme.colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
@@ -596,13 +591,12 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "KELENGKUNGAN SUDUT DOCK",
+                    text = "Kelengkungan Sudut Dock",
                     style = KanaTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     ),
-                    color = effectiveAccent,
+                    color = KanaTheme.colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                 )
 
@@ -684,14 +678,19 @@ private fun ThemeCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = KanaTheme.typography.titleItem.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
+                ),
                 color = KanaTheme.colors.onBackground
             )
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = KanaTheme.typography.caption,
+                    style = KanaTheme.typography.caption.copy(
+                        fontSize = 13.sp
+                    ),
                     color = KanaTheme.colors.onSurfaceVariant
                 )
             }
@@ -792,14 +791,19 @@ private fun UiStyleCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = KanaTheme.typography.titleItem.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
+                ),
                 color = KanaTheme.colors.onBackground
             )
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = KanaTheme.typography.caption,
+                    style = KanaTheme.typography.caption.copy(
+                        fontSize = 13.sp
+                    ),
                     color = KanaTheme.colors.onSurfaceVariant
                 )
             }
@@ -868,14 +872,19 @@ private fun CustomOptionCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = KanaTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                style = KanaTheme.typography.titleItem.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
+                ),
                 color = KanaTheme.colors.onBackground
             )
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = KanaTheme.typography.caption,
+                    style = KanaTheme.typography.caption.copy(
+                        fontSize = 13.sp
+                    ),
                     color = KanaTheme.colors.onSurfaceVariant
                 )
             }

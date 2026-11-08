@@ -331,7 +331,10 @@ fun SettingsSheet(
                     ) {
                         Text(
                             text = stringResource(id = R.string.settings),
-                            style = KanaTheme.typography.titleScreen,
+                            style = KanaTheme.typography.titleScreen.copy(
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
                             color = KanaTheme.colors.onBackground,
                             modifier = Modifier.padding(bottom = 16.dp)
                         )
