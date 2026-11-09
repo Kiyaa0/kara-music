@@ -163,7 +163,7 @@ fun NowPlayingTrackInfo(
             Text(
                 text = title ?: "Tidak Ada Lagu",
                 style = KanaTheme.typography.titleNowPlaying,
-                color = KanaTheme.colors.onBackground,
+                color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else KanaTheme.colors.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = titleModifier.then(
@@ -174,7 +174,7 @@ fun NowPlayingTrackInfo(
             Text(
                 text = artist ?: "Pilih lagu untuk diputar",
                 style = KanaTheme.typography.artistNowPlaying,
-                color = KanaTheme.colors.onSurfaceVariant,
+                color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.75f) else KanaTheme.colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = artistModifier.then(
@@ -189,104 +189,36 @@ fun NowPlayingTrackInfo(
             modifier = Modifier.graphicsLayer { alpha = actionsAlpha },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Quick Favorite Button (Individual song)
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .shadow(
-                        elevation = if (isGlassEnabled) 3.dp else 0.dp,
-                        shape = CircleShape,
-                        spotColor = if (isFavorited) {
-                            Color(0xFFEF4444).copy(alpha = 0.35f)
-                        } else if (isGlassEnabled) {
-                            animatedSongAccent.copy(alpha = if (isLight) 0.18f else 0.28f)
-                        } else {
-                            Color.Black.copy(alpha = 0.15f)
-                        }
-                    )
-                    .clip(CircleShape)
-                    .then(
-                        if (isGlassEnabled) {
-                            Modifier.border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = if (isLight) 0.80f else 0.35f),
-                                        (if (isFavorited) Color(0xFFEF4444) else animatedSongAccent).copy(alpha = 0.35f)
-                                    )
-                                ),
-                                shape = CircleShape
-                            )
-                        } else Modifier
-                    )
-                    .background(
-                        if (isGlassEnabled) {
-                            if (isFavorited) {
-                                Color(0xFFEF4444).copy(alpha = if (isLight) 0.16f else 0.25f)
-                            } else {
-                                if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
-                            }
-                        } else {
-                            if (isFavorited) Color(0xFFEF4444).copy(alpha = 0.15f) else animatedSongAccent.copy(alpha = 0.15f)
-                        }
-                    )
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleFavorite()
-                    },
-                contentAlignment = Alignment.Center
+            // Quick Favorite Button (Individual song) - Tanpa border lingkaran, dipertegas di semua tema
+            IconButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleFavorite()
+                },
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     painter = painterResource(
                         id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border
                     ),
                     contentDescription = if (isFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
-                    tint = if (isFavorited) Color(0xFFEF4444) else animatedSongAccent,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (isFavorited) Color(0xFFEF4444) else KanaTheme.colors.onBackground,
+                    modifier = Modifier.size(24.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
-            // Song Details / Audio Info circular button (3-dots button)
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .shadow(
-                        elevation = if (isGlassEnabled) 3.dp else 0.dp,
-                        shape = CircleShape,
-                        spotColor = Color.Black.copy(alpha = 0.15f)
-                    )
-                    .clip(CircleShape)
-                    .then(
-                        if (isGlassEnabled) {
-                            Modifier.border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = if (isLight) 0.80f else 0.35f),
-                                        animatedSongAccent.copy(alpha = 0.35f)
-                                    )
-                                ),
-                                shape = CircleShape
-                            )
-                        } else Modifier
-                    )
-                    .background(
-                        if (isGlassEnabled) {
-                            if (isLight) Color.White.copy(alpha = 0.70f) else animatedSongAccent.copy(alpha = 0.20f)
-                        } else {
-                            animatedSongAccent.copy(alpha = 0.15f)
-                        }
-                    )
-                    .clickable { onOpenSongInfo() },
-                contentAlignment = Alignment.Center
+            // Song Details / Audio Info button (3-dots button) - Tanpa border lingkaran, dipertegas di semua tema
+            IconButton(
+                onClick = onOpenSongInfo,
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_more_vert),
                     contentDescription = "Song Details and Audio Info",
-                    tint = animatedSongAccent,
-                    modifier = Modifier.size(20.dp)
+                    tint = KanaTheme.colors.onBackground,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
@@ -341,16 +273,16 @@ fun NowPlayingScrubber(
         ) {
             Text(
                 text = TimeFormat.formatMs(currentPos),
-                style = KanaTheme.typography.caption,
-                color = if (isGlassEnabled) {
+                style = if (KanaTheme.isKawaiiPop) KanaTheme.typography.caption.copy(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow) else KanaTheme.typography.caption,
+                color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else if (isGlassEnabled) {
                     if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
                 } else KanaTheme.colors.onSurfaceVariant
             )
             val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
             Text(
                 text = TimeFormat.formatMsRemaining(remainingMs),
-                style = KanaTheme.typography.caption,
-                color = if (isGlassEnabled) {
+                style = if (KanaTheme.isKawaiiPop) KanaTheme.typography.caption.copy(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow) else KanaTheme.typography.caption,
+                color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else if (isGlassEnabled) {
                     if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
                 } else KanaTheme.colors.onSurfaceVariant
             )
@@ -727,10 +659,13 @@ fun NowPlayingAudioBadge(
                 text = audioBadgeText,
                 style = KanaTheme.typography.caption.copy(
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.3.sp
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.3.sp,
+                    shadow = null
                 ),
-                color = if (isGlassEnabled) {
+                color = if (KanaTheme.isKawaiiPop) {
+                    com.kana.ui.theme.KawaiiColors.Navy
+                } else if (isGlassEnabled) {
                     if (isLight) animatedSongAccent else Color.White.copy(alpha = 0.88f)
                 } else {
                     if (isLight) Color(0xFF222533).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.85f)
@@ -931,9 +866,12 @@ fun NowPlayingLiveLyricsSnippet(
                     style = KanaTheme.typography.caption.copy(
                         fontSize = 13.sp,
                         fontWeight = if (currentLineText != null) FontWeight.Medium else FontWeight.Normal,
-                        letterSpacing = 0.2.sp
+                        letterSpacing = 0.2.sp,
+                        shadow = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiPlayerGlowShadow else null
                     ),
-                    color = if (currentLineText != null) {
+                    color = if (KanaTheme.isKawaiiPop) {
+                        com.kana.ui.theme.KawaiiColors.Navy
+                    } else if (currentLineText != null) {
                         if (isLight) Color(0xFF1E2230) else Color.White.copy(alpha = 0.92f)
                     } else {
                         if (isLight) Color.Black.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.45f)

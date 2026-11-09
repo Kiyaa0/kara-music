@@ -1048,6 +1048,8 @@ private fun SyncedLyricsList(
             ) { index, item ->
                 val isActive = index == activeIndex
 
+                val isKawaii = KanaTheme.isKawaiiPop
+
                 // Smooth color transition
                 val textColor by animateColorAsState(
                     targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.35f),
@@ -1089,9 +1091,15 @@ private fun SyncedLyricsList(
                         // 1. Teks Asli (Lirik Utama) - Selalu di tengah, bold Spotify style, ukuran stabil tanpa layout jump
                         Text(
                             text = item.text.ifBlank { "..." },
-                            color = textColor,
+                            color = if (isKawaii) {
+                                if (isActive) com.kana.ui.theme.KawaiiColors.Navy else com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.40f)
+                            } else textColor,
                             fontSize = 24.sp,
                             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                            style = if (isKawaii) {
+                                if (isActive) androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowLargeShadow)
+                                else androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow)
+                            } else androidx.compose.ui.text.TextStyle.Default,
                             lineHeight = 34.sp,
                             textAlign = TextAlign.Center
                         )
@@ -1108,9 +1116,12 @@ private fun SyncedLyricsList(
                                 )
                                 Text(
                                     text = romaji,
-                                    color = romajiColor,
+                                    color = if (isKawaii) {
+                                        if (isActive) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.85f) else com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.35f)
+                                    } else romajiColor,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
+                                    style = if (isKawaii) androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow) else androidx.compose.ui.text.TextStyle.Default,
                                     lineHeight = 20.sp,
                                     textAlign = TextAlign.Center
                                 )
@@ -1127,9 +1138,12 @@ private fun SyncedLyricsList(
                             )
                             Text(
                                 text = item.translation,
-                                color = translationColor,
+                                color = if (isKawaii) {
+                                    if (isActive) com.kana.ui.theme.KawaiiColors.Pink else com.kana.ui.theme.KawaiiColors.Pink.copy(alpha = 0.45f)
+                                } else translationColor,
                                 fontSize = 14.sp,
                                 fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                style = if (isKawaii) androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow) else androidx.compose.ui.text.TextStyle.Default,
                                 lineHeight = 20.sp,
                                 textAlign = TextAlign.Center
                             )
@@ -1234,6 +1248,7 @@ private fun PlainLyricsView(
             val lines = plainLyrics.lines()
             val translatedLines = translatedPlain?.lines() ?: emptyList()
             itemsIndexed(lines) { index, line ->
+                val isKawaii = KanaTheme.isKawaiiPop
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1242,9 +1257,10 @@ private fun PlainLyricsView(
                 ) {
                     Text(
                         text = line.ifBlank { " " },
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White.copy(alpha = 0.92f),
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
+                        style = if (isKawaii) androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowLargeShadow) else androidx.compose.ui.text.TextStyle.Default,
                         lineHeight = 32.sp,
                         textAlign = TextAlign.Center
                     )
@@ -1254,9 +1270,10 @@ private fun PlainLyricsView(
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = romaji,
-                                color = Color.White.copy(alpha = 0.60f),
+                                color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.60f),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal,
+                                style = if (isKawaii) androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow) else androidx.compose.ui.text.TextStyle.Default,
                                 lineHeight = 20.sp,
                                 textAlign = TextAlign.Center
                             )
@@ -1268,9 +1285,10 @@ private fun PlainLyricsView(
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = tr,
-                                color = KanaTheme.colors.accent.copy(alpha = 0.85f),
+                                color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else KanaTheme.colors.accent.copy(alpha = 0.85f),
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Medium,
+                                style = if (isKawaii) androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow) else androidx.compose.ui.text.TextStyle.Default,
                                 lineHeight = 20.sp,
                                 textAlign = TextAlign.Center
                             )
