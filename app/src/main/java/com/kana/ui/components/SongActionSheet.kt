@@ -181,7 +181,7 @@ fun SongActionSheet(
                     Icon(
                         painter = painterResource(id = if (isSongFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
                         contentDescription = if (isSongFavorited) "Hapus dari Favorit" else "Tambah ke Favorit",
-                        tint = if (isSongFavorited) Color(0xFFEF4444) else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.8f),
+                        tint = if (isSongFavorited) Color(0xFFEF4444) else KanaTheme.colors.onBackground,
                         modifier = Modifier.size(24.dp)
                     )
                 }

@@ -224,16 +224,16 @@ fun QueueSheet(
                             }
                         }
 
-                        // Options
+                        // Options - Dipertegas di semua tema
                         IconButton(
                             onClick = { onSongOptions(song) },
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_more_vert),
                                 contentDescription = "Opsi Lagu",
-                                tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.8f),
-                                modifier = Modifier.size(18.dp)
+                                tint = KanaTheme.colors.onBackground,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }

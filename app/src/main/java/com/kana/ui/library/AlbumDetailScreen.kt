@@ -428,20 +428,16 @@ fun AlbumDetailScreen(
                             )
                         }
 
-                        // Favorite Button
+                        // Favorite Button - Tanpa border lingkaran, dipertegas di semua tema
                         IconButton(
                             onClick = { toggleFavorite() },
-                            modifier = Modifier
-                                .size(46.dp)
-                                .border(shuffleBorder, CircleShape)
-                                .clip(CircleShape)
-                                .background(shuffleBg)
+                            modifier = Modifier.size(46.dp)
                         ) {
                             Icon(
                                 painter = painterResource(id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
                                 contentDescription = if (isFavorited) "Favorited" else "Favorite",
-                                tint = if (isFavorited) Color(0xFFEF4444) else KanaTheme.colors.onBackground.copy(alpha = 0.85f),
-                                modifier = Modifier.size(21.dp)
+                                tint = if (isFavorited) Color(0xFFEF4444) else KanaTheme.colors.onBackground,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
 

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -207,12 +208,21 @@ fun SongRowItem(
 
             // Cover Art (Optional)
             if (showCover) {
+                val isKawaii = KanaTheme.isKawaiiPop
                 CoverArt(
                     artworkUri = song.artworkUri ?: song.mediaUri,
                     thumbnailLoader = thumbnailLoader,
-                    cornerRadius = 8.dp,
+                    cornerRadius = if (isKawaii) 12.dp else 8.dp,
                     sizeDp = 48,
-                    modifier = Modifier.size(46.dp)
+                    modifier = Modifier
+                        .size(46.dp)
+                        .then(
+                            if (isKawaii) Modifier.border(
+                                2.dp,
+                                com.kana.ui.theme.KawaiiColors.Navy,
+                                RoundedCornerShape(12.dp)
+                            ) else Modifier
+                        )
                 )
                 Spacer(modifier = Modifier.width(12.dp))
             }
@@ -245,7 +255,7 @@ fun SongRowItem(
                 color = KanaTheme.colors.onSurfaceVariant
             )
 
-            // 3-Dots Action Button
+            // 3-Dots Action Button - Tanpa border lingkaran, dipertegas di semua tema
             IconButton(
                 onClick = onOptionsClick,
                 modifier = Modifier.size(36.dp)
@@ -253,8 +263,8 @@ fun SongRowItem(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_more_vert),
                     contentDescription = "Opsi Lagu",
-                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.8f),
-                    modifier = Modifier.size(18.dp)
+                    tint = KanaTheme.colors.onBackground,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
