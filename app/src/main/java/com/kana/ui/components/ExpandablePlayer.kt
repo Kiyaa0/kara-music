@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -58,9 +60,9 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.drawCartoonOutline
 import kotlinx.coroutines.launch
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /*
  * ExpandablePlayer:
@@ -71,6 +73,9 @@ import kotlin.math.roundToInt
  * Menggunakan SATU Text untuk judul dan SATU Text untuk artis (bukan crossfade),
  * ditransformasikan via graphicsLayer (scaleX, scaleY, transformOrigin = (0, 0))
  * dan offset lambda per frame untuk mencegah jank/relayout.
+ *
+ * Mendukung opsional parameter tema khusus (seperti Kawaii Pop):
+ * outline tebal kartun, solid shadow, custom text color, dan full background slot.
  */
 
 // ---------- Ukuran mini player ----------
@@ -114,6 +119,12 @@ fun ExpandablePlayer(
     cover: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
     miniBottomOffset: Dp = 80.dp, // tinggi bottom nav + jarak dari tepi bawah
+    titleColor: Color = KanaTheme.colors.onBackground,
+    artistColor: Color = KanaTheme.colors.onSurfaceVariant,
+    outlineColor: Color = Color.Unspecified, // outline statis kartu mini (opsional)
+    outlineWidth: Dp = 0.dp,
+    shadowOffset: Dp = 0.dp, // bayangan solid kartun tanpa blur (opsional)
+    fullBackground: (@Composable BoxScope.() -> Unit)? = null, // latar layar penuh custom (opsional)
     miniControls: @Composable RowScope.() -> Unit = {},
     fullContent: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -162,6 +173,15 @@ fun ExpandablePlayer(
                 .padding(start = hMargin, end = hMargin, bottom = bottomPad)
                 .fillMaxWidth()
                 .height(height)
+                .drawBehind {
+                    if (shadowOffset > 0.dp && borderAlpha > 0f && outlineColor != Color.Unspecified) {
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        val o = shadowOffset.toPx()
+                        translate(o, o) {
+                            drawCartoonOutline(outline, outlineColor.copy(alpha = borderAlpha))
+                        }
+                    }
+                }
                 .clip(shape)
                 .background(containerColor)
                 .draggable(
@@ -190,12 +210,21 @@ fun ExpandablePlayer(
                 .drawWithContent {
                     drawContent()
                     if (borderAlpha > 0f) {
+                        // Outline statis kartun opsional
+                        if (outlineWidth > 0.dp && outlineColor != Color.Unspecified) {
+                            drawCartoonOutline(
+                                shape.createOutline(size, layoutDirection, this),
+                                outlineColor.copy(alpha = borderAlpha),
+                                style = Stroke(outlineWidth.toPx() * 2f),
+                            )
+                        }
+
                         // Border melingkar sebagai progress bar lagu di sekitar mini player
                         val stroke = 2.5.dp.toPx()
-                        val inset = stroke / 2f
+                        val inset = outlineWidth.toPx() + stroke / 2f
                         val path = roundedBorderPath(
-                            w = size.width - stroke,
-                            h = size.height - stroke,
+                            w = size.width - inset * 2f,
+                            h = size.height - inset * 2f,
                             r = (corner.toPx() - inset).coerceAtLeast(0f),
                         )
                         translate(inset, inset) {
@@ -212,6 +241,16 @@ fun ExpandablePlayer(
                     }
                 },
         ) {
+            // ----- Latar layar penuh custom: fade in mengikuti progress -----
+            if (fullBackground != null && p > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = p },
+                    content = fullBackground
+                )
+            }
+
             // ----- 1. COVER: Satu composable, ukuran dan posisi di-lerp lancar -----
             val coverSize = lerp(MiniCover, fullCover, p)
             val coverX = lerp(MiniPad, fullCoverX, p)
@@ -231,7 +270,7 @@ fun ExpandablePlayer(
                     fontSize = FullTitleSp.sp,
                     fontWeight = FontWeight.Bold
                 ),
-                color = KanaTheme.colors.onBackground,
+                color = titleColor,
                 miniScale = MiniTitleSp / FullTitleSp,
                 p = p,
                 miniX = MiniTextX,
@@ -248,7 +287,7 @@ fun ExpandablePlayer(
                 style = KanaTheme.typography.artistNowPlaying.copy(
                     fontSize = FullArtistSp.sp
                 ),
-                color = KanaTheme.colors.onSurfaceVariant,
+                color = artistColor,
                 miniScale = MiniArtistSp / FullArtistSp,
                 p = p,
                 miniX = MiniTextX,

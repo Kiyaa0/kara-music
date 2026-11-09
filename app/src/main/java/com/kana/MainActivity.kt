@@ -89,6 +89,10 @@ import com.kana.settings.NowPlayingCoverStyle
 import com.kana.settings.CornerStyle
 import java.util.Locale
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.baseGradientBottom
+import com.kana.ui.theme.baseGradientTop
+import com.kana.ui.theme.isLight
+import com.kana.ui.theme.themeOverlayColor
 
 sealed class PlaybackOrigin {
     object None : PlaybackOrigin()
@@ -193,7 +197,7 @@ class MainActivity : ComponentActivity() {
             val audioVisualizerEnabled by settingsRepo.audioVisualizerEnabled.collectAsStateWithLifecycle()
 
             val defaultAccent = KanaTheme.colors.accent
-            val isLightMode = mode == AppearanceMode.LIGHT || mode == AppearanceMode.WARM_SEPIA
+            val isLightMode = mode.isLight
             var currentSongAccent by remember { mutableStateOf(defaultAccent) }
             var currentSongCoverBitmap by remember { mutableStateOf<Bitmap?>(null) }
             val currentPlayingUri = playerState.mediaUri
@@ -445,30 +449,16 @@ class MainActivity : ComponentActivity() {
             ) {
                 KanaTheme(mode = mode, customAccent = resolvedCustomAccent) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // --- Main Menu Background Layer (Cover Art ~80% Clarity + Frosted Fade Scrim) ---
-                        if (isGlassEnabled) {
+                        // --- Main Menu Background Layer (Cover Art ~80% Clarity + Frosted Fade Scrim vs Kawaii Pop) ---
+                        if (mode == com.kana.settings.AppearanceMode.KAWAII_POP) {
+                            com.kana.ui.theme.KawaiiBackground(modifier = Modifier.fillMaxSize()) {}
+                        } else if (isGlassEnabled) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 // 1. Base gradient
-                                val baseTop = when (mode) {
-                                    AppearanceMode.LIGHT -> Color(0xFFF7F8FD)
-                                    AppearanceMode.AMOLED -> Color(0xFF000000)
-                                    AppearanceMode.DARK -> Color(0xFF10121D)
-                                    AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF0B0E17)
-                                    AppearanceMode.CYBERPUNK -> Color(0xFF090514)
-                                    AppearanceMode.WARM_SEPIA -> Color(0xFFFBF7F0)
-                                }
-                                val baseBottom = when (mode) {
-                                    AppearanceMode.LIGHT -> Color(0xFFE9EDF5)
-                                    AppearanceMode.AMOLED -> Color(0xFF000000)
-                                    AppearanceMode.DARK -> Color(0xFF06070B)
-                                    AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF04060B)
-                                    AppearanceMode.CYBERPUNK -> Color(0xFF05020B)
-                                    AppearanceMode.WARM_SEPIA -> Color(0xFFEFE7DB)
-                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(Brush.verticalGradient(listOf(baseTop, baseBottom)))
+                                        .background(Brush.verticalGradient(listOf(mode.baseGradientTop, mode.baseGradientBottom)))
                                 )
 
                                 // 2. Cover Art Background with ~80% clarity (full bleed)
@@ -496,18 +486,10 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 // 3. Overlay opacity sesuai tema (menjaga kecerahan murni di light mode tanpa kusam)
-                                val themeOverlayColor = when (mode) {
-                                    AppearanceMode.LIGHT -> Color.White.copy(alpha = 0.72f)
-                                    AppearanceMode.AMOLED -> Color.Black.copy(alpha = 0.70f)
-                                    AppearanceMode.DARK -> Color(0xFF0F111A).copy(alpha = 0.60f)
-                                    AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF090C14).copy(alpha = 0.65f)
-                                    AppearanceMode.CYBERPUNK -> Color(0xFF080410).copy(alpha = 0.65f)
-                                    AppearanceMode.WARM_SEPIA -> Color(0xFFF7F2E8).copy(alpha = 0.72f)
-                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(themeOverlayColor)
+                                        .background(mode.themeOverlayColor)
                                 )
 
                                 // Subtle grounding gradient (atas dan bawah sedikit lebih tegas)
@@ -594,7 +576,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        if (!isGlassEnabled) {
+                        if (mode != com.kana.settings.AppearanceMode.KAWAII_POP && !isGlassEnabled) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()

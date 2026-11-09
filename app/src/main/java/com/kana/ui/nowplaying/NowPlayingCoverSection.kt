@@ -185,6 +185,84 @@ fun NowPlayingCoverCard(
         )
     } else Modifier
 
+    if (com.kana.ui.theme.KanaTheme.isKawaiiPop && !isFullBleed) {
+        if (isVinyl) {
+            com.kana.ui.theme.CartoonVinyl(
+                isPlaying = isPlaying,
+                modifier = modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        this.translationX = translationX
+                        this.scaleX = scale
+                        this.scaleY = scale
+                    }
+                    .then(clickableModifier),
+                cover = {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Cover Art",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_music_note),
+                                contentDescription = null,
+                                tint = com.kana.ui.theme.KawaiiColors.Navy,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                    }
+                }
+            )
+        } else {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        this.translationX = translationX
+                        this.scaleX = scale
+                        this.scaleY = scale
+                    }
+                    .padding(end = 6.dp, bottom = 6.dp)
+                    .then(clickableModifier)
+            ) {
+                com.kana.ui.theme.CartoonCoverCard(
+                    isPlaying = isPlaying,
+                    modifier = Modifier.fillMaxSize(),
+                    cover = {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Cover Art",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_music_note),
+                                    contentDescription = "Cover Art Placeholder",
+                                    tint = com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+        return
+    }
+
     val cardModifier = if (isFullBleed) {
         modifier
             .fillMaxSize()

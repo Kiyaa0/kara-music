@@ -54,6 +54,11 @@ fun NowPlayingBackground(
     screenHeightPx: Float,
     modifier: Modifier = Modifier
 ) {
+    if (com.kana.ui.theme.KanaTheme.isKawaiiPop) {
+        com.kana.ui.theme.KawaiiBackground(modifier = modifier) {}
+        return
+    }
+
     // Living Aurora Caustics Animation: continuous organic fluid motion
     val infiniteTransition = rememberInfiniteTransition(label = "NowPlayingGlassAuroraTransition")
 
