@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -227,7 +228,7 @@ fun LibraryScreen(
     }
 
     val isLight = KanaTheme.colors.isLight
-    val backgroundModifier = if (isGlassEnabled) {
+    val backgroundModifier = if (isGlassEnabled || KanaTheme.isKawaiiPop) {
         Modifier
     } else {
         Modifier.background(KanaTheme.colors.background)
@@ -849,6 +850,8 @@ private fun LibraryCategoryRow(
     subtitle: String? = null,
     onClick: () -> Unit
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -857,22 +860,43 @@ private fun LibraryCategoryRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 14.dp),
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = KanaTheme.colors.accent,
-                modifier = Modifier.size(24.dp)
-            )
+            if (isKawaii) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(com.kana.ui.theme.KawaiiColors.PinkSoft)
+                        .border(1.5.dp, com.kana.ui.theme.KawaiiColors.Navy, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = null,
+                        tint = com.kana.ui.theme.KawaiiColors.Navy,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    tint = KanaTheme.colors.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.width(16.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = KanaTheme.typography.titleItem.copy(fontSize = 17.sp),
+                    style = KanaTheme.typography.titleItem.copy(
+                        fontSize = 17.sp,
+                        fontWeight = if (isKawaii) FontWeight.Bold else FontWeight.SemiBold
+                    ),
                     color = KanaTheme.colors.onBackground
                 )
                 if (subtitle != null) {
@@ -888,11 +912,27 @@ private fun LibraryCategoryRow(
             }
 
             if (badgeCount > 0) {
-                Text(
-                    text = badgeCount.toString(),
-                    style = KanaTheme.typography.caption,
-                    color = KanaTheme.colors.onSurfaceVariant
-                )
+                if (isKawaii) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(com.kana.ui.theme.KawaiiColors.Cream)
+                            .border(1.2.dp, com.kana.ui.theme.KawaiiColors.Navy, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = badgeCount.toString(),
+                            style = KanaTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
+                            color = com.kana.ui.theme.KawaiiColors.Navy
+                        )
+                    }
+                } else {
+                    Text(
+                        text = badgeCount.toString(),
+                        style = KanaTheme.typography.caption,
+                        color = KanaTheme.colors.onSurfaceVariant
+                    )
+                }
                 Spacer(modifier = Modifier.width(8.dp))
             }
 
@@ -907,8 +947,8 @@ private fun LibraryCategoryRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(0.5.dp)
-                .background(KanaTheme.colors.outline)
+                .height(if (isKawaii) 1.dp else 0.5.dp)
+                .background(if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.15f) else KanaTheme.colors.outline)
         )
     }
 }
@@ -2704,12 +2744,19 @@ private fun SongsAndSearchView(
             modifier = Modifier.padding(top = 16.dp, bottom = 12.dp)
         )
 
+        val isKawaii = KanaTheme.isKawaiiPop
+        val searchBoxShape = RoundedCornerShape(if (isKawaii) 18.dp else 12.dp)
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(KanaTheme.colors.surfaceElevated)
+                .height(46.dp)
+                .then(
+                    if (isKawaii) Modifier.border(2.dp, com.kana.ui.theme.KawaiiColors.Navy, searchBoxShape)
+                    else Modifier
+                )
+                .clip(searchBoxShape)
+                .background(if (isKawaii) com.kana.ui.theme.KawaiiColors.Cream else KanaTheme.colors.surfaceElevated)
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
@@ -2885,16 +2932,22 @@ private fun QuickAccessCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardBg = if (KanaTheme.colors.isLight) {
-        Color(0xFFEFEFF2).copy(alpha = 0.92f)
-    } else {
-        Color(0xFF262628).copy(alpha = 0.75f)
+    val isKawaii = KanaTheme.isKawaiiPop
+    val cardBg = when {
+        isKawaii -> com.kana.ui.theme.KawaiiColors.Cream
+        KanaTheme.colors.isLight -> Color(0xFFEFEFF2).copy(alpha = 0.92f)
+        else -> Color(0xFF262628).copy(alpha = 0.75f)
     }
+    val cardShape = RoundedCornerShape(if (isKawaii) 12.dp else 8.dp)
 
     Row(
         modifier = modifier
             .height(56.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .then(
+                if (isKawaii) Modifier.border(2.dp, com.kana.ui.theme.KawaiiColors.Navy, cardShape)
+                else Modifier
+            )
+            .clip(cardShape)
             .background(cardBg)
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
@@ -2903,7 +2956,7 @@ private fun QuickAccessCard(
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp))
+                .clip(RoundedCornerShape(topStart = if (isKawaii) 10.dp else 8.dp, bottomStart = if (isKawaii) 10.dp else 8.dp))
         ) {
             CoverArt(
                 artworkUri = song.artworkUri ?: song.mediaUri,

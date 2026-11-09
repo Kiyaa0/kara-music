@@ -165,10 +165,13 @@ fun KanaBottomNav(
         }
     }
 
-    // Glass dynamic refractive border
-    val glassBorderModifier = remember(isGlassEnabled, isLight, songAccent, navShape) {
-        if (isGlassEnabled) {
-            Modifier.border(
+    val isKawaii = KanaTheme.isKawaiiPop
+
+    // Border modifier
+    val navBorderModifier = remember(isKawaii, isGlassEnabled, isLight, songAccent, navShape) {
+        when {
+            isKawaii -> Modifier.border(2.5.dp, com.kana.ui.theme.KawaiiColors.Navy, navShape)
+            isGlassEnabled -> Modifier.border(
                 width = 1.dp,
                 brush = Brush.verticalGradient(
                     colors = if (isLight) {
@@ -187,40 +190,41 @@ fun KanaBottomNav(
                 ),
                 shape = navShape
             )
-        } else {
-            Modifier
+            else -> Modifier
         }
     }
 
-    val backgroundBrush = remember(isGlassEnabled, isLight, surfaceColor, surfaceElevatedColor, hazeState != null) {
-        if (isGlassEnabled) {
-            if (hazeState != null) {
-                // Subtle gradient sheen over the frosted glass
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (isLight) 0.22f else 0.08f),
-                        Color.Transparent
-                    )
-                )
-            } else {
-                if (isLight) {
+    val backgroundBrush = remember(isKawaii, isGlassEnabled, isLight, surfaceColor, surfaceElevatedColor, hazeState != null) {
+        when {
+            isKawaii -> SolidColor(com.kana.ui.theme.KawaiiColors.Cream)
+            isGlassEnabled -> {
+                if (hazeState != null) {
+                    // Subtle gradient sheen over the frosted glass
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.92f),
-                            Color(0xFFF2F5FB).copy(alpha = 0.84f)
+                            Color.White.copy(alpha = if (isLight) 0.22f else 0.08f),
+                            Color.Transparent
                         )
                     )
                 } else {
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF161928).copy(alpha = 0.90f),
-                            Color(0xFF0C0E18).copy(alpha = 0.84f)
+                    if (isLight) {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.92f),
+                                Color(0xFFF2F5FB).copy(alpha = 0.84f)
+                            )
                         )
-                    )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFF161928).copy(alpha = 0.90f),
+                                Color(0xFF0C0E18).copy(alpha = 0.84f)
+                            )
+                        )
+                    }
                 }
             }
-        } else {
-            SolidColor(
+            else -> SolidColor(
                 if (isLight) surfaceColor
                 else surfaceElevatedColor
             )
@@ -288,17 +292,21 @@ fun KanaBottomNav(
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 6.dp)
             .shadow(
-                elevation = if (isGlassEnabled) 14.dp else 8.dp,
+                elevation = when {
+                    isKawaii -> 10.dp
+                    isGlassEnabled -> 14.dp
+                    else -> 8.dp
+                },
                 shape = navShape,
-                spotColor = if (isGlassEnabled) {
-                    if (isLight) songAccent.copy(alpha = 0.20f) else songAccent.copy(alpha = 0.35f)
-                } else {
-                    Color.Black.copy(alpha = if (isLight) 0.10f else 0.35f)
+                spotColor = when {
+                    isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.45f)
+                    isGlassEnabled -> if (isLight) songAccent.copy(alpha = 0.20f) else songAccent.copy(alpha = 0.35f)
+                    else -> Color.Black.copy(alpha = if (isLight) 0.10f else 0.35f)
                 }
             )
             .clip(navShape)
-            .then(navHazeModifier)
-            .then(glassBorderModifier)
+            .then(if (!isKawaii) navHazeModifier else Modifier)
+            .then(navBorderModifier)
             .background(backgroundBrush)
     ) {
         Column(
@@ -431,13 +439,31 @@ fun KanaBottomNav(
                         )
 
                         // Layer 4: Foreground Content (Tombol Play/Pause lingkaran di kiri, Judul + Artis rata kiri, Vinyl di kanan jika gaya VINYL)
-                        val bannerPlayBg = if (isLight) Color.White.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.35f)
-                        val bannerPlayBorder = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.48f)
-                        val bannerPlayTint = if (isLight) {
-                            if (isGlassEnabled) songAccent else KanaTheme.colors.onBackground
-                        } else Color.White
-                        val bannerTitleColor = if (isLight) KanaTheme.colors.onBackground else Color.White
-                        val bannerArtistColor = if (isLight) KanaTheme.colors.onBackground.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.78f)
+                        val bannerPlayBg = when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Pink
+                            isLight -> Color.White.copy(alpha = 0.88f)
+                            else -> Color.Black.copy(alpha = 0.35f)
+                        }
+                        val bannerPlayBorder = when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+                            isLight -> Color.Black.copy(alpha = 0.12f)
+                            else -> Color.White.copy(alpha = 0.48f)
+                        }
+                        val bannerPlayTint = when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+                            isLight -> if (isGlassEnabled) songAccent else KanaTheme.colors.onBackground
+                            else -> Color.White
+                        }
+                        val bannerTitleColor = when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+                            isLight -> KanaTheme.colors.onBackground
+                            else -> Color.White
+                        }
+                        val bannerArtistColor = when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.75f)
+                            isLight -> KanaTheme.colors.onBackground.copy(alpha = 0.75f)
+                            else -> Color.White.copy(alpha = 0.78f)
+                        }
 
                         Row(
                             modifier = Modifier
@@ -662,13 +688,13 @@ fun KanaBottomNav(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp)
-                        .height(2.5.dp)
+                        .height(if (isKawaii) 3.5.dp else 2.5.dp)
                         .clip(DurationBarShape)
                         .background(
-                            if (isGlassEnabled) {
-                                if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
-                            } else {
-                                if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
+                            when {
+                                isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.15f)
+                                isGlassEnabled -> if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+                                else -> if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
                             }
                         )
                 ) {
@@ -678,7 +704,13 @@ fun KanaBottomNav(
                                 .fillMaxWidth(fraction = progressFraction.coerceIn(0f, 1f))
                                 .fillMaxHeight()
                                 .clip(DurationBarShape)
-                                .background(if (isGlassEnabled) songAccent else KanaTheme.colors.accent)
+                                .background(
+                                    when {
+                                        isKawaii -> com.kana.ui.theme.KawaiiColors.Pink
+                                        isGlassEnabled -> songAccent
+                                        else -> KanaTheme.colors.accent
+                                    }
+                                )
                         )
                     }
                 }
@@ -695,11 +727,15 @@ fun KanaBottomNav(
             ) {
                 MainNavTab.entries.forEach { tab ->
                     val isSelected = tab == selectedTab
-                    val activeTabColor = if (isGlassEnabled) songAccent else KanaTheme.colors.accent
-                    val inactiveTabColor = if (isGlassEnabled) {
-                        if (isLight) Color(0xFF4A5064).copy(alpha = 0.70f) else Color(0xFFA5ACBF).copy(alpha = 0.65f)
-                    } else {
-                        KanaTheme.colors.accent.copy(alpha = 0.48f)
+                    val activeTabColor = when {
+                        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+                        isGlassEnabled -> songAccent
+                        else -> KanaTheme.colors.accent
+                    }
+                    val inactiveTabColor = when {
+                        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.55f)
+                        isGlassEnabled -> if (isLight) Color(0xFF4A5064).copy(alpha = 0.70f) else Color(0xFFA5ACBF).copy(alpha = 0.65f)
+                        else -> KanaTheme.colors.accent.copy(alpha = 0.48f)
                     }
 
                     val animatedTint by animateColorAsState(
@@ -741,8 +777,21 @@ fun KanaBottomNav(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Pill indikator aktif (hanya ada di glass theme, ringan tanpa lag)
-                        if (isGlassEnabled && isSelected) {
+                        // Pill indikator aktif
+                        if (isKawaii && isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.90f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(com.kana.ui.theme.KawaiiColors.PinkSoft)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = com.kana.ui.theme.KawaiiColors.Navy,
+                                        shape = RoundedCornerShape(18.dp)
+                                    )
+                            )
+                        } else if (isGlassEnabled && isSelected) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.92f)
