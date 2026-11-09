@@ -6,5 +6,6 @@ enum class AppearanceMode {
     AMOLED,
     MIDNIGHT_NAVY,
     CYBERPUNK,
-    WARM_SEPIA
+    WARM_SEPIA,
+    KAWAII_POP
 }

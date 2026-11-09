@@ -135,7 +135,7 @@ fun AppearanceModalSheet(
         onDismissRequest = onDismissRequest
     ) {
         Text(
-            text = "TEMA WARNA DASAR",
+            text = "TEMA UTAMA",
             style = KanaTheme.typography.caption.copy(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp,
@@ -144,18 +144,6 @@ fun AppearanceModalSheet(
             color = KanaTheme.colors.accent,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
         )
-
-        ThemeSelectionCard(
-            title = stringResource(id = R.string.mode_light),
-            subtitle = stringResource(id = R.string.desc_light),
-            isSelected = currentMode == AppearanceMode.LIGHT,
-            previewBgColor = Color(0xFFF7F8FC),
-            previewCardColor = Color(0xFFFFFFFF),
-            accentColor = Color(0xFFFF2D65),
-            onClick = { onModeSelected(AppearanceMode.LIGHT) }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
 
         ThemeSelectionCard(
             title = stringResource(id = R.string.mode_dark),
@@ -180,6 +168,29 @@ fun AppearanceModalSheet(
         )
 
         Spacer(modifier = Modifier.height(12.dp))
+
+        ThemeSelectionCard(
+            title = stringResource(id = R.string.mode_light),
+            subtitle = stringResource(id = R.string.desc_light),
+            isSelected = currentMode == AppearanceMode.LIGHT,
+            previewBgColor = Color(0xFFF7F8FC),
+            previewCardColor = Color(0xFFFFFFFF),
+            accentColor = Color(0xFFFF2D65),
+            onClick = { onModeSelected(AppearanceMode.LIGHT) }
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text(
+            text = "TEMA TAMBAHAN",
+            style = KanaTheme.typography.caption.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                fontSize = 11.sp
+            ),
+            color = KanaTheme.colors.accent,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
 
         ThemeSelectionCard(
             title = "Midnight Navy (Deep Sapphire)",
@@ -229,21 +240,45 @@ fun AppearanceModalSheet(
         )
 
         UiStyleSelectionCard(
-            title = "Tampilan Glass (Frosted Glass)",
-            subtitle = "Kaca transparan dengan pantulan gradien adaptif dari lagu yang diputar",
-            isSelected = isGlassEnabled,
-            isGlass = true,
-            onClick = { onToggleGlass(true) }
+            title = "Tampilan Biasa (Standard)",
+            subtitle = "Desain solid elegan klasik, kontras tinggi & jernih",
+            isSelected = currentMode != AppearanceMode.KAWAII_POP && !isGlassEnabled,
+            isGlass = false,
+            onClick = {
+                onToggleGlass(false)
+                if (currentMode == AppearanceMode.KAWAII_POP) {
+                    onModeSelected(AppearanceMode.DARK)
+                }
+            }
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
         UiStyleSelectionCard(
-            title = "Tampilan Biasa (Standard)",
-            subtitle = "Desain solid elegan klasik, kontras tinggi & jernih",
-            isSelected = !isGlassEnabled,
+            title = "Tampilan Glass (Frosted Glass)",
+            subtitle = "Kaca transparan dengan pantulan gradien adaptif dari lagu yang diputar",
+            isSelected = currentMode != AppearanceMode.KAWAII_POP && isGlassEnabled,
+            isGlass = true,
+            onClick = {
+                onToggleGlass(true)
+                if (currentMode == AppearanceMode.KAWAII_POP) {
+                    onModeSelected(AppearanceMode.DARK)
+                }
+            }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        UiStyleSelectionCard(
+            title = "Kawaii Pop (Anime Cartoon)",
+            subtitle = "Palet anime pop kartunis ceria, outline tebal, kartu equalizer, & stiker imut",
+            isSelected = currentMode == AppearanceMode.KAWAII_POP,
             isGlass = false,
-            onClick = { onToggleGlass(false) }
+            isKawaii = true,
+            onClick = {
+                onModeSelected(AppearanceMode.KAWAII_POP)
+                onToggleGlass(false)
+            }
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -285,11 +320,13 @@ private fun UiStyleSelectionCard(
     subtitle: String,
     isSelected: Boolean,
     isGlass: Boolean,
+    isKawaii: Boolean = false,
     onClick: () -> Unit
 ) {
-    val borderColor = if (isSelected) KanaTheme.colors.accent else Color.Transparent
+    val accentColor = if (isKawaii) Color(0xFFFF4F8B) else KanaTheme.colors.accent
+    val borderColor = if (isSelected) accentColor else Color.Transparent
     val backgroundColor = if (isSelected) {
-        KanaTheme.colors.accent.copy(alpha = 0.08f)
+        accentColor.copy(alpha = 0.08f)
     } else {
         KanaTheme.colors.surfaceElevated
     }
@@ -313,16 +350,18 @@ private fun UiStyleSelectionCard(
                 .size(46.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
-                    if (isGlass) {
-                        Brush.linearGradient(
+                    when {
+                        isKawaii -> Brush.verticalGradient(
+                            listOf(Color(0xFF9AA0FF), Color(0xFFFF9DB5))
+                        )
+                        isGlass -> Brush.linearGradient(
                             listOf(
                                 KanaTheme.colors.accent.copy(alpha = 0.45f),
                                 Color.White.copy(alpha = 0.15f),
                                 KanaTheme.colors.accent.copy(alpha = 0.20f)
                             )
                         )
-                    } else {
-                        Brush.linearGradient(
+                        else -> Brush.linearGradient(
                             listOf(
                                 Color(0xFF2A2D3A),
                                 Color(0xFF1E2028)
@@ -331,26 +370,41 @@ private fun UiStyleSelectionCard(
                     }
                 )
                 .border(
-                    width = 1.dp,
-                    brush = if (isGlass) {
-                        Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.6f),
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.2f)
-                            )
-                        )
-                    } else {
-                        Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
-                    },
+                    width = if (isKawaii) 2.dp else 1.dp,
+                    color = if (isKawaii) Color(0xFF1B1B3A) else Color.Transparent,
                     shape = RoundedCornerShape(12.dp)
+                )
+                .then(
+                    if (isGlass) {
+                        Modifier.border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.6f),
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.2f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    } else Modifier
                 ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                painter = painterResource(id = if (isGlass) R.drawable.ic_equalizer else R.drawable.ic_home),
+                painter = painterResource(
+                    id = when {
+                        isKawaii -> R.drawable.ic_favorite
+                        isGlass -> R.drawable.ic_equalizer
+                        else -> R.drawable.ic_home
+                    }
+                ),
                 contentDescription = null,
-                tint = if (isGlass) Color.White else KanaTheme.colors.onSurfaceVariant,
+                tint = when {
+                    isKawaii -> Color(0xFF1B1B3A)
+                    isGlass -> Color.White
+                    else -> KanaTheme.colors.onSurfaceVariant
+                },
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -377,7 +431,7 @@ private fun UiStyleSelectionCard(
             selected = isSelected,
             onClick = null,
             colors = RadioButtonDefaults.colors(
-                selectedColor = KanaTheme.colors.accent,
+                selectedColor = accentColor,
                 unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
             )
         )

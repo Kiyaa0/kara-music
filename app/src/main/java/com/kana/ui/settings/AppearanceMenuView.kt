@@ -109,6 +109,7 @@ fun AppearanceMenuView(
                 AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF131826)
                 AppearanceMode.CYBERPUNK -> Color(0xFF140D28)
                 AppearanceMode.WARM_SEPIA -> Color(0xFFFFFFFF)
+                AppearanceMode.KAWAII_POP -> Color(0xFFFFFFFF)
             }
         }
     }
@@ -187,8 +188,8 @@ fun AppearanceMenuView(
         }
 
 
-        // Section 1: TEMA WARNA DASAR (LIGHT, DARK, AMOLED)
-        item(key = "theme_mode", contentType = "section") {
+        // Section 1: TEMA UTAMA (DARK, AMOLED, LIGHT)
+        item(key = "core_theme_mode", contentType = "section") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -198,7 +199,7 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "TEMA WARNA DASAR",
+                    text = "TEMA UTAMA",
                     style = KanaTheme.typography.caption.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
@@ -210,6 +211,7 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = stringResource(id = R.string.mode_dark),
+                    subtitle = "Mode gelap standar yang sejuk & nyaman di mata",
                     isSelected = currentMode == AppearanceMode.DARK,
                     previewBgColor = Color(0xFF10121C),
                     previewCardColor = Color(0xFF181B28),
@@ -221,6 +223,7 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = "AMOLED Pure Black",
+                    subtitle = "Hitam murni pekat (0% piksel aktif) hemat baterai OLED",
                     isSelected = currentMode == AppearanceMode.AMOLED,
                     previewBgColor = Color(0xFF000000),
                     previewCardColor = Color(0xFF0A0A0A),
@@ -231,7 +234,41 @@ fun AppearanceMenuView(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 ThemeCard(
+                    title = stringResource(id = R.string.mode_light),
+                    subtitle = "Mode terang bersih & kontras jelas di bawah cahaya",
+                    isSelected = currentMode == AppearanceMode.LIGHT,
+                    previewBgColor = Color(0xFFF7F8FC),
+                    previewCardColor = Color(0xFFFFFFFF),
+                    accentColor = effectiveAccent,
+                    onClick = { onModeSelected(AppearanceMode.LIGHT) }
+                )
+            }
+        }
+
+        // Section 2: TEMA TAMBAHAN (MIDNIGHT NAVY, CYBERPUNK, WARM SEPIA)
+        item(key = "additional_theme_mode", contentType = "section") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+                    .clip(sectionShape)
+                    .background(sectionBg)
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = "TEMA TAMBAHAN",
+                    style = KanaTheme.typography.caption.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        fontSize = 11.sp
+                    ),
+                    color = effectiveAccent,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                )
+
+                ThemeCard(
                     title = "Midnight Navy (Deep Sapphire)",
+                    subtitle = "Biru safir malam pekat yang mewah dan tenang untuk mata",
                     isSelected = currentMode == AppearanceMode.MIDNIGHT_NAVY,
                     previewBgColor = Color(0xFF0B0E17),
                     previewCardColor = Color(0xFF131826),
@@ -243,6 +280,7 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = "Cyberpunk Synthwave",
+                    subtitle = "Palet neon gelap dengan aksen ungu royal & mint cerah",
                     isSelected = currentMode == AppearanceMode.CYBERPUNK,
                     previewBgColor = Color(0xFF090514),
                     previewCardColor = Color(0xFF140D28),
@@ -254,27 +292,17 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = "Warm Sepia (Vintage Coffee)",
+                    subtitle = "Nuansa kertas vintage krem hangat yang menenangkan pandangan",
                     isSelected = currentMode == AppearanceMode.WARM_SEPIA,
                     previewBgColor = Color(0xFFFBF7F0),
                     previewCardColor = Color(0xFFFFFFFF),
                     accentColor = Color(0xFFD97706),
                     onClick = { onModeSelected(AppearanceMode.WARM_SEPIA) }
                 )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                ThemeCard(
-                    title = stringResource(id = R.string.mode_light),
-                    isSelected = currentMode == AppearanceMode.LIGHT,
-                    previewBgColor = Color(0xFFF7F8FC),
-                    previewCardColor = Color(0xFFFFFFFF),
-                    accentColor = effectiveAccent,
-                    onClick = { onModeSelected(AppearanceMode.LIGHT) }
-                )
             }
         }
 
-        // Section 2: GAYA TAMPILAN ANTARMUKA (GLASS VS SOLID)
+        // Section 2: GAYA TAMPILAN ANTARMUKA (BIASA, GLASS, KAWAII POP)
         item(key = "interface_style", contentType = "section") {
             Column(
                 modifier = Modifier
@@ -285,7 +313,7 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "EFEK ANTARMUKA",
+                    text = "GAYA TAMPILAN ANTARMUKA",
                     style = KanaTheme.typography.caption.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
@@ -296,21 +324,47 @@ fun AppearanceMenuView(
                 )
 
                 UiStyleCard(
-                    title = "Tampilan Glass",
-                    isSelected = isGlassEnabled,
-                    isGlass = true,
+                    title = "Tampilan Biasa",
+                    subtitle = "Desain solid elegan klasik, kontras tinggi & jernih",
+                    isSelected = currentMode != AppearanceMode.KAWAII_POP && !isGlassEnabled,
+                    styleType = UiStyleType.STANDARD,
                     accentColor = effectiveAccent,
-                    onClick = { onToggleGlass(true) }
+                    onClick = {
+                        onToggleGlass(false)
+                        if (currentMode == AppearanceMode.KAWAII_POP) {
+                            onModeSelected(AppearanceMode.DARK)
+                        }
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 UiStyleCard(
-                    title = "Tampilan Biasa",
-                    isSelected = !isGlassEnabled,
-                    isGlass = false,
+                    title = "Tampilan Glass",
+                    subtitle = "Kaca transparan dengan pantulan gradien adaptif dari lagu yang diputar",
+                    isSelected = currentMode != AppearanceMode.KAWAII_POP && isGlassEnabled,
+                    styleType = UiStyleType.GLASS,
                     accentColor = effectiveAccent,
-                    onClick = { onToggleGlass(false) }
+                    onClick = {
+                        onToggleGlass(true)
+                        if (currentMode == AppearanceMode.KAWAII_POP) {
+                            onModeSelected(AppearanceMode.DARK)
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                UiStyleCard(
+                    title = "Kawaii Pop (Anime Cartoon)",
+                    subtitle = "Palet anime pop kartunis ceria, outline tebal, kartu equalizer, & stiker imut",
+                    isSelected = currentMode == AppearanceMode.KAWAII_POP,
+                    styleType = UiStyleType.KAWAII_POP,
+                    accentColor = Color(0xFFFF4F8B),
+                    onClick = {
+                        onModeSelected(AppearanceMode.KAWAII_POP)
+                        onToggleGlass(false)
+                    }
                 )
             }
         }
@@ -710,11 +764,17 @@ private fun ThemeCard(
     }
 }
 
+private enum class UiStyleType {
+    STANDARD,
+    GLASS,
+    KAWAII_POP
+}
+
 @Composable
 private fun UiStyleCard(
     title: String,
     isSelected: Boolean,
-    isGlass: Boolean,
+    styleType: UiStyleType,
     accentColor: Color,
     subtitle: String? = null,
     onClick: () -> Unit
@@ -725,6 +785,9 @@ private fun UiStyleCard(
     } else {
         KanaTheme.colors.surfaceElevated
     }
+
+    val isGlass = styleType == UiStyleType.GLASS
+    val isKawaii = styleType == UiStyleType.KAWAII_POP
 
     Row(
         modifier = Modifier
@@ -745,16 +808,18 @@ private fun UiStyleCard(
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
-                    if (isGlass) {
-                        Brush.linearGradient(
+                    when {
+                        isKawaii -> Brush.verticalGradient(
+                            listOf(Color(0xFF9AA0FF), Color(0xFFFF9DB5))
+                        )
+                        isGlass -> Brush.linearGradient(
                             listOf(
                                 accentColor.copy(alpha = 0.45f),
                                 Color.White.copy(alpha = 0.15f),
                                 accentColor.copy(alpha = 0.20f)
                             )
                         )
-                    } else {
-                        Brush.linearGradient(
+                        else -> Brush.linearGradient(
                             listOf(
                                 Color(0xFF2A2D3A),
                                 Color(0xFF1E2028)
@@ -763,26 +828,41 @@ private fun UiStyleCard(
                     }
                 )
                 .border(
-                    width = 1.dp,
-                    brush = if (isGlass) {
-                        Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.6f),
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.2f)
-                            )
-                        )
-                    } else {
-                        Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
-                    },
+                    width = if (isKawaii) 2.dp else 1.dp,
+                    color = if (isKawaii) Color(0xFF1B1B3A) else Color.Transparent,
                     shape = RoundedCornerShape(12.dp)
+                )
+                .then(
+                    if (isGlass) {
+                        Modifier.border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.6f),
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.2f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    } else Modifier
                 ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                painter = painterResource(id = if (isGlass) R.drawable.ic_equalizer else R.drawable.ic_home),
+                painter = painterResource(
+                    id = when {
+                        isKawaii -> R.drawable.ic_favorite
+                        isGlass -> R.drawable.ic_equalizer
+                        else -> R.drawable.ic_home
+                    }
+                ),
                 contentDescription = null,
-                tint = if (isGlass) Color.White else KanaTheme.colors.onSurfaceVariant,
+                tint = when {
+                    isKawaii -> Color(0xFF1B1B3A)
+                    isGlass -> Color.White
+                    else -> KanaTheme.colors.onSurfaceVariant
+                },
                 modifier = Modifier.size(20.dp)
             )
         }

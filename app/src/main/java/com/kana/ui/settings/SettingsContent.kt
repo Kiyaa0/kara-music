@@ -149,6 +149,7 @@ fun SettingsContent(
         currentMode == AppearanceMode.MIDNIGHT_NAVY -> "Midnight Navy"
         currentMode == AppearanceMode.CYBERPUNK -> "Cyberpunk"
         currentMode == AppearanceMode.WARM_SEPIA -> "Warm Sepia"
+        currentMode == AppearanceMode.KAWAII_POP -> "Kawaii Pop"
         else -> stringResource(id = R.string.mode_adaptive)
     }
 
