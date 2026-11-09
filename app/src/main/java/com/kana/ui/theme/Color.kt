@@ -131,4 +131,22 @@ val WarmSepiaKanaColors = KanaColors(
     scrim = Color(0x4D2C241E)
 )
 
+val KawaiiPopKanaColors = KanaColors(
+    background = Color(0xFFFFF4F8), // Soft Anime Cream
+    surface = Color(0xFFFFFFFF),    // Clean Card White
+    surfaceElevated = Color(0xFFFFE4EC), // Pastel blush pink elevation
+    onBackground = Color(0xFF1B1B3A), // Bold cartoon navy
+    onSurfaceVariant = Color(0xB31B1B3A), // 70% cartoon navy
+    onSurfaceDisabled = Color(0x611B1B3A),
+    outline = Color(0xFF1B1B3A), // Cartoon outline navy
+    accent = Color(0xFFFF4F8B), // Radiant Kawaii Anime Pink
+    icon = Color(0xFFFF4F8B),
+    error = Color(0xFFE8334A), // Cartoon cherry red
+    isLight = true,
+    success = Color(0xFF10B981),
+    shimmer = Color(0x33FF4F8B),
+    glow = Color(0x55FF4F8B),
+    scrim = Color(0x661B1B3A)
+)
+
 val LocalKanaColors = staticCompositionLocalOf { DarkKanaColors }
