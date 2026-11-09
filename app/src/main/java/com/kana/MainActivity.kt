@@ -407,15 +407,16 @@ class MainActivity : ComponentActivity() {
                 Locale.forLanguageTag(if (currentLanguage == AppLanguage.INDONESIAN) "id" else "en")
             }
             val context = LocalContext.current
-            val localizedContext = remember(context, locale) {
-                val config = Configuration(context.resources.configuration)
+            val configuration = LocalConfiguration.current
+            val localizedContext = remember(context, locale, configuration) {
+                val config = Configuration(configuration)
                 config.setLocale(locale)
                 config.setLayoutDirection(locale)
                 Locale.setDefault(locale)
                 context.createConfigurationContext(config)
             }
-            val localizedConfig = remember(locale) {
-                Configuration(context.resources.configuration).apply {
+            val localizedConfig = remember(locale, configuration) {
+                Configuration(configuration).apply {
                     setLocale(locale)
                     setLayoutDirection(locale)
                 }
@@ -1200,21 +1201,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-
-        // Creates a button that mimics a crash when pressed (Firebase Crashlytics test)
-        val crashButton = android.widget.Button(this).apply {
-            text = "Test Crash"
-            setOnClickListener {
-                throw RuntimeException("Test Crash") // Force a crash
-            }
-        }
-        addContentView(
-            crashButton,
-            android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
     }
 }
 

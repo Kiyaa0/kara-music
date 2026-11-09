@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.AudioMixerAttributes
 import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import com.kana.playback.AudioConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +83,7 @@ class BitPerfectManager(
 
         if (dac.supportedMixerAttributes.isEmpty()) {
             logBp("[BP]   (No AudioMixerAttributes returned by system for this device)")
-        } else {
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             dac.supportedMixerAttributes.forEachIndexed { index, attr ->
                 val rate = attr.format.sampleRate
                 val enc = formatEncodingName(attr.format.encoding)
@@ -254,6 +255,7 @@ class BitPerfectManager(
     /**
      * Matches source TrackAudioInfo against supported mixer attributes (BITPERFECT.md §5).
      */
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     fun findMatchingMixerAttributes(
         dac: DacInfo,
         sourceInfo: TrackAudioInfo
@@ -262,11 +264,9 @@ class BitPerfectManager(
             return null
         }
 
-        val bitPerfectAttrs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            dac.supportedMixerAttributes.filter {
-                it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
-            }
-        } else emptyList()
+        val bitPerfectAttrs = dac.supportedMixerAttributes.filter {
+            it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+        }
 
         if (bitPerfectAttrs.isEmpty()) return null
 
@@ -312,7 +312,7 @@ class BitPerfectManager(
     fun verifyAudioTrackFormat(actualSampleRate: Int, actualEncoding: Int, actualChannelCount: Int) {
         logBp("[BP] AudioTrack initialized: sampleRate=$actualSampleRate Hz, encoding=${formatEncodingName(actualEncoding)}, channels=$actualChannelCount")
         val currentState = outputStateHolder.outputState.value
-        if (currentState is OutputState.BitPerfectActive) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && currentState is OutputState.BitPerfectActive) {
             val expectedRate = currentState.mixerAttributes.format.sampleRate
             if (actualSampleRate > 0 && expectedRate > 0 && actualSampleRate != expectedRate) {
                 logBp("[BP] Track format mismatch! Actual AudioTrack rate ($actualSampleRate Hz) != Bit-Perfect mixer rate ($expectedRate Hz)")

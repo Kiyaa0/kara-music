@@ -104,7 +104,7 @@ fun AudioPlaybackMenuView(
                 Text(
                     text = "Transisi & Pemutaran",
                     style = KanaTheme.typography.titleScreen.copy(
-                        fontSize = 32.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = KanaTheme.colors.onBackground
@@ -117,7 +117,7 @@ fun AudioPlaybackMenuView(
         // ==========================================
         item {
             SettingsCategoryGroup(
-                title = "Transisi Lagu",
+                title = "TRANSISI LAGU",
                 isGlass = isGlassEnabled
             ) {
                 // Crossfade Toggle
@@ -213,7 +213,7 @@ fun AudioPlaybackMenuView(
         // ==========================================
         item {
             SettingsCategoryGroup(
-                title = "Normalisasi Volume",
+                title = "NORMALISASI VOLUME",
                 isGlass = isGlassEnabled
             ) {
                 // ReplayGain Toggle

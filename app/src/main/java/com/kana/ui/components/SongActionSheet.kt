@@ -115,6 +115,11 @@ fun SongActionSheet(
         }
     }
 
+    val addedToQueueMsg = stringResource(R.string.added_to_queue, song.title)
+    val playedNextMsg = stringResource(R.string.played_next, song.title)
+    val removedFromPlaylistMsg = stringResource(R.string.removed_from_playlist)
+    val shareMockupMsg = stringResource(R.string.share_mockup_msg, song.title, song.artist)
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -204,7 +209,7 @@ fun SongActionSheet(
                     onAddToQueue(song)
                     Toast.makeText(
                         context,
-                        context.getString(R.string.added_to_queue, song.title),
+                        addedToQueueMsg,
                         Toast.LENGTH_SHORT
                     ).show()
                     onDismissRequest()
@@ -220,7 +225,7 @@ fun SongActionSheet(
                     onPlayNext(song)
                     Toast.makeText(
                         context,
-                        context.getString(R.string.played_next, song.title),
+                        playedNextMsg,
                         Toast.LENGTH_SHORT
                     ).show()
                     onDismissRequest()
@@ -249,7 +254,7 @@ fun SongActionSheet(
                         onRemoveSongFromPlaylist(currentPlaylistId, song.mediaUri.toString())
                         Toast.makeText(
                             context,
-                            context.getString(R.string.removed_from_playlist),
+                            removedFromPlaylistMsg,
                             Toast.LENGTH_SHORT
                         ).show()
                         onDismissRequest()
@@ -290,7 +295,7 @@ fun SongActionSheet(
                     } catch (e: Exception) {
                         Toast.makeText(
                             context,
-                            context.getString(R.string.share_mockup_msg, song.title, song.artist),
+                            shareMockupMsg,
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -376,6 +381,7 @@ fun SongActionSheet(
                         LazyColumn(modifier = Modifier.height(240.dp)) {
                             items(customPlaylists) { pl ->
                                 val containsThisSong = pl.songUris.contains(song.mediaUri.toString())
+                                val addedToPlaylistMsg = stringResource(R.string.added_to_playlist, pl.name)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -392,7 +398,7 @@ fun SongActionSheet(
                                                 onAddSongToPlaylist(pl.id, song.mediaUri.toString())
                                                 Toast.makeText(
                                                     context,
-                                                    context.getString(R.string.added_to_playlist, pl.name),
+                                                    addedToPlaylistMsg,
                                                     Toast.LENGTH_SHORT
                                                 ).show()
                                             }

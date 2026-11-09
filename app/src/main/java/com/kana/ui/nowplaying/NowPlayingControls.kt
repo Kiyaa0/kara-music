@@ -166,9 +166,9 @@ fun NowPlayingTrackInfo(
                 color = KanaTheme.colors.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .basicMarquee()
-                    .then(titleModifier)
+                modifier = titleModifier.then(
+                    if (actionsAlpha >= 0.98f) Modifier.basicMarquee() else Modifier
+                )
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
@@ -177,9 +177,9 @@ fun NowPlayingTrackInfo(
                 color = KanaTheme.colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .basicMarquee()
-                    .then(artistModifier)
+                modifier = artistModifier.then(
+                    if (actionsAlpha >= 0.98f) Modifier.basicMarquee() else Modifier
+                )
             )
         }
 

@@ -2,6 +2,7 @@ package com.kana.audio
 
 import android.media.AudioDeviceInfo
 import android.media.AudioMixerAttributes
+import android.os.Build
 
 /**
  * Encapsulates detected USB DAC hardware attributes, detected DAC chip,
@@ -33,19 +34,27 @@ data class DacInfo(
      * Set of unique supported sample rates (in Hz), sorted ascending.
      */
     val supportedSampleRates: List<Int>
-        get() = supportedMixerAttributes
-            .map { it.format.sampleRate }
-            .filter { it > 0 }
-            .distinct()
-            .sorted()
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            supportedMixerAttributes
+                .map { it.format.sampleRate }
+                .filter { it > 0 }
+                .distinct()
+                .sorted()
+        } else {
+            emptyList()
+        }
 
     /**
      * Set of unique supported encodings formatted as human-readable strings.
      */
     val supportedEncodings: List<String>
-        get() = supportedMixerAttributes
-            .map { formatEncoding(it.format.encoding) }
-            .distinct()
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            supportedMixerAttributes
+                .map { formatEncoding(it.format.encoding) }
+                .distinct()
+        } else {
+            emptyList()
+        }
 
     companion object {
         fun formatEncoding(encoding: Int): String = when (encoding) {

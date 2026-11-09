@@ -12,14 +12,6 @@
     volatile <fields>;
 }
 
-# --- AndroidX Media3 (ExoPlayer & MediaSessionService) ---
--keep class androidx.media3.session.** { *; }
--keep interface androidx.media3.session.** { *; }
--keep class androidx.media3.exoplayer.** { *; }
--keep interface androidx.media3.exoplayer.** { *; }
--keep class androidx.media3.common.** { *; }
--keep interface androidx.media3.common.** { *; }
-
 # --- Keep PlaybackService & Audiophile Engines ---
 -keep class com.kana.playback.PlaybackService { *; }
 -keep class com.kana.audio.** { *; }
@@ -30,9 +22,6 @@
 -keep class com.kana.library.CustomPlaylist { *; }
 -keep class com.kana.lyrics.** { *; }
 -keep class com.kana.settings.** { *; }
-
-# --- Jetpack Compose ---
--keep class androidx.compose.runtime.** { *; }
 
 # --- Suppress innocuous warnings ---
 -dontwarn androidx.media3.**

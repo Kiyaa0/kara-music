@@ -121,9 +121,12 @@ fun Modifier.morphFull(
         transformOrigin = TransformOrigin(0f, 0f) // pojok kiri-atas
 
         if (t > 0f && full != null && mini != null && full.width > 0f && full.height > 0f) {
-            // Cover diskala dari lebarnya, teks dari tingginya
-            val targetScale =
-                if (part == MorphPart.Cover) mini.width / full.width else mini.height / full.height
+            // Cover diskala dari lebarnya, teks diskala dari perbandingan tinggi/font
+            val targetScale = if (part == MorphPart.Cover) {
+                mini.width / full.width
+            } else {
+                (mini.height / full.height).coerceIn(0.48f, 0.72f)
+            }
             val s = 1f + (targetScale - 1f) * t
             scaleX = s
             scaleY = s
@@ -135,8 +138,10 @@ fun Modifier.morphFull(
 
             // Buang kartu prev/next yang nongol di samping cover saat mengecil
             clip = part == MorphPart.Cover && t > 0.02f
+            // Hand-off mulus saat menyentuh mini player
+            alpha = if (t > 0.96f) ((1f - t) / 0.04f).coerceIn(0f, 1f) else 1f
         } else if (t > 0f) {
             // Belum ada pasangan di mini player -> pudar saja
-            alpha = (1f - t * 3f).coerceIn(0f, 1f)
+            alpha = (1f - t * 2.5f).coerceIn(0f, 1f)
         }
     }

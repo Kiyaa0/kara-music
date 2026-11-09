@@ -377,6 +377,7 @@ class PlayerController(
         )
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun extractAndSetAudioFormat(tracks: Tracks?, uri: Uri?) {
         if (tracks == null) {
             _uiState.update { it.copy(audioFormat = null) }
@@ -414,7 +415,7 @@ class PlayerController(
                 try {
                     val retriever = MediaMetadataRetriever()
                     retriever.setDataSource(context, uri)
-                    if (sampleRate <= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    if (sampleRate <= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()?.let {
                             sampleRate = it
                         }
