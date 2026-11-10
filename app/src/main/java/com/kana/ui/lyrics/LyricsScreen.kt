@@ -267,6 +267,21 @@ fun LyricsScreen(
     val lyricsState by lyricsRepository.lyricsState.collectAsStateWithLifecycle()
     val lyricsHazeState = rememberHazeState()
 
+    // Deteksi cerdas aksara non-Latin (Jepang / CJK) seperti di NetEase Cloud Music
+    val hasNonLatinLyrics = remember(lyricsState) {
+        when (val state = lyricsState) {
+            is LyricsUiState.Success -> {
+                val lines = state.lyrics.lines
+                if (lines.isNotEmpty()) {
+                    lines.any { containsCjkOrJapanese(it.text) }
+                } else {
+                    containsCjkOrJapanese(state.lyrics.plainLyrics ?: "")
+                }
+            }
+            else -> false
+        }
+    }
+
 
 
     val dragFraction = (offsetY.value / screenHeightPx).coerceIn(0f, 1f)
@@ -496,6 +511,56 @@ fun LyricsScreen(
                             )
                         }
                     }
+                }
+
+                // 2.5 Floating Language Pills (NetEase adaptive style)
+                if (lyricsState is LyricsUiState.Success) {
+                    LyricsFloatingLanguagePills(
+                        hasNonLatinLyrics = hasNonLatinLyrics,
+                        showRomaji = showRomaji,
+                        showTranslation = showTranslation,
+                        isTranslating = isTranslating,
+                        onToggleRomaji = {
+                            val willShow = !showRomaji
+                            showRomaji = willShow
+                            if (willShow) {
+                                val state = lyricsState
+                                val linesNeedRomaji = (state as? LyricsUiState.Success)?.lyrics?.lines?.any { !it.romaji.isNullOrBlank() } != true
+                                if (linesNeedRomaji) {
+                                    isTranslating = true
+                                    scope.launch {
+                                        try {
+                                            lyricsRepository.translateCurrentLyrics("id")
+                                        } finally {
+                                            isTranslating = false
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onToggleTranslation = {
+                            val willShow = !showTranslation
+                            showTranslation = willShow
+                            if (willShow) {
+                                val state = lyricsState
+                                val linesNeedTranslation = (state as? LyricsUiState.Success)?.lyrics?.lines?.any { !it.translation.isNullOrBlank() } != true
+                                if (linesNeedTranslation) {
+                                    isTranslating = true
+                                    scope.launch {
+                                        try {
+                                            val ok = lyricsRepository.translateCurrentLyrics("id")
+                                            if (!ok) {
+                                                Toast.makeText(context, "Koneksi internet diperlukan untuk menerjemahkan lirik baru", Toast.LENGTH_SHORT).show()
+                                            }
+                                        } finally {
+                                            isTranslating = false
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
             // 3. Mini Transport Controls at the bottom with Frosted Glass Backdrop Blur
