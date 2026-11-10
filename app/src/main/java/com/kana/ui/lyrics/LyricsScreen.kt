@@ -60,6 +60,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -101,7 +103,6 @@ import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.lyrics.RomajiConverter
 import com.kana.lyrics.LyricLine
-import com.kana.lyrics.LyricsData
 import com.kana.lyrics.LyricsRepository
 import com.kana.lyrics.LyricsSearchResult
 import com.kana.lyrics.LyricsSource
@@ -266,6 +267,8 @@ fun LyricsScreen(
     val lyricsState by lyricsRepository.lyricsState.collectAsStateWithLifecycle()
     val lyricsHazeState = rememberHazeState()
 
+
+
     val dragFraction = (offsetY.value / screenHeightPx).coerceIn(0f, 1f)
     val currentScale = 1f - (0.04f * dragFraction)
     val bottomCornerRadius = (28 * dragFraction).dp
@@ -338,15 +341,11 @@ fun LyricsScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                // 1. Lyrics Header Bar
+                // 1. Lyrics Header Bar (Clean & Minimalis)
                 LyricsHeader(
                     title = playerUiState.currentItemTitle ?: "Lyrics",
                     artist = playerUiState.currentItemArtist ?: "",
-                    coverBitmap = coverBitmap,
                     lyricsSource = (lyricsState as? LyricsUiState.Success)?.lyrics?.source ?: LyricsSource.NONE,
-                    showRomaji = showRomaji,
-                    showTranslation = showTranslation,
-                    isTranslating = isTranslating,
                     onClose = performDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -390,153 +389,114 @@ fun LyricsScreen(
                                 }
                             )
                         },
-                onOpenSearch = { showSearchDialog = true },
-                onToggleOffset = { showOffsetControls = !showOffsetControls },
-                onToggleRomaji = {
-                    val willShow = !showRomaji
-                    showRomaji = willShow
-                    if (willShow) {
-                        val state = lyricsState
-                        val linesNeedRomaji = (state as? LyricsUiState.Success)?.lyrics?.lines?.any { !it.romaji.isNullOrBlank() } != true
-                        if (linesNeedRomaji) {
-                            isTranslating = true
-                            scope.launch {
-                                try {
-                                    lyricsRepository.translateCurrentLyrics("id")
-                                } finally {
-                                    isTranslating = false
-                                }
-                            }
+                    onOpenSearch = { showSearchDialog = true },
+                    onToggleOffset = { showOffsetControls = !showOffsetControls },
+                    onPickLrc = { lrcPickerLauncher.launch("*/*") },
+                    onShareCard = { showShareCardSheet = true },
+                    onToggleFloating = {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(context)) {
+                            val intent = android.content.Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(intent)
+                            Toast.makeText(context, "Izinkan Kana Music tampil di atas aplikasi lain", Toast.LENGTH_LONG).show()
+                        } else {
+                            com.kana.lyrics.FloatingLyricsService.start(context)
+                            Toast.makeText(context, "Lirik mengambang diaktifkan", Toast.LENGTH_SHORT).show()
                         }
-                    }
-                },
-                onToggleTranslation = {
-                    val willShow = !showTranslation
-                    showTranslation = willShow
-                    if (willShow) {
-                        val state = lyricsState
-                        val linesNeedTranslation = (state as? LyricsUiState.Success)?.lyrics?.lines?.any { !it.translation.isNullOrBlank() } != true
-                        if (linesNeedTranslation) {
-                            isTranslating = true
-                            scope.launch {
-                                try {
-                                    val ok = lyricsRepository.translateCurrentLyrics("id")
-                                    if (!ok) {
-                                        Toast.makeText(context, "Koneksi internet diperlukan untuk menerjemahkan lirik baru", Toast.LENGTH_SHORT).show()
-                                    }
-                                } finally {
-                                    isTranslating = false
-                                }
-                            }
-                        }
-                    }
-                },
-                onPickLrc = { lrcPickerLauncher.launch("*/*") },
-                onShareCard = { showShareCardSheet = true },
-                onToggleFloating = {
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(context)) {
-                        val intent = android.content.Intent(
-                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            android.net.Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                        Toast.makeText(context, "Izinkan Kana Music tampil di atas aplikasi lain", Toast.LENGTH_LONG).show()
-                    } else {
-                        com.kana.lyrics.FloatingLyricsService.start(context)
-                        Toast.makeText(context, "Lirik mengambang diaktifkan", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            )
-
-            // Offset Calibration Bar (if toggled)
-            AnimatedVisibility(visible = showOffsetControls) {
-                OffsetCalibrationBar(
-                    currentOffsetMs = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L,
-                    onAdjustOffset = { delta -> lyricsRepository.adjustOffset(delta) },
-                    onResetOffset = {
-                        val currentOffset = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L
-                        lyricsRepository.adjustOffset(-currentOffset)
                     }
                 )
-            }
 
-            // 2. Lyrics Content Area (Haze Source for backdrop blur)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .hazeSource(state = lyricsHazeState)
-            ) {
-                when (val state = lyricsState) {
-                    is LyricsUiState.Loading -> {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 3.dp,
-                                modifier = Modifier.size(42.dp)
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Mencari lirik...",
-                                style = KanaTheme.typography.body,
-                                color = Color.White.copy(alpha = 0.8f)
-                            )
+                // Offset Calibration Bar (if toggled)
+                AnimatedVisibility(visible = showOffsetControls) {
+                    OffsetCalibrationBar(
+                        currentOffsetMs = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L,
+                        onAdjustOffset = { delta -> lyricsRepository.adjustOffset(delta) },
+                        onResetOffset = {
+                            val currentOffset = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L
+                            lyricsRepository.adjustOffset(-currentOffset)
                         }
-                    }
+                    )
+                }
 
-                    is LyricsUiState.Success -> {
-                        val data = state.lyrics
-                        if (data.isSynced && data.lines.isNotEmpty()) {
-                            SyncedLyricsList(
-                                lines = data.lines,
-                                currentPositionMs = playerUiState.currentPositionMs,
-                                timeOffsetMs = data.timeOffsetMs,
-                                showRomaji = showRomaji,
-                                showTranslation = showTranslation,
-                                onSeekTo = onSeekTo
-                            )
-                        } else {
-                            PlainLyricsView(
-                                plainLyrics = data.plainLyrics ?: "Lirik tidak memiliki sinkronisasi waktu.",
-                                translatedPlain = data.plainLyrics?.let { if (showTranslation) it else null },
-                                showRomaji = showRomaji,
-                                showTranslation = showTranslation,
-                                onSearchSynced = { showSearchDialog = true },
-                                onPickLrc = { lrcPickerLauncher.launch("*/*") }
-                            )
-                        }
-                    }
-
-                    is LyricsUiState.NoSong -> {
-                        NoSongView(
-                            onClose = performDismiss
-                        )
-                    }
-
-                    is LyricsUiState.Error, is LyricsUiState.Idle -> {
-                        NoLyricsView(
-                            errorMessage = (lyricsState as? LyricsUiState.Error)?.message,
-                            onSearchManually = { showSearchDialog = true },
-                            onPickLrc = { lrcPickerLauncher.launch("*/*") },
-                            onRetry = {
-                                scope.launch {
-                                    lyricsRepository.loadLyricsForSong(
-                                        song = song,
-                                        title = playerUiState.currentItemTitle,
-                                        artist = playerUiState.currentItemArtist,
-                                        durationMs = playerUiState.durationMs,
-                                        forceRefresh = true
-                                    )
-                                }
+                // 2. Lyrics Content Area (Haze Source for backdrop blur)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .hazeSource(state = lyricsHazeState)
+                ) {
+                    when (val state = lyricsState) {
+                        is LyricsUiState.Loading -> {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.size(42.dp)
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    text = "Mencari lirik...",
+                                    style = KanaTheme.typography.body,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
                             }
-                        )
+                        }
+
+                        is LyricsUiState.Success -> {
+                            val data = state.lyrics
+                            if (data.isSynced && data.lines.isNotEmpty()) {
+                                SyncedLyricsList(
+                                    lines = data.lines,
+                                    currentPositionMs = playerUiState.currentPositionMs,
+                                    timeOffsetMs = data.timeOffsetMs,
+                                    showRomaji = showRomaji,
+                                    showTranslation = showTranslation,
+                                    onSeekTo = onSeekTo
+                                )
+                            } else {
+                                PlainLyricsView(
+                                    plainLyrics = data.plainLyrics ?: "Lirik tidak memiliki sinkronisasi waktu.",
+                                    translatedPlain = data.plainLyrics?.let { if (showTranslation) it else null },
+                                    showRomaji = showRomaji,
+                                    showTranslation = showTranslation,
+                                    onSearchSynced = { showSearchDialog = true },
+                                    onPickLrc = { lrcPickerLauncher.launch("*/*") }
+                                )
+                            }
+                        }
+
+                        is LyricsUiState.NoSong -> {
+                            NoSongView(
+                                onClose = performDismiss
+                            )
+                        }
+
+                        is LyricsUiState.Error, is LyricsUiState.Idle -> {
+                            NoLyricsView(
+                                errorMessage = (lyricsState as? LyricsUiState.Error)?.message,
+                                onSearchManually = { showSearchDialog = true },
+                                onPickLrc = { lrcPickerLauncher.launch("*/*") },
+                                onRetry = {
+                                    scope.launch {
+                                        lyricsRepository.loadLyricsForSong(
+                                            song = song,
+                                            title = playerUiState.currentItemTitle,
+                                            artist = playerUiState.currentItemArtist,
+                                            durationMs = playerUiState.durationMs,
+                                            forceRefresh = true
+                                        )
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
-            }
 
             // 3. Mini Transport Controls at the bottom with Frosted Glass Backdrop Blur
             LyricsBottomTransport(
@@ -624,29 +584,43 @@ fun LyricsScreen(
 private fun LyricsHeader(
     title: String,
     artist: String,
-    coverBitmap: Bitmap?,
     lyricsSource: LyricsSource,
-    showRomaji: Boolean = false,
-    showTranslation: Boolean = false,
-    isTranslating: Boolean = false,
     onClose: () -> Unit,
     onOpenSearch: () -> Unit,
     onToggleOffset: () -> Unit,
-    onToggleRomaji: () -> Unit = {},
-    onToggleTranslation: () -> Unit = {},
     onPickLrc: () -> Unit,
     onShareCard: () -> Unit = {},
     onToggleFloating: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showMoreMenu by remember { mutableStateOf(false) }
+
     Row(
         modifier = modifier
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Bagian Kiri: Mini Player Header (Tombol Tutup + Cover Album + Judul & Artis)
-        Row(
+        // Tombol Tutup (Panah bawah dengan background glass frosted circular)
+        IconButton(
+            onClick = onClose,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f))
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
+                contentDescription = "Tutup Lirik",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        // Info Judul Lagu & Artis (Tengah, bersih, elegan)
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .clickable(
@@ -654,247 +628,306 @@ private fun LyricsHeader(
                     indication = null,
                     onClick = onClose
                 ),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
+            Text(
+                text = title,
+                style = KanaTheme.typography.titleItem.copy(fontSize = 15.sp),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
-                    contentDescription = "Tutup Lirik",
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Mini Cover Art Album (Mirip mini player dengan sudut membulat & border tipis)
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black.copy(alpha = 0.40f))
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.20f),
-                        shape = RoundedCornerShape(8.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (coverBitmap != null && !coverBitmap.isRecycled) {
-                    Image(
-                        bitmap = coverBitmap.asImageBitmap(),
-                        contentDescription = "Cover Art",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                if (lyricsSource != LyricsSource.NONE) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(if (lyricsSource == LyricsSource.LRCLIB_SYNCED || lyricsSource == LyricsSource.LOCAL_LRC) KanaTheme.colors.accent else Color(0xFFFFB800))
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = lyricsSource.label,
+                        style = KanaTheme.typography.caption,
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = " · ${artist.ifBlank { "Kana Music" }}",
+                        style = KanaTheme.typography.caption,
+                        color = Color.White.copy(alpha = 0.60f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 } else {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_album),
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.5f),
-                        modifier = Modifier.size(20.dp)
+                    Text(
+                        text = artist.ifBlank { "Kana Music" },
+                        style = KanaTheme.typography.caption,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Info Judul Lagu & Artis (Rata kiri di ujung atas, ringkas & rapi)
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = title,
-                    style = KanaTheme.typography.titleItem,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (lyricsSource != LyricsSource.NONE) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(if (lyricsSource == LyricsSource.LRCLIB_SYNCED || lyricsSource == LyricsSource.LOCAL_LRC) KanaTheme.colors.accent else Color(0xFFFFB800))
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = lyricsSource.label,
-                            style = KanaTheme.typography.caption,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    } else {
-                        Text(
-                            text = artist.ifBlank { "Kana Music" },
-                            style = KanaTheme.typography.caption,
-                            color = Color.White.copy(alpha = 0.70f),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-        // Tombol Aksi di Kanan (.LRC lokal, Translate ID, Romajiあ/A, Offset±s, Cari Online)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End
-        ) {
-            // Pilih file .LRC lokal dari penyimpanan
+        // Tombol Menu Titik Tiga (Opsi Lanjutan Lirik)
+        Box {
             IconButton(
-                onClick = onPickLrc,
+                onClick = { showMoreMenu = true },
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
+                    .background(Color.White.copy(alpha = 0.12f))
             ) {
                 Icon(
-                    painter = painterResource(id = R.drawable.ic_folder),
-                    contentDescription = "Pilih File .LRC",
+                    painter = painterResource(id = R.drawable.ic_more_vert),
+                    contentDescription = "Menu Opsi Lirik",
                     tint = Color.White,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(2.dp))
-
-            // Terjemahan Otomatis Google (Bahasa Indonesia)
-            IconButton(
-                onClick = onToggleTranslation,
+            DropdownMenu(
+                expanded = showMoreMenu,
+                onDismissRequest = { showMoreMenu = false },
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(if (showTranslation) KanaTheme.colors.accent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.35f))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF20222C))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
             ) {
-                if (isTranslating) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(12.dp)
-                    )
-                } else {
-                    Text(
-                        text = "ID",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
-            // Cara Baca Romaji (あ/A)
-            IconButton(
-                onClick = onToggleRomaji,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(if (showRomaji) KanaTheme.colors.accent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.35f))
-            ) {
-                Text(
-                    text = "あ/A",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.5.sp
+                DropdownMenuItem(
+                    text = { Text("Cari Lirik Online", color = Color.White, fontSize = 13.5.sp) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_search), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        showMoreMenu = false
+                        onOpenSearch()
+                    }
                 )
-            }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
-            // Kalibrasi Offset Waktu
-            IconButton(
-                onClick = onToggleOffset,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
-            ) {
-                Text(
-                    text = "±s",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.5.sp
+                DropdownMenuItem(
+                    text = { Text("Pilih File .LRC Lokal", color = Color.White, fontSize = 13.5.sp) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_folder), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        showMoreMenu = false
+                        onPickLrc()
+                    }
                 )
-            }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
-            // Cari Lirik Online
-            IconButton(
-                onClick = onOpenSearch,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_search),
-                    contentDescription = "Cari Lirik Online",
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp)
+                DropdownMenuItem(
+                    text = { Text("Kalibrasi Waktu (Offset ±s)", color = Color.White, fontSize = 13.5.sp) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_sync), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        showMoreMenu = false
+                        onToggleOffset()
+                    }
                 )
-            }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
-            // Lirik Mengambang (Floating Overlay)
-            IconButton(
-                onClick = onToggleFloating,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_fullscreen),
-                    contentDescription = "Lirik Mengambang",
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp)
+                DropdownMenuItem(
+                    text = { Text("Bagikan Kartu Lirik", color = Color.White, fontSize = 13.5.sp) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_share), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        showMoreMenu = false
+                        onShareCard()
+                    }
                 )
-            }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
-            // Bagikan Kartu Lirik
-            IconButton(
-                onClick = onShareCard,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_share),
-                    contentDescription = "Bagikan Kartu Lirik",
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp)
+                DropdownMenuItem(
+                    text = { Text("Lirik Mengambang", color = Color.White, fontSize = 13.5.sp) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_fullscreen), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        showMoreMenu = false
+                        onToggleFloating()
+                    }
                 )
             }
         }
     }
+}
+
+/**
+ * Tombol kapsul melayang cerdas (NetEase style) untuk beralih mode Romaji dan Terjemahan.
+ * Tombol Romaji otomatis disembunyikan jika lirik hanya mengandung aksara alfabet/Latin (lagu Barat/Indo).
+ */
+@Composable
+private fun LyricsFloatingLanguagePills(
+    hasNonLatinLyrics: Boolean,
+    showRomaji: Boolean,
+    showTranslation: Boolean,
+    isTranslating: Boolean,
+    onToggleRomaji: () -> Unit,
+    onToggleTranslation: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isKawaii = KanaTheme.isKawaiiPop
+    Row(
+        modifier = modifier
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 1. Tombol Romaji (Hanya jika lagu mengandung aksara Jepang / CJK)
+        if (hasNonLatinLyrics) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(
+                        if (showRomaji) {
+                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else KanaTheme.colors.accent
+                        } else {
+                            if (isKawaii) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f)
+                        }
+                    )
+                    .border(
+                        1.dp,
+                        if (showRomaji) {
+                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else KanaTheme.colors.accent
+                        } else {
+                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.22f)
+                        },
+                        RoundedCornerShape(100.dp)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleRomaji
+                    )
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "あ",
+                        color = if (showRomaji) {
+                            if (isKawaii) Color.White else Color.Black
+                        } else {
+                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Romaji",
+                        color = if (showRomaji) {
+                            if (isKawaii) Color.White else Color.Black
+                        } else {
+                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White.copy(alpha = 0.85f)
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
+        // 2. Tombol Terjemahan (ID)
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(100.dp))
+                .background(
+                    if (showTranslation) {
+                        if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else KanaTheme.colors.accent
+                    } else {
+                        if (isKawaii) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f)
+                    }
+                )
+                .border(
+                    1.dp,
+                    if (showTranslation) {
+                        if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else KanaTheme.colors.accent
+                    } else {
+                        if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.22f)
+                    },
+                    RoundedCornerShape(100.dp)
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onToggleTranslation
+                )
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isTranslating) {
+                    CircularProgressIndicator(
+                        color = if (showTranslation) {
+                            if (isKawaii) Color.White else Color.Black
+                        } else {
+                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
+                        },
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(11.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                } else {
+                    Text(
+                        text = "译",
+                        color = if (showTranslation) {
+                            if (isKawaii) Color.White else Color.Black
+                        } else {
+                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                }
+                Text(
+                    text = "Arti ID",
+                    color = if (showTranslation) {
+                        if (isKawaii) Color.White else Color.Black
+                    } else {
+                        if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White.copy(alpha = 0.85f)
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.5.sp
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Deteksi apakah teks lirik mengandung aksara non-Latin (Kanji, Hiragana, Katakana, Hangeul).
+ */
+private fun containsCjkOrJapanese(text: String): Boolean {
+    for (i in text.indices) {
+        val codePoint = text.codePointAt(i)
+        val block = Character.UnicodeBlock.of(codePoint)
+        if (block == Character.UnicodeBlock.HIRAGANA ||
+            block == Character.UnicodeBlock.KATAKANA ||
+            block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS ||
+            block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS ||
+            block == Character.UnicodeBlock.KATAKANA_PHONETIC_EXTENSIONS ||
+            block == Character.UnicodeBlock.HANGUL_SYLLABLES ||
+            block == Character.UnicodeBlock.HANGUL_JAMO
+        ) {
+            return true
+        }
+    }
+    return false
 }
 
 @Composable
@@ -1071,7 +1104,7 @@ private fun SyncedLyricsList(
                         .graphicsLayer {
                             scaleX = lineScale
                             scaleY = lineScale
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                            transformOrigin = TransformOrigin(0.5f, 0.5f)
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
