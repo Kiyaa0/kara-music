@@ -13,6 +13,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -1150,16 +1151,30 @@ private fun SyncedLyricsList(
 
                 // Smooth color transition
                 val textColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.35f),
-                    animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.90f),
+                    animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
                     label = "LyricsTextColor"
                 )
 
-                // Smooth scale transition without layout shifting
+                // Smooth scale transition without layout shifting (Apple Music / NetEase style)
                 val lineScale by animateFloatAsState(
                     targetValue = if (isActive) 1.05f else 0.96f,
-                    animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
                     label = "LyricsLineScale"
+                )
+
+                // Apple Music depth-of-field soft blur on inactive lines
+                val blurRadius by animateDpAsState(
+                    targetValue = if (isActive) 0.dp else 1.2.dp,
+                    animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+                    label = "LyricsLineBlur"
+                )
+
+                // Smooth GPU opacity transition
+                val lineAlpha by animateFloatAsState(
+                    targetValue = if (isActive) 1f else 0.35f,
+                    animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+                    label = "LyricsLineAlpha"
                 )
 
                 Box(
@@ -1169,8 +1184,10 @@ private fun SyncedLyricsList(
                         .graphicsLayer {
                             scaleX = lineScale
                             scaleY = lineScale
+                            alpha = lineAlpha
                             transformOrigin = TransformOrigin(0.5f, 0.5f)
                         }
+                        .blur(blurRadius)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -1186,11 +1203,11 @@ private fun SyncedLyricsList(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // 1. Teks Asli (Lirik Utama) - Selalu di tengah, bold Spotify style, ukuran stabil tanpa layout jump
+                        // 1. Teks Asli (Lirik Utama) - Selalu di tengah, bold modern typography
                         Text(
                             text = item.text.ifBlank { "..." },
                             color = if (isKawaii) {
-                                if (isActive) com.kana.ui.theme.KawaiiColors.Navy else com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.40f)
+                                if (isActive) com.kana.ui.theme.KawaiiColors.Navy else com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.70f)
                             } else textColor,
                             fontSize = 24.sp,
                             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
@@ -1208,14 +1225,14 @@ private fun SyncedLyricsList(
                             if (romaji.isNotBlank() && romaji != item.text) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 val romajiColor by animateColorAsState(
-                                    targetValue = if (isActive) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f),
-                                    animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                                    targetValue = if (isActive) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.70f),
+                                    animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
                                     label = "RomajiColor"
                                 )
                                 Text(
                                     text = romaji,
                                     color = if (isKawaii) {
-                                        if (isActive) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.85f) else com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.35f)
+                                        if (isActive) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.90f) else com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.65f)
                                     } else romajiColor,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
@@ -1230,14 +1247,14 @@ private fun SyncedLyricsList(
                         if (showTranslation && !item.translation.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             val translationColor by animateColorAsState(
-                                targetValue = if (isActive) KanaTheme.colors.accent else Color.White.copy(alpha = 0.28f),
-                                animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                                targetValue = if (isActive) KanaTheme.colors.accent else Color.White.copy(alpha = 0.75f),
+                                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
                                 label = "TranslationColor"
                             )
                             Text(
                                 text = item.translation,
                                 color = if (isKawaii) {
-                                    if (isActive) com.kana.ui.theme.KawaiiColors.Pink else com.kana.ui.theme.KawaiiColors.Pink.copy(alpha = 0.45f)
+                                    if (isActive) com.kana.ui.theme.KawaiiColors.Pink else com.kana.ui.theme.KawaiiColors.Pink.copy(alpha = 0.70f)
                                 } else translationColor,
                                 fontSize = 14.sp,
                                 fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
