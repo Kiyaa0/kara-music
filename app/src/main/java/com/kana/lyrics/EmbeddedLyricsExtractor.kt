@@ -10,6 +10,14 @@ import java.nio.charset.StandardCharsets
 
 object EmbeddedLyricsExtractor {
 
+    private val VORBIS_LYRICS_KEYS = setOf(
+        "LYRICS",
+        "UNSYNCEDLYRICS",
+        "SYNCEDLYRICS",
+        "UNSYNCED LYRICS",
+        "DESCRIPTION",
+    )
+
     /**
      * Mengambil lirik tertanam dari media audio (URI atau File).
      */
@@ -89,9 +97,13 @@ object EmbeddedLyricsExtractor {
                 header[0] == 'f'.code.toByte() && header[1] == 'L'.code.toByte() && header[2] == 'a'.code.toByte() && header[3] == 'C'.code.toByte() -> {
                     extractFromFlac(buffered)
                 }
-                // MP4 / M4A (contains "ftyp" or atom structure)
+                // Ogg ("OggS") - Vorbis / Opus
+                header[0] == 'O'.code.toByte() && header[1] == 'g'.code.toByte() && header[2] == 'g'.code.toByte() && header[3] == 'S'.code.toByte() -> {
+                    extractFromOgg(buffered)
+                }
+                // MP4 / M4A / AAC (ftyp, moov, dll)
                 else -> {
-                    extractFromMp4OrGeneric(buffered)
+                    extractFromMp4(buffered) ?: extractFromMp4OrGeneric(buffered)
                 }
             }
         } catch (_: Exception) {
@@ -382,6 +394,76 @@ object EmbeddedLyricsExtractor {
         return null
     }
 
+    // =========================================================================
+    // OGG Parser (Vorbis & Opus)
+    // =========================================================================
+
+    private fun extractFromOgg(stream: InputStream): String? {
+        try {
+            // Read up to first 10 Ogg pages to find the VorbisComment packet
+            var pageIndex = 0
+            while (pageIndex < 10) {
+                val pageHeader = ByteArray(27)
+                if (!readFully(stream, pageHeader)) break
+
+                // Validate OggS
+                if (pageHeader[0] != 'O'.code.toByte() ||
+                    pageHeader[1] != 'g'.code.toByte() ||
+                    pageHeader[2] != 'g'.code.toByte() ||
+                    pageHeader[3] != 'S'.code.toByte()
+                ) break
+
+                val numSegments = pageHeader[26].toInt() and 0xFF
+                val segmentTable = ByteArray(numSegments)
+                if (!readFully(stream, segmentTable)) break
+
+                var payloadSize = 0
+                for (s in segmentTable) {
+                    payloadSize += (s.toInt() and 0xFF)
+                }
+
+                if (payloadSize > 0) {
+                    val pagePayload = ByteArray(payloadSize)
+                    if (!readFully(stream, pagePayload)) break
+
+                    // Vorbis Comment in Ogg Vorbis starts with "\u0003vorbis" (7 bytes)
+                    if (payloadSize > 7 && pagePayload[0] == 3.toByte() &&
+                        pagePayload[1] == 'v'.code.toByte() &&
+                        pagePayload[2] == 'o'.code.toByte() &&
+                        pagePayload[3] == 'r'.code.toByte() &&
+                        pagePayload[4] == 'b'.code.toByte() &&
+                        pagePayload[5] == 'i'.code.toByte() &&
+                        pagePayload[6] == 's'.code.toByte()
+                    ) {
+                        val commentData = ByteArray(payloadSize - 7)
+                        System.arraycopy(pagePayload, 7, commentData, 0, commentData.size)
+                        val res = parseVorbisComment(commentData)
+                        if (!res.isNullOrBlank()) return res
+                    }
+
+                    // Vorbis Comment in Ogg Opus starts with "OpusTags" (8 bytes)
+                    if (payloadSize > 8 &&
+                        pagePayload[0] == 'O'.code.toByte() &&
+                        pagePayload[1] == 'p'.code.toByte() &&
+                        pagePayload[2] == 'u'.code.toByte() &&
+                        pagePayload[3] == 's'.code.toByte() &&
+                        pagePayload[4] == 'T'.code.toByte() &&
+                        pagePayload[5] == 'a'.code.toByte() &&
+                        pagePayload[6] == 'g'.code.toByte() &&
+                        pagePayload[7] == 's'.code.toByte()
+                    ) {
+                        val commentData = ByteArray(payloadSize - 8)
+                        System.arraycopy(pagePayload, 8, commentData, 0, commentData.size)
+                        val res = parseVorbisComment(commentData)
+                        if (!res.isNullOrBlank()) return res
+                    }
+                }
+                pageIndex++
+            }
+        } catch (_: Exception) {}
+        return null
+    }
+
     private fun parseVorbisComment(data: ByteArray): String? {
         try {
             if (data.size < 8) return null
@@ -405,7 +487,7 @@ object EmbeddedLyricsExtractor {
                 val eqIdx = comment.indexOf('=')
                 if (eqIdx > 0) {
                     val key = comment.substring(0, eqIdx).uppercase()
-                    if (key == "LYRICS" || key == "UNSYNCEDLYRICS" || key == "DESCRIPTION") {
+                    if (key in VORBIS_LYRICS_KEYS) {
                         val value = comment.substring(eqIdx + 1).trim()
                         if (value.isNotBlank()) return value
                     }
@@ -416,12 +498,92 @@ object EmbeddedLyricsExtractor {
     }
 
     // =========================================================================
-    // MP4 / Generic Parser
+    // MP4 / M4A Parser
     // =========================================================================
+
+    private fun extractFromMp4(stream: InputStream): String? {
+        try {
+            val header = ByteArray(8)
+            while (readFully(stream, header)) {
+                val atomSize = readInt32BE(header, 0).toLong() and 0xFFFFFFFFL
+                val atomType = String(header, 4, 4, StandardCharsets.ISO_8859_1)
+
+                if (atomSize < 8) break
+
+                val bodySize = atomSize - 8
+
+                when (atomType) {
+                    "moov", "udta", "ilst", "©lyr", "----" -> {
+                        // Recursively or sequentially parse sub-atoms within this container
+                        val containerData = ByteArray(bodySize.toInt().coerceAtMost(524288))
+                        if (readFully(stream, containerData, 0, containerData.size)) {
+                            val res = findLyricsInMp4Container(containerData, 0, containerData.size)
+                            if (!res.isNullOrBlank()) return res
+                            val left = bodySize - containerData.size
+                            if (left > 0) skipFully(stream, left)
+                        } else {
+                            break
+                        }
+                    }
+                    "meta" -> {
+                        // meta has 4 bytes flags (0) before child atoms
+                        val containerData = ByteArray(bodySize.toInt().coerceAtMost(524288))
+                        if (readFully(stream, containerData, 0, containerData.size)) {
+                            val res = findLyricsInMp4Container(containerData, 4, containerData.size - 4)
+                            if (!res.isNullOrBlank()) return res
+                            val left = bodySize - containerData.size
+                            if (left > 0) skipFully(stream, left)
+                        } else {
+                            break
+                        }
+                    }
+                    else -> {
+                        // Efficiently skip bulk audio or non-metadata atoms (e.g. mdat, free)
+                        if (!skipFully(stream, bodySize)) break
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return null
+    }
+
+    private fun findLyricsInMp4Container(data: ByteArray, startOffset: Int, length: Int): String? {
+        var offset = startOffset
+        val end = startOffset + length
+
+        while (offset + 8 <= end) {
+            val atomSize = readInt32BE(data, offset)
+            val atomType = String(data, offset + 4, 4, StandardCharsets.ISO_8859_1)
+
+            if (atomSize < 8 || offset + atomSize > end) break
+
+            when (atomType) {
+                "udta", "ilst", "©lyr" -> {
+                    val found = findLyricsInMp4Container(data, offset + 8, atomSize - 8)
+                    if (!found.isNullOrBlank()) return found
+                }
+                "meta" -> {
+                    if (atomSize >= 12) {
+                        val found = findLyricsInMp4Container(data, offset + 12, atomSize - 12)
+                        if (!found.isNullOrBlank()) return found
+                    }
+                }
+                "data" -> {
+                    // [4B size][4B "data"][4B type/flags][4B locale][content...]
+                    if (atomSize > 16) {
+                        val text = String(data, offset + 16, atomSize - 16, StandardCharsets.UTF_8).trim()
+                        if (text.isNotBlank()) return text
+                    }
+                }
+            }
+            offset += atomSize
+        }
+        return null
+    }
 
     private fun extractFromMp4OrGeneric(stream: InputStream): String? {
         try {
-            val buffer = ByteArray(262144)
+            val buffer = ByteArray(65536)
             var totalRead = 0
             while (totalRead < buffer.size) {
                 val r = stream.read(buffer, totalRead, buffer.size - totalRead)
@@ -443,10 +605,7 @@ object EmbeddedLyricsExtractor {
                             buffer[dataOffset + 6] == 't'.code.toByte() &&
                             buffer[dataOffset + 7] == 'a'.code.toByte()
                         ) {
-                            val dataSize = ((buffer[dataOffset].toInt() and 0xFF) shl 24) or
-                                           ((buffer[dataOffset + 1].toInt() and 0xFF) shl 16) or
-                                           ((buffer[dataOffset + 2].toInt() and 0xFF) shl 8) or
-                                           (buffer[dataOffset + 3].toInt() and 0xFF)
+                            val dataSize = readInt32BE(buffer, dataOffset)
                             val textStart = dataOffset + 16
                             val textLen = (dataSize - 16).coerceAtMost(totalRead - textStart)
                             if (textLen > 0) {
