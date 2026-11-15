@@ -130,6 +130,12 @@ class PlaybackService : MediaLibraryService() {
                     Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> {
                         Log.d("Kana", "Playback reached end of media item")
                     }
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> {
+                        Log.d("Kana", "Playback playWhenReady changed remotely")
+                    }
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG -> {
+                        Log.d("Kana", "Playback playWhenReady suppressed too long")
+                    }
                 }
             }
 

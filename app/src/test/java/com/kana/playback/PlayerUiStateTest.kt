@@ -103,4 +103,30 @@ class PlayerUiStateTest {
         assertTrue("Playback must not be paused when jumping duration", seekState.isPlaying)
         assertEquals(55_000L, seekState.currentPositionMs)
     }
+
+    @Test
+    fun abLoopState_togglesAndClearsCorrectly() {
+        val initial = PlayerUiState()
+        assertFalse(initial.isAbLoopActive)
+        assertNull(initial.abLoopPointA)
+        assertNull(initial.abLoopPointB)
+
+        val loopActive = initial.copy(
+            isAbLoopActive = true,
+            abLoopPointA = 10_000L,
+            abLoopPointB = 25_000L
+        )
+        assertTrue(loopActive.isAbLoopActive)
+        assertEquals(10_000L, loopActive.abLoopPointA)
+        assertEquals(25_000L, loopActive.abLoopPointB)
+
+        val cleared = loopActive.copy(
+            isAbLoopActive = false,
+            abLoopPointA = null,
+            abLoopPointB = null
+        )
+        assertFalse(cleared.isAbLoopActive)
+        assertNull(cleared.abLoopPointA)
+        assertNull(cleared.abLoopPointB)
+    }
 }

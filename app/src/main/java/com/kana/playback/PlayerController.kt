@@ -603,9 +603,9 @@ class PlayerController(
             return
         }
         _currentQueue.update { it + song }
-        originalSongs = originalSongs + song
+        originalSongs += song
         val mediaItem = toMediaItem(song)
-        originalQueue = originalQueue + mediaItem
+        originalQueue += mediaItem
         controller.addMediaItem(mediaItem)
         updateUiState(controller)
     }
@@ -991,7 +991,7 @@ class PlayerController(
             )
         }
         val controller = mediaController ?: return
-        if (controller.currentPosition >= pos || controller.currentPosition < a) {
+        if (controller.currentPosition !in a until pos) {
             seekTo(a)
         }
     }
