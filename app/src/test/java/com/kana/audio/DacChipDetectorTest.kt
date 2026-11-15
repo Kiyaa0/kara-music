@@ -103,6 +103,17 @@ class DacChipDetectorTest {
     }
 
     @Test
+    fun detectChip_qudelix5k_identifiesDualEs9218p() {
+        val info = DacChipDetector.detectChip(
+            productName = "Qudelix-5K",
+            manufacturer = "Qudelix, Inc."
+        )
+        assertNotNull(info)
+        assertEquals("Dual ESS Sabre ES9218P + Custom 64-Bit DSP", info?.chipName)
+        assertEquals(DacType.BLUETOOTH_DAC, info?.dacType)
+    }
+
+    @Test
     fun detectChip_genericUnknownDevice_returnsNullGracefully() {
         val info = DacChipDetector.detectChip(
             productName = "Generic USB Mouse",

@@ -825,7 +825,7 @@ object DacChipDetector {
             )
 
             // ==================== QUDELIX ====================
-            upper.contains("QUDELIX") || upper.contains("5K") && upper.contains("DAC") -> DacChipInfo(
+            upper.contains("QUDELIX") || (upper.contains("5K") && upper.contains("DAC")) -> DacChipInfo(
                 chipName = "Dual ESS Sabre ES9218P + Custom 64-Bit DSP",
                 architecture = "32-bit / 384 kHz QUAD DAC+™ with PEQ",
                 brand = "Qudelix / ESS Sabre",
