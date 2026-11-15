@@ -221,11 +221,7 @@ class MediaStoreRepository(private val context: Context) {
             val existingById = _songs.value.associateBy { it.id }
             val existingByUri = _songs.value.associateBy { it.mediaUri.toString() }
 
-            val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-            } else {
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            }
+            val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
             val projectionList = mutableListOf(
                 MediaStore.Audio.Media._ID,
@@ -235,11 +231,9 @@ class MediaStoreRepository(private val context: Context) {
                 MediaStore.Audio.Media.ALBUM_ID,
                 MediaStore.Audio.Media.DURATION,
                 MediaStore.Audio.Media.DATA,
-                MediaStore.Audio.Media.YEAR
+                MediaStore.Audio.Media.YEAR,
+                MediaStore.Audio.Media.RELATIVE_PATH
             )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                projectionList.add(MediaStore.Audio.Media.RELATIVE_PATH)
-            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 projectionList.add(MediaStore.Audio.Media.GENRE)
             }
@@ -260,9 +254,7 @@ class MediaStoreRepository(private val context: Context) {
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val dataIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                 val yearIdx = cursor.getColumnIndex(MediaStore.Audio.Media.YEAR)
-                val pathIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
-                } else -1
+                val pathIdx = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
                 val genreIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
                 } else -1
