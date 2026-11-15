@@ -174,6 +174,28 @@ class EmbeddedLyricsExtractorTest {
     }
 
     @Test
+    fun extractLyrics_id3v23_whenBothUsltAndSyltPresent_prefersSyltSyncedLyrics() {
+        val usltData = createUsltPayload(3, "eng", "", "Unsynced plain lyrics")
+
+        val syltPayload = mutableListOf<Byte>()
+        syltPayload.add(3) // UTF-8
+        syltPayload.addAll("eng".toByteArray(StandardCharsets.ISO_8859_1).toList())
+        syltPayload.add(2) // Time format: 2 = milliseconds
+        syltPayload.add(1) // Content type: 1 = lyrics
+        syltPayload.add(0) // Empty descriptor null terminator
+        // Entry: "Synced Line 1" at 5000ms ([00:05.00]Synced Line 1)
+        syltPayload.addAll("Synced Line 1".toByteArray(StandardCharsets.UTF_8).toList())
+        syltPayload.add(0)
+        syltPayload.add(0); syltPayload.add(0); syltPayload.add(0x13.toByte()); syltPayload.add(0x88.toByte())
+
+        // Tag contains USLT first, then SYLT
+        val id3 = createId3v23Tag(listOf("USLT" to usltData, "SYLT" to syltPayload.toByteArray()))
+        val result = EmbeddedLyricsExtractor.extractLyrics(ByteArrayInputStream(id3))
+
+        assertTrue("Expected SYLT synced lyrics with timestamp, but got: $result", result?.contains("[00:05.00]Synced Line 1") == true)
+    }
+
+    @Test
     fun extractLyrics_flac_vorbisComment_syncedLyrics() {
         val flacData = createFlacWithVorbisComment(listOf("SYNCEDLYRICS" to "[00:01.00]Flac synced lyric"))
         val result = EmbeddedLyricsExtractor.extractLyrics(ByteArrayInputStream(flacData))
