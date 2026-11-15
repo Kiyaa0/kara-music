@@ -96,6 +96,7 @@ fun NowPlayingScreen(
     onSeekTo: (Long) -> Unit = {},
     onShuffleToggle: () -> Unit = {},
     onRepeatToggle: () -> Unit = {},
+    onToggleAbLoop: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
     onOpenOutput: () -> Unit = {},
     onOpenSongInfo: () -> Unit = {},
@@ -819,7 +820,10 @@ fun NowPlayingScreen(
                     NowPlayingScrubber(
                         currentPositionMs = playerUiState.currentPositionMs,
                         durationMs = playerUiState.durationMs,
+                        abLoopPointA = playerUiState.abLoopPointA,
+                        abLoopPointB = playerUiState.abLoopPointB,
                         onSeekTo = onSeekTo,
+                        onToggleAbLoop = onToggleAbLoop,
                         isGlassEnabled = isGlassEnabled,
                         isLight = isLight,
                         animatedSongAccent = animatedSongAccent
@@ -839,6 +843,7 @@ fun NowPlayingScreen(
                         onPrevious = onPrevious,
                         onShuffleToggle = onShuffleToggle,
                         onRepeatToggle = onRepeatToggle,
+                        onToggleAbLoop = onToggleAbLoop,
                         isGlassEnabled = isGlassEnabled,
                         isLight = isLight,
                         animatedSongAccent = animatedSongAccent

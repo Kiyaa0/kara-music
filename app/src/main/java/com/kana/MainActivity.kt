@@ -919,6 +919,7 @@ class MainActivity : ComponentActivity() {
                             onSeekTo = { pos -> playerController.seekTo(pos) },
                             onShuffleToggle = { playerController.toggleShuffle() },
                             onRepeatToggle = { playerController.toggleRepeat() },
+                            onToggleAbLoop = { playerController.toggleAbLoop() },
                             onOpenQueue = { showQueue = true },
                             onOpenOutput = { showOutput = true },
                             onOpenSongInfo = { showSongInfo = true },

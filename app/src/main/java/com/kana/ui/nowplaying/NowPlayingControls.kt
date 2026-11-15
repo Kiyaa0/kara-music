@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -233,6 +234,9 @@ fun NowPlayingScrubber(
     currentPositionMs: Long,
     durationMs: Long,
     onSeekTo: (Long) -> Unit,
+    abLoopPointA: Long? = null,
+    abLoopPointB: Long? = null,
+    onToggleAbLoop: () -> Unit = {},
     isGlassEnabled: Boolean,
     isLight: Boolean,
     animatedSongAccent: Color,
@@ -278,6 +282,28 @@ fun NowPlayingScrubber(
                     if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
                 } else KanaTheme.colors.onSurfaceVariant
             )
+
+            if (abLoopPointA != null) {
+                val aStr = TimeFormat.formatMs(abLoopPointA)
+                val bStr = if (abLoopPointB != null) TimeFormat.formatMs(abLoopPointB) else "..."
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(animatedSongAccent.copy(alpha = 0.18f))
+                        .clickable(onClick = onToggleAbLoop)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "Loop A-B ($aStr - $bStr)",
+                        style = KanaTheme.typography.caption.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = animatedSongAccent
+                    )
+                }
+            }
+
             val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
             Text(
                 text = TimeFormat.formatMsRemaining(remainingMs),
@@ -301,6 +327,7 @@ fun NowPlayingTransportControls(
     onPrevious: (force: Boolean) -> Unit,
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
+    onToggleAbLoop: () -> Unit = {},
     isGlassEnabled: Boolean,
     isLight: Boolean,
     animatedSongAccent: Color,
@@ -497,13 +524,13 @@ fun NowPlayingTransportControls(
         // Repeat
         val isRepeatActive = playerUiState.repeatMode != 0
         val isRepeatOne = playerUiState.repeatMode == 1
-        IconButton(
-            onClick = onRepeatToggle,
+        val isAbActive = playerUiState.isAbLoopActive || playerUiState.abLoopPointA != null
+        Box(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
                 .then(
-                    if (isGlassEnabled && isRepeatActive) {
+                    if (isGlassEnabled && (isRepeatActive || isAbActive)) {
                         Modifier.border(
                             1.dp,
                             Brush.verticalGradient(
@@ -517,7 +544,7 @@ fun NowPlayingTransportControls(
                     } else Modifier
                 )
                 .background(
-                    if (isRepeatActive) {
+                    if (isRepeatActive || isAbActive) {
                         if (isGlassEnabled) {
                             Brush.verticalGradient(
                                 listOf(
@@ -530,13 +557,18 @@ fun NowPlayingTransportControls(
                         }
                     } else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
                 )
+                .combinedClickable(
+                    onClick = onRepeatToggle,
+                    onLongClick = onToggleAbLoop
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(
                     id = if (isRepeatOne) R.drawable.ic_repeat_one else R.drawable.ic_repeat
                 ),
-                contentDescription = "Repeat",
-                tint = if (isRepeatActive) animatedSongAccent else shuffleRepeatInactiveTint,
+                contentDescription = "Repeat (Tahan untuk Loop A-B)",
+                tint = if (isRepeatActive || isAbActive) animatedSongAccent else shuffleRepeatInactiveTint,
                 modifier = Modifier.size(22.dp)
             )
         }
