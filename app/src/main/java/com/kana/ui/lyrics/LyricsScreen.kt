@@ -410,7 +410,7 @@ fun LyricsScreen(
                     onPickLrc = { lrcPickerLauncher.launch("*/*") },
                     onShareCard = { showShareCardSheet = true },
                     onToggleFloating = {
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(context)) {
+                        if (!android.provider.Settings.canDrawOverlays(context)) {
                             val intent = android.content.Intent(
                                 android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                 android.net.Uri.parse("package:${context.packageName}")
@@ -979,7 +979,8 @@ private fun LyricsFloatingLanguagePills(
  * Deteksi apakah teks lirik mengandung aksara non-Latin (Kanji, Hiragana, Katakana, Hangeul).
  */
 private fun containsCjkOrJapanese(text: String): Boolean {
-    for (i in text.indices) {
+    var i = 0
+    while (i < text.length) {
         val codePoint = text.codePointAt(i)
         val block = Character.UnicodeBlock.of(codePoint)
         if (block == Character.UnicodeBlock.HIRAGANA ||
@@ -992,6 +993,7 @@ private fun containsCjkOrJapanese(text: String): Boolean {
         ) {
             return true
         }
+        i += Character.charCount(codePoint)
     }
     return false
 }
@@ -1187,7 +1189,7 @@ private fun SyncedLyricsList(
                             alpha = lineAlpha
                             transformOrigin = TransformOrigin(0.5f, 0.5f)
                         }
-                        .blur(blurRadius)
+                        .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
