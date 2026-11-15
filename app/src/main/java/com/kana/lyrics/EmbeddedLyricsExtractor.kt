@@ -168,23 +168,11 @@ object EmbeddedLyricsExtractor {
                     readInt32BE(frameHeader, 4)
                 }
 
-                if (frameSize <= 0 || frameSize > bytesRemaining) {
+                if (frameSize !in 1..bytesRemaining) {
                     break
                 }
 
                 when (frameId) {
-                    "USLT", "ULT" -> {
-                        val frameData = ByteArray(frameSize)
-                        if (readFully(stream, frameData)) {
-                            bytesRemaining -= frameSize
-                            val parsed = parseUsltPayload(frameData)
-                            if (!parsed.isNullOrBlank()) {
-                                return parsed
-                            }
-                        } else {
-                            break
-                        }
-                    }
                     "SYLT", "SLT" -> {
                         val frameData = ByteArray(frameSize)
                         if (readFully(stream, frameData)) {
@@ -192,6 +180,18 @@ object EmbeddedLyricsExtractor {
                             val parsed = parseSyltPayload(frameData)
                             if (!parsed.isNullOrBlank()) {
                                 return parsed
+                            }
+                        } else {
+                            break
+                        }
+                    }
+                    "USLT", "ULT" -> {
+                        val frameData = ByteArray(frameSize)
+                        if (readFully(stream, frameData)) {
+                            bytesRemaining -= frameSize
+                            val parsed = parseUsltPayload(frameData)
+                            if (!parsed.isNullOrBlank() && fallbackLyrics == null) {
+                                fallbackLyrics = parsed
                             }
                         } else {
                             break
@@ -475,8 +475,9 @@ object EmbeddedLyricsExtractor {
             val userCommentCount = readInt32LE(data, offset)
             offset += 4
 
-            for (commentIndex in 0 until userCommentCount) {
-                if (offset + 4 > data.size) break
+            var commentsRead = 0
+            while (commentsRead < userCommentCount && offset + 4 <= data.size) {
+                commentsRead++
                 val commentLen = readInt32LE(data, offset)
                 offset += 4
                 if (commentLen < 0 || offset + commentLen > data.size) break
@@ -658,16 +659,16 @@ object EmbeddedLyricsExtractor {
 
         while (i < end) {
             val b = bytes[i].toInt() and 0xFF
-            when {
-                b in 0x00..0x7F -> i++
-                b in 0xC2..0xDF -> {
+            when (b) {
+                in 0x00..0x7F -> i++
+                in 0xC2..0xDF -> {
                     if (i + 1 >= end) return false
                     val b2 = bytes[i + 1].toInt() and 0xFF
                     if (b2 !in 0x80..0xBF) return false
                     hasMultibyte = true
                     i += 2
                 }
-                b in 0xE0..0xEF -> {
+                in 0xE0..0xEF -> {
                     if (i + 2 >= end) return false
                     val b2 = bytes[i + 1].toInt() and 0xFF
                     val b3 = bytes[i + 2].toInt() and 0xFF
@@ -677,7 +678,7 @@ object EmbeddedLyricsExtractor {
                     hasMultibyte = true
                     i += 3
                 }
-                b in 0xF0..0xF4 -> {
+                in 0xF0..0xF4 -> {
                     if (i + 3 >= end) return false
                     val b2 = bytes[i + 1].toInt() and 0xFF
                     val b3 = bytes[i + 2].toInt() and 0xFF
