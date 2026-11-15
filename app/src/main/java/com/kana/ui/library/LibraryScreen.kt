@@ -2274,7 +2274,6 @@ private fun FoldersListView(
         songs.groupBy { it.folderPath.ifBlank { it.folder } }
             .map { (path, songList) ->
                 val folderName = path.substringAfterLast('/').ifBlank { path }
-                val totalDurationMs = songList.sumOf { it.durationMs }
                 Triple(folderName, path, songList)
             }
             .sortedBy { it.first }
