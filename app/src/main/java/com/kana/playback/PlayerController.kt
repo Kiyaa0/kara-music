@@ -412,8 +412,8 @@ class PlayerController(
             var bitsPerSample = -1
 
             if (uri != null && (sampleRate <= 0 || averageBitrate <= 0 || sampleMimeType == null)) {
+                val retriever = MediaMetadataRetriever()
                 try {
-                    val retriever = MediaMetadataRetriever()
                     retriever.setDataSource(context, uri)
                     if (sampleRate <= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()?.let {
@@ -433,8 +433,12 @@ class PlayerController(
                             bitsPerSample = it
                         }
                     }
-                    retriever.release()
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                } finally {
+                    try {
+                        retriever.release()
+                    } catch (_: Exception) {}
+                }
             }
 
             val trackFormat = AudioTrackFormat(

@@ -99,11 +99,10 @@ class ThumbnailLoader(private val context: Context) {
 
             // 3. Fallback: Ekstrak cover art langsung dari audio file (ID3/FLAC/MP4 tags)
             if (bitmap == null) {
+                val retriever = MediaMetadataRetriever()
                 try {
-                    val retriever = MediaMetadataRetriever()
                     retriever.setDataSource(context, uri)
                     val pictureBytes = retriever.embeddedPicture
-                    retriever.release()
                     if (pictureBytes != null) {
                         val rawBitmap = BitmapFactory.decodeByteArray(pictureBytes, 0, pictureBytes.size)
                         if (rawBitmap != null) {
@@ -118,6 +117,10 @@ class ThumbnailLoader(private val context: Context) {
                     }
                 } catch (e: Exception) {
                     // Ignore fallback error
+                } finally {
+                    try {
+                        retriever.release()
+                    } catch (_: Exception) {}
                 }
             }
 
