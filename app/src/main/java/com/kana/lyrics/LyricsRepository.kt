@@ -1,7 +1,6 @@
 package com.kana.lyrics
 
 import android.content.Context
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.MediaStore
 import com.kana.library.Song
@@ -19,6 +18,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.Locale
 
 sealed interface LyricsUiState {
     data object Idle : LyricsUiState
@@ -119,7 +119,7 @@ class LyricsRepository(private val context: Context) {
                         val min = line.timestampMs / 60000
                         val sec = (line.timestampMs % 60000) / 1000
                         val ms = (line.timestampMs % 1000) / 10
-                        String.format("[%02d:%02d.%02d]%s", min, sec, ms, line.text)
+                        String.format(Locale.US, "[%02d:%02d.%02d]%s", min, sec, ms, line.text)
                     }
                 } else {
                     onlineLyrics.plainLyrics ?: ""
