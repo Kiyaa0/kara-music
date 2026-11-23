@@ -178,32 +178,22 @@ fun EqualizerBars(
 }
 
 // =====================================================================
-// 5. COVER VERSI KARTU: gambar di atas, strip equalizer di bawah
+// 5. COVER VERSI KARTU: gambar kartu penuh simetris dengan border kartun
 // =====================================================================
 @Composable
 fun CartoonCoverCard(
-    isPlaying: Boolean,
+    isPlaying: Boolean = false,
     modifier: Modifier = Modifier,
     cover: @Composable () -> Unit
 ) {
     BoxWithConstraints(modifier) {
         val shadow = (maxWidth * 0.02f).coerceIn(2.dp, 6.dp)
-        val stripH = maxHeight * 0.18f
-        Column(
+        Box(
             Modifier
                 .fillMaxSize()
                 .cartoon(RoundedCornerShape(percent = 10), KawaiiColors.Cream, shadowOffset = shadow)
         ) {
-            Box(Modifier.weight(1f).fillMaxWidth()) { cover() }
-            Box(Modifier.fillMaxWidth().height(2.dp).background(KawaiiColors.Navy))
-            EqualizerBars(
-                isPlaying = isPlaying,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(stripH)
-                    .background(KawaiiColors.PinkSoft)
-                    .padding(horizontal = stripH * 0.15f, vertical = stripH * 0.12f)
-            )
+            cover()
         }
     }
 }
