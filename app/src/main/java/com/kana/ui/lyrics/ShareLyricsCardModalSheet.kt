@@ -586,6 +586,9 @@ private fun generateLyricsCardBitmap(
         val scaledBitmap = Bitmap.createScaledBitmap(coverBitmap, thumbSize.toInt(), thumbSize.toInt(), true)
         val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas.drawBitmap(scaledBitmap, thumbRect.left, thumbRect.top, thumbPaint)
+        if (scaledBitmap != coverBitmap) {
+            scaledBitmap.recycle()
+        }
     } else {
         val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor.hashCode()
@@ -613,11 +616,18 @@ private fun generateLyricsCardBitmap(
 private fun shareBitmap(context: Context, bitmap: Bitmap, title: String) {
     try {
         val cachePath = File(context.cacheDir, "shared_images")
-        cachePath.mkdirs()
+        if (!cachePath.exists()) {
+            cachePath.mkdirs()
+        } else {
+            // Bersihkan file kartu lirik sementara sebelumnya agar cache tidak menumpuk
+            cachePath.listFiles { f -> f.name.startsWith("lyrics_card_") }?.forEach { oldFile ->
+                try { oldFile.delete() } catch (_: Exception) {}
+            }
+        }
         val file = File(cachePath, "lyrics_card_${System.currentTimeMillis()}.png")
-        val stream = FileOutputStream(file)
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-        stream.close()
+        FileOutputStream(file).use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
 
         val contentUri: Uri = FileProvider.getUriForFile(
             context,
