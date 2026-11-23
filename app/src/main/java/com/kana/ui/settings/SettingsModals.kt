@@ -1,5 +1,7 @@
 package com.kana.ui.settings
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,29 +13,46 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +60,9 @@ import com.kana.R
 import com.kana.settings.AppearanceMode
 import com.kana.settings.AppLanguage
 import com.kana.ui.theme.KanaTheme
+import com.kana.util.AppDiagnosticHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Base template modal bottom sheet terpadu untuk semua sub-menu pengaturan.
@@ -916,6 +938,176 @@ fun SleepTimerModalSheet(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Dialog konfirmasi pembersihan cache aplikasi.
+ */
+@Composable
+fun ClearCacheConfirmationDialog(
+    cacheSizeBytes: Long,
+    onConfirm: () -> Unit,
+    onDismissRequest: () -> Unit
+) {
+    val sizeText = AppDiagnosticHelper.formatBytes(cacheSizeBytes)
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = KanaTheme.colors.surfaceElevated,
+        icon = {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_delete),
+                contentDescription = null,
+                tint = KanaTheme.colors.accent,
+                modifier = Modifier.size(28.dp)
+            )
+        },
+        title = {
+            Text(
+                text = "Bersihkan Cache",
+                style = KanaTheme.typography.titleScreen.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                color = KanaTheme.colors.onBackground
+            )
+        },
+        text = {
+            Text(
+                text = "Hapus data cache aplikasi sebesar $sizeText? Berkas lirik dan gambar sampul sementara akan dibersihkan. Lagu dan playlist Anda tetap aman.",
+                style = KanaTheme.typography.body,
+                color = KanaTheme.colors.onSurfaceVariant
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.accent)
+            ) {
+                Text("Hapus Cache", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text("Batal", color = KanaTheme.colors.onSurfaceVariant)
+            }
+        }
+    )
+}
+
+/**
+ * Modal Sheet Log Sistem & Laporan Bug.
+ * Memungkinkan pengguna melihat ringkasan log dan menyalinnya ke clipboard atau membagikannya ke pengembang.
+ */
+@Composable
+fun BugLogModalSheet(onDismissRequest: () -> Unit) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    var logText by remember { mutableStateOf("Memuat log sistem...") }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val report = AppDiagnosticHelper.collectLogReport(context)
+            withContext(Dispatchers.Main) {
+                logText = report
+            }
+        }
+    }
+
+    BaseSettingsModalSheet(
+        title = "Log & Laporan Bug",
+        iconRes = R.drawable.ic_bug,
+        onDismissRequest = onDismissRequest
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "Log sistem berisi informasi perangkat dan riwayat aktivitas terkini untuk membantu mendiagnosis masalah atau bug.",
+                style = KanaTheme.typography.caption,
+                color = KanaTheme.colors.onSurfaceVariant
+            )
+
+            // Preview box
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 260.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(KanaTheme.colors.surfaceElevated)
+                    .border(1.dp, KanaTheme.colors.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .padding(12.dp)
+            ) {
+                val scrollState = rememberScrollState()
+                Text(
+                    text = logText,
+                    style = KanaTheme.typography.caption.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    ),
+                    color = KanaTheme.colors.onBackground,
+                    modifier = Modifier.verticalScroll(scrollState)
+                )
+            }
+
+            // Action Buttons (Salin & Bagikan)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(logText))
+                        Toast.makeText(context, "Log berhasil disalin ke clipboard", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.accent)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Salin Log", color = Color.White)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Laporan Bug Kana Music")
+                                putExtra(Intent.EXTRA_TEXT, logText)
+                            }
+                            val chooser = Intent.createChooser(shareIntent, "Kirim Log ke Pengembang").apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(chooser)
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "Gagal membagikan: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, KanaTheme.colors.outline)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_share),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.onBackground,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Bagikan", color = KanaTheme.colors.onBackground)
+                }
             }
         }
     }

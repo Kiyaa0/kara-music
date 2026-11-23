@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,10 +26,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.kana.KanaApp
 import com.kana.R
 import com.kana.audio.OutputState
 import com.kana.settings.AppearanceMode
 import com.kana.settings.AppLanguage
+import com.kana.util.AppDiagnosticHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Konten Layar Pengaturan Utama Kana Music:
@@ -38,7 +44,7 @@ import com.kana.settings.AppLanguage
  * 2. Tampilan (Gaya Tampilan, Visualisasi Audio)
  * 3. Pustaka (Filter Pustaka & Blacklist, Editor Tag & Cover Art)
  * 4. Notifikasi (Notifikasi Pemutar)
- * 5. Lainnya (Bahasa, Pengembang, Tentang)
+ * 5. Lainnya (Bahasa, Bersihkan Cache, Log & Laporan Bug, Pengembang, Tentang)
  */
 @Composable
 fun SettingsContent(
@@ -72,10 +78,23 @@ fun SettingsContent(
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showDeveloperSheet by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
+    var showBugLogSheet by remember { mutableStateOf(false) }
+
+    var cacheSizeBytes by remember { mutableLongStateOf(0L) }
 
     var bitPerfectToggle by remember { mutableStateOf(true) }
 
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val size = AppDiagnosticHelper.getAppCacheSizeBytes(context)
+            withContext(Dispatchers.Main) {
+                cacheSizeBytes = size
+            }
+        }
+    }
     var hasNotificationPermission by remember {
         mutableStateOf(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -294,8 +313,27 @@ fun SettingsContent(
             SettingsDivider()
 
             SettingsRow(
+                title = "Bersihkan Cache",
+                subtitle = "Hapus cache lirik, gambar sampul, dan file sementara",
+                value = AppDiagnosticHelper.formatBytes(cacheSizeBytes),
+                showChevron = true,
+                onClick = { showClearCacheDialog = true }
+            )
+
+            SettingsDivider()
+
+            SettingsRow(
+                title = "Log & Laporan Bug",
+                subtitle = "Salin log sistem dan informasi perangkat untuk pengembang",
+                showChevron = true,
+                onClick = { showBugLogSheet = true }
+            )
+
+            SettingsDivider()
+
+            SettingsRow(
                 title = stringResource(id = R.string.developer),
-                subtitle = "Diagnostik audio engine dan log sistem",
+                subtitle = "Diagnostik audio engine dan status sistem",
                 showChevron = true,
                 onClick = { showDeveloperSheet = true }
             )
@@ -320,6 +358,32 @@ fun SettingsContent(
             },
             onDismissRequest = { showLanguageSheet = false }
         )
+    }
+
+    if (showClearCacheDialog) {
+        val app = context.applicationContext as? KanaApp
+        ClearCacheConfirmationDialog(
+            cacheSizeBytes = cacheSizeBytes,
+            onConfirm = {
+                showClearCacheDialog = false
+                val freed = AppDiagnosticHelper.clearAppCache(
+                    context = context,
+                    thumbnailLoader = app?.container?.thumbnailLoader,
+                    lyricsRepo = app?.container?.lyricsRepository
+                )
+                cacheSizeBytes = 0L
+                Toast.makeText(
+                    context,
+                    "Cache sebesar ${AppDiagnosticHelper.formatBytes(freed)} berhasil dibersihkan",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismissRequest = { showClearCacheDialog = false }
+        )
+    }
+
+    if (showBugLogSheet) {
+        BugLogModalSheet(onDismissRequest = { showBugLogSheet = false })
     }
 
     if (showDeveloperSheet) {
