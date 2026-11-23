@@ -6,14 +6,15 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.widget.RemoteViews
 import com.kana.KanaApp
 import com.kana.MainActivity
 import com.kana.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class KanaWidgetProvider : AppWidgetProvider() {
@@ -48,6 +49,8 @@ class KanaWidgetProvider : AppWidgetProvider() {
         const val ACTION_NEXT = "com.kana.widget.ACTION_NEXT"
         const val ACTION_PREV = "com.kana.widget.ACTION_PREV"
 
+        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         fun updateWidget(
             context: Context,
             title: String?,
@@ -80,11 +83,7 @@ class KanaWidgetProvider : AppWidgetProvider() {
             isPlaying: Boolean,
             artworkUri: Uri?
         ) {
-            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
             // Click on widget -> Open MainActivity
             val openAppIntent = Intent(context, MainActivity::class.java)
@@ -115,8 +114,8 @@ class KanaWidgetProvider : AppWidgetProvider() {
             val displayArtist = artist ?: context.getString(R.string.unknown_artist)
             val playIcon = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
 
-            for (widgetId in appWidgetIds) {
-                val views = RemoteViews(context.packageName, R.layout.widget_kana_player).apply {
+            fun buildRemoteViews(bitmap: Bitmap?): RemoteViews {
+                return RemoteViews(context.packageName, R.layout.widget_kana_player).apply {
                     setTextViewText(R.id.widget_title, displayTitle)
                     setTextViewText(R.id.widget_artist, displayArtist)
                     setImageViewResource(R.id.widget_btn_play_pause, playIcon)
@@ -127,27 +126,33 @@ class KanaWidgetProvider : AppWidgetProvider() {
                     setOnClickPendingIntent(R.id.widget_btn_play_pause, playPausePending)
                     setOnClickPendingIntent(R.id.widget_btn_next, nextPending)
                     setOnClickPendingIntent(R.id.widget_btn_prev, prevPending)
-                }
 
-                // Load artwork asynchronously if uri exists
-                if (artworkUri != null) {
-                    val thumbnailLoader = (context.applicationContext as? KanaApp)?.container?.thumbnailLoader
-                    if (thumbnailLoader != null) {
-                        CoroutineScope(Dispatchers.IO).launch {
-                            val bmp = thumbnailLoader.loadThumbnail(artworkUri, 150)
-                            if (bmp != null) {
-                                views.setImageViewBitmap(R.id.widget_cover_art, bmp)
-                            } else {
-                                views.setImageViewResource(R.id.widget_cover_art, R.drawable.ic_music_note)
-                            }
-                            appWidgetManager.updateAppWidget(widgetId, views)
+                    if (bitmap != null) {
+                        setImageViewBitmap(R.id.widget_cover_art, bitmap)
+                    } else {
+                        setImageViewResource(R.id.widget_cover_art, R.drawable.ic_music_note)
+                    }
+                }
+            }
+
+            val thumbnailLoader = (context.applicationContext as? KanaApp)?.container?.thumbnailLoader
+            val cachedBitmap = artworkUri?.let { thumbnailLoader?.getCachedThumbnail(it, 150) }
+
+            // Tampilkan state widget segera menggunakan bitmap cache atau default icon
+            for (widgetId in appWidgetIds) {
+                appWidgetManager.updateAppWidget(widgetId, buildRemoteViews(cachedBitmap))
+            }
+
+            // Jika belum di-cache namun ada URI artwork, load thumbnail secara asinkron sekali saja
+            if (cachedBitmap == null && artworkUri != null && thumbnailLoader != null) {
+                widgetScope.launch {
+                    val loadedBitmap = thumbnailLoader.loadThumbnail(artworkUri, 150)
+                    if (loadedBitmap != null) {
+                        for (widgetId in appWidgetIds) {
+                            appWidgetManager.updateAppWidget(widgetId, buildRemoteViews(loadedBitmap))
                         }
                     }
-                } else {
-                    views.setImageViewResource(R.id.widget_cover_art, R.drawable.ic_music_note)
                 }
-
-                appWidgetManager.updateAppWidget(widgetId, views)
             }
         }
     }
