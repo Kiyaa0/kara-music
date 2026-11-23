@@ -197,6 +197,7 @@ class FloatingLyricsService : Service() {
         val app = application as? KanaApp ?: return
         val playerController = app.container.playerController
         val lyricsRepo = app.container.lyricsRepository
+        val mediaStoreRepo = app.container.mediaStoreRepository
 
         // Observe lyrics state from repository
         serviceScope.launch {
@@ -225,11 +226,12 @@ class FloatingLyricsService : Service() {
 
                 if (mediaUri != lastMediaUri) {
                     lastMediaUri = mediaUri
+                    val currentSong = mediaStoreRepo.songs.value.find { it.mediaUri == mediaUri }
                     lyricsRepo.loadLyricsForSong(
-                        song = null,
-                        title = state.currentItemTitle,
-                        artist = state.currentItemArtist,
-                        durationMs = state.durationMs
+                        song = currentSong,
+                        title = state.currentItemTitle ?: currentSong?.title,
+                        artist = state.currentItemArtist ?: currentSong?.artist,
+                        durationMs = if (state.durationMs > 0) state.durationMs else (currentSong?.durationMs ?: 0L)
                     )
                 }
 
