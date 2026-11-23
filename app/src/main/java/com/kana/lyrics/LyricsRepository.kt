@@ -406,6 +406,12 @@ class LyricsRepository(private val context: Context) {
         } catch (_: Exception) {}
     }
 
+    fun clearDiskCache() {
+        try {
+            cacheDir.listFiles()?.forEach { it.delete() }
+        } catch (_: Exception) {}
+    }
+
     private fun buildCacheKey(title: String, artist: String): String {
         val clean = "${sanitizeForSearch(artist)}_${sanitizeForSearch(title)}"
         val md = MessageDigest.getInstance("MD5")

@@ -47,6 +47,11 @@ class ThumbnailLoader(private val context: Context) {
         noThumbnailCache.remove(cacheKey)
     }
 
+    fun clearCache() {
+        memoryCache.evictAll()
+        noThumbnailCache.evictAll()
+    }
+
     suspend fun loadThumbnail(uri: Uri, sizeDp: Int = 160): Bitmap? {
         val cacheKey = "${uri}_$sizeDp"
         memoryCache.get(cacheKey)?.let { return it }
