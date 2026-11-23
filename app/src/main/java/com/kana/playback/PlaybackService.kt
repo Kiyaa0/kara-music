@@ -153,10 +153,7 @@ class PlaybackService : MediaLibraryService() {
                 val playerCommands = Player.Commands.Builder()
                     .addAllCommands()
                     .build()
-                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                    .setAvailablePlayerCommands(playerCommands)
-                    .setAvailableSessionCommands(sessionCommands)
-                    .build()
+                return MediaSession.ConnectionResult.accept(sessionCommands, playerCommands)
             }
 
             override fun onGetLibraryRoot(
