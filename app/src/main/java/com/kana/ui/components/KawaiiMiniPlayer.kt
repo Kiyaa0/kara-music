@@ -99,16 +99,14 @@ fun KawaiiExpandablePlayer(
                     positionText,
                     color = KawaiiColors.Navy,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow)
+                    fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     durationText,
                     color = KawaiiColors.Navy,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = androidx.compose.ui.text.TextStyle(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow)
+                    fontWeight = FontWeight.Bold
                 )
             }
             Spacer(Modifier.height(24.dp))

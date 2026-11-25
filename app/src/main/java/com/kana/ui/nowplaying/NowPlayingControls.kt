@@ -277,7 +277,7 @@ fun NowPlayingScrubber(
         ) {
             Text(
                 text = TimeFormat.formatMs(currentPos),
-                style = if (KanaTheme.isKawaiiPop) KanaTheme.typography.caption.copy(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow) else KanaTheme.typography.caption,
+                style = KanaTheme.typography.caption,
                 color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else if (isGlassEnabled) {
                     if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
                 } else KanaTheme.colors.onSurfaceVariant
@@ -307,7 +307,7 @@ fun NowPlayingScrubber(
             val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
             Text(
                 text = TimeFormat.formatMsRemaining(remainingMs),
-                style = if (KanaTheme.isKawaiiPop) KanaTheme.typography.caption.copy(shadow = com.kana.ui.theme.KawaiiPlayerGlowShadow) else KanaTheme.typography.caption,
+                style = KanaTheme.typography.caption,
                 color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else if (isGlassEnabled) {
                     if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
                 } else KanaTheme.colors.onSurfaceVariant
@@ -898,8 +898,7 @@ fun NowPlayingLiveLyricsSnippet(
                     style = KanaTheme.typography.caption.copy(
                         fontSize = 13.sp,
                         fontWeight = if (currentLineText != null) FontWeight.Medium else FontWeight.Normal,
-                        letterSpacing = 0.2.sp,
-                        shadow = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiPlayerGlowShadow else null
+                        letterSpacing = 0.2.sp
                     ),
                     color = if (KanaTheme.isKawaiiPop) {
                         com.kana.ui.theme.KawaiiColors.Navy

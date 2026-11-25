@@ -380,7 +380,6 @@ fun KawaiiNowPlaying(
                 color = KawaiiColors.Navy,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
-                style = androidx.compose.ui.text.TextStyle(shadow = KawaiiPlayerGlowLargeShadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth()
@@ -390,7 +389,6 @@ fun KawaiiNowPlaying(
                 color = KawaiiColors.Navy.copy(alpha = 0.7f),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-                style = androidx.compose.ui.text.TextStyle(shadow = KawaiiPlayerGlowShadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth()
@@ -404,16 +402,14 @@ fun KawaiiNowPlaying(
                     positionText,
                     color = KawaiiColors.Navy,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = androidx.compose.ui.text.TextStyle(shadow = KawaiiPlayerGlowShadow)
+                    fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     durationText,
                     color = KawaiiColors.Navy,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = androidx.compose.ui.text.TextStyle(shadow = KawaiiPlayerGlowShadow)
+                    fontWeight = FontWeight.Bold
                 )
             }
 
