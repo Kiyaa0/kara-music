@@ -194,6 +194,7 @@ class LyricsRepository(private val context: Context) {
         )
         currentSongKey?.let { key ->
             saveToDiskCache(key, raw, isSynced = parsed.isSynced)
+            clearTranslationCacheForKey(key)
         }
         _lyricsState.value = LyricsUiState.Success(parsed)
     }
@@ -224,6 +225,7 @@ class LyricsRepository(private val context: Context) {
                 )
                 currentSongKey?.let { key ->
                     saveToDiskCache(key, content, isSynced = parsed.isSynced)
+                    clearTranslationCacheForKey(key)
                 }
                 _lyricsState.value = LyricsUiState.Success(parsed)
                 return@withContext true
@@ -451,13 +453,13 @@ class LyricsRepository(private val context: Context) {
             emptyList()
         }
 
-        val translatedPlain = if (!data.plainLyrics.isNullOrBlank()) {
+        val translatedPlain = if (!data.isSynced && !data.plainLyrics.isNullOrBlank()) {
             GoogleLyricsTranslator.translateText(data.plainLyrics, targetLang).takeIf { it.isNotBlank() }
         } else null
 
         val updatedData = data.copy(
             lines = translatedLines,
-            plainLyrics = translatedPlain
+            translatedPlainLyrics = translatedPlain
         )
 
         val hasAnyTranslation = translatedLines.any { !it.translation.isNullOrBlank() } || !translatedPlain.isNullOrBlank()
@@ -475,6 +477,13 @@ class LyricsRepository(private val context: Context) {
         }
     }
 
+    private fun clearTranslationCacheForKey(songKey: String) {
+        try {
+            cacheDir.listFiles { f -> f.name.startsWith("tr_") && f.name.endsWith("_${songKey}.json") }
+                ?.forEach { it.delete() }
+        } catch (_: Exception) {}
+    }
+
     private fun enrichWithCachedTranslation(data: LyricsData, songKey: String, targetLang: String = "id"): LyricsData {
         val cached = loadTranslationFromDisk(songKey, targetLang, data)
         return cached ?: data
@@ -486,8 +495,8 @@ class LyricsRepository(private val context: Context) {
             val json = JSONObject().apply {
                 put("songKey", songKey)
                 put("targetLang", targetLang)
-                if (data.plainLyrics != null) {
-                    put("plainLyrics", data.plainLyrics)
+                if (!data.translatedPlainLyrics.isNullOrBlank()) {
+                    put("translatedPlainLyrics", data.translatedPlainLyrics)
                 }
                 val arr = JSONArray()
                 data.lines.forEach { line ->
@@ -523,8 +532,9 @@ class LyricsRepository(private val context: Context) {
                     )
                 )
             }
-            val plain = json.optString("plainLyrics").takeIf { it.isNotBlank() } ?: original.plainLyrics
-            return original.copy(lines = translatedLines, plainLyrics = plain)
+            val translatedPlain = json.optString("translatedPlainLyrics").takeIf { it.isNotBlank() }
+                ?: json.optString("plainLyrics").takeIf { it.isNotBlank() && it != original.plainLyrics }
+            return original.copy(lines = translatedLines, translatedPlainLyrics = translatedPlain)
         } catch (_: Exception) {
             return null
         }

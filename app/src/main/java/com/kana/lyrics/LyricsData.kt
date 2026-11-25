@@ -12,6 +12,7 @@ data class LyricsData(
     val isSynced: Boolean = false,
     val lines: List<LyricLine> = emptyList(),
     val plainLyrics: String? = null,
+    val translatedPlainLyrics: String? = null,
     val source: LyricsSource = LyricsSource.NONE,
     val trackName: String? = null,
     val artistName: String? = null,
