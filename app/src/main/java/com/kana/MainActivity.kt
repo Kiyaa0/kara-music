@@ -11,10 +11,9 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -312,7 +311,8 @@ class MainActivity : ComponentActivity() {
             }
 
             // Intercept Back button gesture so overlays/sheets close without exiting the app
-            BackHandler(enabled = songForActionSheet != null || showLyrics || showSongInfo || showNowPlaying || showQueue || showOutput || showSettings || showFilterSheet || showTagEditor || selectedAlbum != null) {
+            // (NowPlayingScreen manages its own BackHandler to animate dismiss smoothly)
+            BackHandler(enabled = songForActionSheet != null || showLyrics || showSongInfo || showQueue || showOutput || showSettings || showFilterSheet || showTagEditor || selectedAlbum != null) {
                 when {
                     showFilterSheet -> showFilterSheet = false
                     showTagEditor -> {
@@ -328,7 +328,6 @@ class MainActivity : ComponentActivity() {
                     showQueue -> showQueue = false
                     showOutput -> showOutput = false
                     showSettings -> showSettings = false
-                    showNowPlaying -> showNowPlaying = false
                     selectedAlbum != null -> selectedAlbum = null
                 }
             }
@@ -788,27 +787,10 @@ class MainActivity : ComponentActivity() {
                         playerState.currentPositionMs.toFloat() / playerState.durationMs
                     } else 0f
 
-                    val bottomNavScale by animateFloatAsState(
-                        targetValue = if (showNowPlaying) 0.93f else 1.0f,
-                        animationSpec = tween(340, easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)),
-                        label = "BottomNavDockScale"
-                    )
-                    val bottomNavAlpha by animateFloatAsState(
-                        targetValue = if (showNowPlaying) 0.65f else 1.0f,
-                        animationSpec = tween(340, easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)),
-                        label = "BottomNavDockAlpha"
-                    )
-
                     KanaBottomNav(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                scaleX = bottomNavScale
-                                scaleY = bottomNavScale
-                                alpha = bottomNavAlpha
-                                transformOrigin = TransformOrigin(0.5f, 0.94f)
-                            },
+                            .fillMaxWidth(),
                         selectedTab = currentTab,
                         onTabSelected = { tab ->
                             selectedAlbum = null
@@ -857,14 +839,14 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(
                         visible = showNowPlaying,
                         enter = slideInVertically(
-                            animationSpec = tween(340, easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)),
-                            initialOffsetY = { fullHeight -> (fullHeight * 0.85f).toInt() }
+                            animationSpec = tween(320, easing = CubicBezierEasing(0.16f, 0.90f, 0.24f, 1.0f)),
+                            initialOffsetY = { fullHeight -> (fullHeight * 0.72f).toInt() }
                         ) + scaleIn(
-                            animationSpec = tween(340, easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)),
-                            initialScale = 0.82f,
+                            animationSpec = tween(320, easing = CubicBezierEasing(0.16f, 0.90f, 0.24f, 1.0f)),
+                            initialScale = 0.86f,
                             transformOrigin = TransformOrigin(0.5f, 0.94f)
-                        ) + fadeIn(animationSpec = tween(180)),
-                        exit = fadeOut(animationSpec = tween(90))
+                        ) + fadeIn(animationSpec = tween(160)),
+                        exit = ExitTransition.None
                     ) {
                         NowPlayingScreen(
                             playerUiState = playerState,
@@ -877,7 +859,6 @@ class MainActivity : ComponentActivity() {
                             onPrevious = { force -> playerController.seekToPrevious(forcePreviousTrack = force) },
                             onClose = { showNowPlaying = false },
                             onCoverClick = {
-                                showNowPlaying = false
                                 when (val origin = playbackOrigin) {
                                     is PlaybackOrigin.FromAlbum -> {
                                         selectedAlbum = origin.album

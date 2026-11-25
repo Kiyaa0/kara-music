@@ -216,9 +216,17 @@ fun NowPlayingScreen(
     // Jarak geser sampai cover pas di posisi mini. Kalau morph mati = tinggi layar (perilaku lama).
     val morphDistancePx = morph?.travelDistancePx() ?: screenHeightPx
 
-    DisposableEffect(morphAnchors) {
-        morphAnchors?.sheetOpen = true
-        onDispose { morphAnchors?.sheetOpen = false }
+    DisposableEffect(morphAnchors, morphEnabled, morphDistancePx) {
+        morphAnchors?.sheetOpen = morphEnabled
+        morphAnchors?.progressProvider = if (morphEnabled) {
+            { (offsetY.value / morphDistancePx).coerceIn(0f, 1f) }
+        } else {
+            null
+        }
+        onDispose {
+            morphAnchors?.sheetOpen = false
+            morphAnchors?.progressProvider = null
+        }
     }
 
     var isDismissing by remember { mutableStateOf(false) }
@@ -227,13 +235,17 @@ fun NowPlayingScreen(
         if (!isDismissing) {
             isDismissing = true
             coroutineScope.launch {
+                val remaining = (1f - (offsetY.value / morphDistancePx).coerceIn(0f, 1f))
+                val duration = (remaining * 300f).roundToInt().coerceIn(130, 300)
                 offsetY.animateTo(
                     targetValue = morphDistancePx,
                     animationSpec = tween(
-                        durationMillis = 320,
-                        easing = CubicBezierEasing(0.12f, 0.88f, 0.20f, 1.0f)
+                        durationMillis = duration,
+                        easing = CubicBezierEasing(0.16f, 0.90f, 0.24f, 1.0f)
                     )
                 )
+                morphAnchors?.sheetOpen = false
+                morphAnchors?.progressProvider = null
                 onClose()
             }
         }
@@ -247,7 +259,7 @@ fun NowPlayingScreen(
     }
 
     // Intercept hardware/gesture back button to cleanly slide down Now Playing
-    BackHandler(enabled = !isDismissing, onBack = performDismiss)
+    BackHandler(enabled = true, onBack = performDismiss)
 
     var lyricsState by remember { mutableStateOf<LyricsUiState>(LyricsUiState.Idle) }
     LaunchedEffect(lyricsRepository) {
@@ -426,7 +438,7 @@ fun NowPlayingScreen(
 
     // 0f = Now Playing penuh, 1f = cover sudah di posisi mini player
     val dragFraction = (offsetY.value / morphDistancePx).coerceIn(0f, 1f)
-    val currentScale = if (morphEnabled) 1f else 1f - (0.18f * dragFraction)
+    val currentScale = if (morphEnabled) 1f else 1f - (0.14f * dragFraction)
     val bottomCornerRadius = (28 * dragFraction).dp
     val topCornerRadius = (28 + 4 * dragFraction).dp
     val currentCornerShape = RoundedCornerShape(
@@ -437,8 +449,8 @@ fun NowPlayingScreen(
     )
     // Saat morph, container harus tetap opaque supaya cover/judul/artis yang terbang
     // tidak ikut pudar. Yang dipudarkan cuma background-nya.
-    val sheetAlpha = if (morphEnabled) 1f else if (dragFraction > 0.60f) {
-        (1f - ((dragFraction - 0.60f) / 0.40f)).coerceIn(0f, 1f)
+    val sheetAlpha = if (morphEnabled) 1f else if (dragFraction > 0.45f) {
+        (1f - ((dragFraction - 0.45f) / 0.50f)).coerceIn(0f, 1f)
     } else 1f
     val backgroundAlpha = if (morphEnabled) (1f - dragFraction * 1.5f).coerceIn(0f, 1f) else 1f
     val controlsAlpha = (1f - (dragFraction * (if (morphEnabled) 3f else 2.2f))).coerceIn(0f, 1f)

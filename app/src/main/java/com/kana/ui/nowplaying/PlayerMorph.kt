@@ -40,6 +40,9 @@ class PlayerMorphAnchors {
     /** true selama Now Playing terbuka; mini player menyembunyikan cover/judul/artisnya. */
     var sheetOpen by mutableStateOf(false)
 
+    /** Provider progress morph aktif (0f..1f) untuk crossfade hand-off tanpa jeda */
+    var progressProvider: (() -> Float)? by mutableStateOf(null)
+
     /** Sudut rotasi piringan hitam bersama (0..360f), berjalan saat isPlaying = true */
     var vinylRotationDegrees by mutableFloatStateOf(0f)
 
@@ -93,7 +96,14 @@ fun Modifier.morphMini(anchors: PlayerMorphAnchors?, part: MorphPart): Modifier 
         }
         Modifier
             .onGloballyPositioned { anchors.setMini(part, it.boundsInRoot()) }
-            .graphicsLayer { alpha = if (anchors.sheetOpen) 0f else 1f }
+            .graphicsLayer {
+                alpha = if (!anchors.sheetOpen) {
+                    1f
+                } else {
+                    val t = anchors.progressProvider?.invoke() ?: 0f
+                    if (t > 0.88f) ((t - 0.88f) / 0.12f).coerceIn(0f, 1f) else 0f
+                }
+            }
     }
 
 /**
@@ -138,8 +148,8 @@ fun Modifier.morphFull(
 
             // Buang kartu prev/next yang nongol di samping cover saat mengecil
             clip = part == MorphPart.Cover && t > 0.02f
-            // Hand-off mulus saat menyentuh mini player
-            alpha = if (t > 0.96f) ((1f - t) / 0.04f).coerceIn(0f, 1f) else 1f
+            // Hand-off mulus saat menyentuh mini player (sinkron dengan morphMini fade-in di 0.88..1.0)
+            alpha = if (t > 0.88f) ((1f - t) / 0.12f).coerceIn(0f, 1f) else 1f
         } else if (t > 0f) {
             // Belum ada pasangan di mini player -> pudar saja
             alpha = (1f - t * 2.5f).coerceIn(0f, 1f)
