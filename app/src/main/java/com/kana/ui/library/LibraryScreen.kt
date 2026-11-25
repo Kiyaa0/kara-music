@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -275,28 +274,28 @@ fun LibraryScreen(
                         targetState = currentTab,
                         transitionSpec = {
                             val isForward = targetState.ordinal > initialState.ordinal
-                            val enterEasing = CubicBezierEasing(0.08f, 0.85f, 0.2f, 1.0f)
+                            val enterEasing = CubicBezierEasing(0.16f, 0.90f, 0.24f, 1.0f)
                             val exitEasing = FastOutLinearInEasing
 
                             if (isForward) {
                                 (slideInHorizontally(
-                                    animationSpec = tween(durationMillis = 180, easing = enterEasing),
-                                    initialOffsetX = { fullWidth -> (fullWidth * 0.10f).roundToInt() }
-                                ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing))).togetherWith(
+                                    animationSpec = tween(durationMillis = 230, easing = enterEasing),
+                                    initialOffsetX = { fullWidth -> (fullWidth * 0.14f).roundToInt() }
+                                ) + fadeIn(animationSpec = tween(durationMillis = 190, easing = LinearOutSlowInEasing))).togetherWith(
                                     slideOutHorizontally(
-                                        animationSpec = tween(durationMillis = 130, easing = exitEasing),
-                                        targetOffsetX = { fullWidth -> -(fullWidth * 0.06f).roundToInt() }
-                                    ) + fadeOut(animationSpec = tween(durationMillis = 110))
+                                        animationSpec = tween(durationMillis = 160, easing = exitEasing),
+                                        targetOffsetX = { fullWidth -> -(fullWidth * 0.08f).roundToInt() }
+                                    ) + fadeOut(animationSpec = tween(durationMillis = 130))
                                 )
                             } else {
                                 (slideInHorizontally(
-                                    animationSpec = tween(durationMillis = 180, easing = enterEasing),
-                                    initialOffsetX = { fullWidth -> -(fullWidth * 0.10f).roundToInt() }
-                                ) + fadeIn(animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing))).togetherWith(
+                                    animationSpec = tween(durationMillis = 230, easing = enterEasing),
+                                    initialOffsetX = { fullWidth -> -(fullWidth * 0.14f).roundToInt() }
+                                ) + fadeIn(animationSpec = tween(durationMillis = 190, easing = LinearOutSlowInEasing))).togetherWith(
                                     slideOutHorizontally(
-                                        animationSpec = tween(durationMillis = 130, easing = exitEasing),
-                                        targetOffsetX = { fullWidth -> (fullWidth * 0.06f).roundToInt() }
-                                    ) + fadeOut(animationSpec = tween(durationMillis = 110))
+                                        animationSpec = tween(durationMillis = 160, easing = exitEasing),
+                                        targetOffsetX = { fullWidth -> (fullWidth * 0.08f).roundToInt() }
+                                    ) + fadeOut(animationSpec = tween(durationMillis = 130))
                                 )
                             }
                         },

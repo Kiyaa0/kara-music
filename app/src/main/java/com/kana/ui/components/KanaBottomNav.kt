@@ -6,9 +6,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,9 +50,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.scale
+import com.kana.settings.AppearanceMode
 import com.kana.ui.theme.Glassmorphism
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -135,7 +141,6 @@ fun KanaBottomNav(
     val haptic = LocalHapticFeedback.current
     val isLight = KanaTheme.colors.isLight
     val surfaceColor = KanaTheme.colors.surface
-    val surfaceElevatedColor = KanaTheme.colors.surfaceElevated
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 36.dp.toPx() }
@@ -166,9 +171,12 @@ fun KanaBottomNav(
     }
 
     val isKawaii = KanaTheme.isKawaiiPop
+    val appearanceMode = KanaTheme.mode
+    val outlineColor = KanaTheme.colors.outline
+    val onBackgroundColor = KanaTheme.colors.onBackground
 
     // Border modifier
-    val navBorderModifier = remember(isKawaii, isGlassEnabled, isLight, songAccent, navShape) {
+    val navBorderModifier = remember(isKawaii, isGlassEnabled, isLight, songAccent, navShape, outlineColor) {
         when {
             isKawaii -> Modifier.border(2.5.dp, com.kana.ui.theme.KawaiiColors.Navy, navShape)
             isGlassEnabled -> Modifier.border(
@@ -190,11 +198,15 @@ fun KanaBottomNav(
                 ),
                 shape = navShape
             )
-            else -> Modifier
+            else -> Modifier.border(
+                width = 1.dp,
+                color = if (isLight) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f),
+                shape = navShape
+            )
         }
     }
 
-    val backgroundBrush = remember(isKawaii, isGlassEnabled, isLight, surfaceColor, surfaceElevatedColor, hazeState != null) {
+    val backgroundBrush = remember(isKawaii, isGlassEnabled, isLight, appearanceMode, surfaceColor, hazeState != null) {
         when {
             isKawaii -> SolidColor(com.kana.ui.theme.KawaiiColors.Cream)
             isGlassEnabled -> {
@@ -225,8 +237,11 @@ fun KanaBottomNav(
                 }
             }
             else -> SolidColor(
-                if (isLight) surfaceColor
-                else surfaceElevatedColor
+                when {
+                    isLight -> surfaceColor
+                    appearanceMode == AppearanceMode.DARK || appearanceMode == AppearanceMode.AMOLED -> Color(0xFF0A0B0F)
+                    else -> surfaceColor
+                }
             )
         }
     }
@@ -401,19 +416,14 @@ fun KanaBottomNav(
                 ) {
                     if (miniPlayerStyle == MiniPlayerStyle.BANNER) {
                         // Layer 1: Full-Bleed Cover Art Banner
+                        // Dalam mode BANNER + CARD, rasio banner lebar penuh (bukan 1:1) sehingga
+                        // morph cover tidak dipakai agar kartu tidak membesar melampaui lebar layar.
                         if (coverBitmap != null) {
-                            val bannerModifier = if (coverStyle == NowPlayingCoverStyle.VINYL) {
-                                Modifier.fillMaxSize()
-                            } else {
-                                Modifier
-                                    .fillMaxSize()
-                                    .morphMini(morphAnchors, MorphPart.Cover)
-                            }
                             Image(
                                 bitmap = coverBitmap!!.asImageBitmap(),
                                 contentDescription = "Cover Art Banner",
                                 contentScale = ContentScale.Crop,
-                                modifier = bannerModifier
+                                modifier = Modifier.fillMaxSize()
                             )
                         } else {
                             // Gradient placeholder jika belum ada cover
@@ -717,134 +727,197 @@ fun KanaBottomNav(
             }
 
             // --- 3. Menu Navigasi Bawah (Tabs) ---
-            Row(
+            val navTabs = MainNavTab.entries
+            val selectedIndex = navTabs.indexOf(selectedTab).coerceAtLeast(0)
+            val animatedTabIndex by animateFloatAsState(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = spring(
+                    dampingRatio = 0.74f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "NavIndicatorSlide"
+            )
+            val slideTravel = abs(selectedIndex - animatedTabIndex).coerceIn(0f, 1.2f)
+            val isMonochromeDomeStyle = !isKawaii && !isGlassEnabled
+            val nonGlassActiveColor = remember(isLight, appearanceMode, onBackgroundColor) {
+                when {
+                    appearanceMode == AppearanceMode.LIGHT -> Color(0xFF111318)
+                    appearanceMode == AppearanceMode.DARK || appearanceMode == AppearanceMode.AMOLED -> Color.White
+                    else -> onBackgroundColor
+                }
+            }
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(start = 4.dp, end = 4.dp, bottom = 2.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically
+                    .height(56.dp)
             ) {
-                MainNavTab.entries.forEach { tab ->
-                    val isSelected = tab == selectedTab
-                    val activeTabColor = when {
-                        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
-                        isGlassEnabled -> songAccent
-                        else -> KanaTheme.colors.accent
-                    }
-                    val inactiveTabColor = when {
-                        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.55f)
-                        isGlassEnabled -> if (isLight) Color(0xFF4A5064).copy(alpha = 0.70f) else Color(0xFFA5ACBF).copy(alpha = 0.65f)
-                        else -> KanaTheme.colors.accent.copy(alpha = 0.48f)
-                    }
-
-                    val animatedTint by animateColorAsState(
-                        targetValue = if (isSelected) activeTabColor else inactiveTabColor,
-                        animationSpec = tween(durationMillis = 160),
-                        label = "NavTabTint"
-                    )
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val isPressed by interactionSource.collectIsPressedAsState()
-                    val itemScale by animateFloatAsState(
-                        targetValue = if (isPressed) 0.92f else 1.0f,
-                        animationSpec = tween(durationMillis = 80),
-                        label = "NavItemScale"
-                    )
-                    val baseTabScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.06f else 1.0f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "NavTabSelectionScale"
-                    )
-
-                    Box(
+                // Indikator geser antar tab (sliding dome untuk non-glass, sliding pill untuk glass/kawaii)
+                if (isMonochromeDomeStyle) {
+                    Canvas(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp)
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (isSelected) {
-                                        onTabReselected?.invoke(tab)
-                                    } else {
-                                        onTabSelected(tab)
-                                    }
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
+                            .fillMaxSize()
+                            .padding(horizontal = 4.dp)
                     ) {
-                        // Pill indikator aktif
-                        if (isKawaii && isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.90f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(com.kana.ui.theme.KawaiiColors.PinkSoft)
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = com.kana.ui.theme.KawaiiColors.Navy,
-                                        shape = RoundedCornerShape(18.dp)
-                                    )
-                            )
-                        } else if (isGlassEnabled && isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.92f)
-                                    .height(50.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                songAccent.copy(alpha = if (isLight) 0.22f else 0.28f),
-                                                songAccent.copy(alpha = if (isLight) 0.08f else 0.12f)
-                                            )
-                                        )
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = if (isLight) 0.65f else 0.38f),
-                                                songAccent.copy(alpha = 0.45f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(22.dp)
-                                    )
+                        val slotWidth = size.width / navTabs.size
+                        val centerX = slotWidth * (animatedTabIndex + 0.5f)
+                        val stretchX = 1f + (slideTravel.coerceAtMost(1f) * 0.36f)
+                        val domeRadius = 32.dp.toPx()
+                        val peekHeight = 7.dp.toPx() * (1f - slideTravel.coerceAtMost(1f) * 0.16f)
+
+                        scale(
+                            scaleX = stretchX,
+                            scaleY = 1f,
+                            pivot = Offset(centerX, size.height)
+                        ) {
+                            drawCircle(
+                                color = nonGlassActiveColor,
+                                radius = domeRadius,
+                                center = Offset(centerX, size.height + domeRadius - peekHeight)
                             )
                         }
-
-                        Column(
+                    }
+                } else {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        val slotWidth = maxWidth / navTabs.size
+                        Box(
                             modifier = Modifier
-                                .graphicsLayer {
-                                    scaleX = itemScale * baseTabScale
-                                    scaleY = itemScale * baseTabScale
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                .offset { IntOffset((slotWidth.toPx() * animatedTabIndex).roundToInt(), 0) }
+                                .width(slotWidth)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isKawaii) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.86f)
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(com.kana.ui.theme.KawaiiColors.PinkSoft)
+                                        .border(
+                                            width = 1.5.dp,
+                                            color = com.kana.ui.theme.KawaiiColors.Navy,
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
+                                )
+                            } else if (isGlassEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.88f)
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    songAccent.copy(alpha = if (isLight) 0.22f else 0.28f),
+                                                    songAccent.copy(alpha = if (isLight) 0.08f else 0.12f)
+                                                )
+                                            )
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            brush = Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = if (isLight) 0.65f else 0.38f),
+                                                    songAccent.copy(alpha = 0.45f),
+                                                    Color.Transparent
+                                                )
+                                            ),
+                                            shape = RoundedCornerShape(20.dp)
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = 4.dp,
+                            end = 4.dp,
+                            bottom = if (isMonochromeDomeStyle) 4.dp else 0.dp
+                        ),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    navTabs.forEach { tab ->
+                        val isSelected = tab == selectedTab
+                        val activeTabColor = when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+                            isGlassEnabled -> songAccent
+                            else -> nonGlassActiveColor
+                        }
+                        val inactiveTabColor = when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.55f)
+                            isGlassEnabled -> if (isLight) Color(0xFF4A5064).copy(alpha = 0.70f) else Color(0xFFA5ACBF).copy(alpha = 0.65f)
+                            else -> nonGlassActiveColor.copy(alpha = 0.40f)
+                        }
+
+                        val animatedTint by animateColorAsState(
+                            targetValue = if (isSelected) activeTabColor else inactiveTabColor,
+                            animationSpec = tween(durationMillis = 200),
+                            label = "NavTabTint"
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        val itemScale by animateFloatAsState(
+                            targetValue = if (isPressed) 0.88f else 1.0f,
+                            animationSpec = tween(durationMillis = 80),
+                            label = "NavItemScale"
+                        )
+                        val baseTabScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.08f else 0.98f,
+                            animationSpec = spring(
+                                dampingRatio = 0.68f,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "NavTabSelectionScale"
+                        )
+                        val tabLiftDp by animateDpAsState(
+                            targetValue = if (isMonochromeDomeStyle && isSelected) (-1.5).dp else 0.dp,
+                            animationSpec = spring(
+                                dampingRatio = 0.72f,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "NavTabLift"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (isSelected) {
+                                            onTabReselected?.invoke(tab)
+                                        } else {
+                                            onTabSelected(tab)
+                                        }
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 painter = painterResource(id = tab.iconRes),
                                 contentDescription = stringResource(id = tab.titleRes),
                                 tint = animatedTint,
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Spacer(modifier = Modifier.height(2.5.dp))
-                            Text(
-                                text = stringResource(id = tab.titleRes),
-                                style = KanaTheme.typography.caption.copy(
-                                    fontSize = 12.sp,
-                                    lineHeight = 14.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                                ),
-                                color = animatedTint,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier
+                                    .size(if (isMonochromeDomeStyle) 24.dp else 25.dp)
+                                    .graphicsLayer {
+                                        scaleX = itemScale * baseTabScale
+                                        scaleY = itemScale * baseTabScale
+                                        translationY = tabLiftDp.toPx()
+                                    }
                             )
                         }
                     }
