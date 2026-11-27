@@ -124,8 +124,10 @@ import com.kana.settings.EqOutputRoute
 import com.kana.settings.EqProcessingPrecision
 import com.kana.ui.components.KanaCenterSlider
 import com.kana.ui.components.KanaSlider
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
@@ -196,31 +198,57 @@ fun EqualizerScreen(
     val cardShape = RoundedCornerShape(22.dp)
     val cardBaseModifier = Modifier
         .fillMaxWidth()
-        .clip(cardShape)
         .then(
             when {
                 isGlassEnabled -> Modifier
+                    .clip(cardShape)
                     .background(Glassmorphism.cardFillBrush(isLight = isLight, accentColor = activeAccent))
                     .border(Glassmorphism.specularBorder(isLight = isLight, accentColor = activeAccent), cardShape)
                 isKawaii -> Modifier
-                    .background(KanaTheme.colors.surfaceElevated)
-                    .border(1.5.dp, KanaTheme.colors.outline, cardShape)
+                    .padding(bottom = BerryPopTokens.ShadowOffset)
+                    .stickerOutline(
+                        shape = cardShape,
+                        fill = BerryPopTokens.Paper,
+                        strokeWidth = BerryPopTokens.StrokeWidth,
+                        shadowOffset = BerryPopTokens.ShadowOffset,
+                        outlineColor = BerryPopTokens.Ink,
+                        shadowColor = BerryPopTokens.Ink
+                    )
                 else -> Modifier
+                    .clip(cardShape)
                     .background(KanaTheme.colors.surfaceElevated)
                     .border(1.dp, KanaTheme.colors.outline, cardShape)
             }
         )
 
-    val subtleTrackColor = if (isGlassEnabled) {
-        if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.18f)
-    } else {
-        KanaTheme.colors.onBackground.copy(alpha = 0.14f)
+    val subtleTrackColor = when {
+        isKawaii -> BerryPopTokens.AccentDim.copy(alpha = 0.55f)
+        isGlassEnabled -> if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.18f)
+        else -> KanaTheme.colors.onBackground.copy(alpha = 0.14f)
     }
 
-    val hairlineColor = if (isGlassEnabled) {
-        if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+    val hairlineColor = when {
+        isKawaii -> BerryPopTokens.Ink.copy(alpha = 0.16f)
+        isGlassEnabled -> if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+        else -> KanaTheme.colors.outline
+    }
+
+    val eqSwitchColors = if (isKawaii) {
+        SwitchDefaults.colors(
+            checkedThumbColor = BerryPopTokens.Paper,
+            checkedTrackColor = activeAccent,
+            checkedBorderColor = BerryPopTokens.Ink,
+            uncheckedThumbColor = BerryPopTokens.InkSoft,
+            uncheckedTrackColor = BerryPopTokens.Blush,
+            uncheckedBorderColor = BerryPopTokens.Ink
+        )
     } else {
-        KanaTheme.colors.outline
+        SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = activeAccent,
+            uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+            uncheckedTrackColor = subtleTrackColor
+        )
     }
 
     val allAutoEqModels = eqUiState.allAutoEqModels
@@ -341,12 +369,7 @@ fun EqualizerScreen(
                 Switch(
                     checked = profile.isEnabled,
                     onCheckedChange = { enabled -> eqController?.setMasterEnabled(enabled) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = activeAccent,
-                        uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
-                        uncheckedTrackColor = subtleTrackColor
-                    )
+                    colors = eqSwitchColors
                 )
             }
         }
@@ -388,29 +411,52 @@ fun EqualizerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(segShape)
-                    .background(
-                        if (isGlassEnabled) {
-                            if (isLight) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f)
+                    .then(if (isKawaii) Modifier.padding(bottom = 3.dp, end = 2.dp) else Modifier)
+                    .then(
+                        if (isKawaii) {
+                            Modifier.stickerOutline(
+                                shape = segShape,
+                                fill = BerryPopTokens.Paper,
+                                strokeWidth = 2.dp,
+                                shadowOffset = 3.dp,
+                                outlineColor = BerryPopTokens.Ink,
+                                shadowColor = BerryPopTokens.Ink
+                            )
                         } else {
-                            KanaTheme.colors.surfaceElevated
+                            Modifier
+                                .clip(segShape)
+                                .background(
+                                    if (isGlassEnabled) {
+                                        if (isLight) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f)
+                                    } else {
+                                        KanaTheme.colors.surfaceElevated
+                                    }
+                                )
+                                .border(
+                                    if (isGlassEnabled) Glassmorphism.specularBorder(isLight = isLight, width = 0.8.dp)
+                                    else BorderStroke(1.dp, hairlineColor),
+                                    segShape
+                                )
                         }
-                    )
-                    .border(
-                        if (isGlassEnabled) Glassmorphism.specularBorder(isLight = isLight, width = 0.8.dp)
-                        else BorderStroke(1.dp, hairlineColor),
-                        segShape
                     )
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 EqTabSection.entries.forEach { tab ->
                     val isSelected = EqScreenSession.selectedTab == tab
+                    val itemShape = RoundedCornerShape(12.dp)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(itemShape)
                             .background(if (isSelected) activeAccent else Color.Transparent)
+                            .then(
+                                if (isKawaii && isSelected) {
+                                    Modifier.border(1.5.dp, BerryPopTokens.Ink, itemShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .clickable {
                                 EqScreenSession.selectedTab = tab
                                 when (tab) {
@@ -426,9 +472,13 @@ fun EqualizerScreen(
                             text = tab.label,
                             style = KanaTheme.typography.caption.copy(
                                 fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isSelected) FontWeight.Bold else if (isKawaii) FontWeight.SemiBold else FontWeight.Medium
                             ),
-                            color = if (isSelected) Color.White else KanaTheme.colors.onSurfaceVariant,
+                            color = when {
+                                isSelected -> Color.White
+                                isKawaii -> BerryPopTokens.Ink
+                                else -> KanaTheme.colors.onSurfaceVariant
+                            },
                             maxLines = 1
                         )
                     }
@@ -523,12 +573,7 @@ fun EqualizerScreen(
                                 onCheckedChange = { enabled ->
                                     eqController?.setAutoEqEnabled(enabled)
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = activeAccent,
-                                    uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
-                                    uncheckedTrackColor = subtleTrackColor
-                                )
+                                colors = eqSwitchColors
                             )
                         }
 
@@ -868,15 +913,30 @@ fun EqualizerScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            if (isSelected) activeAccent.copy(alpha = 0.16f)
-                                            else subtleTrackColor.copy(alpha = 0.45f)
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (isSelected) activeAccent else hairlineColor,
-                                            RoundedCornerShape(10.dp)
+                                        .then(if (isKawaii) Modifier.padding(bottom = 2.dp, end = 1.dp) else Modifier)
+                                        .then(
+                                            if (isKawaii) {
+                                                Modifier.stickerOutline(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    fill = if (isSelected) activeAccent else BerryPopTokens.Blush,
+                                                    strokeWidth = 1.8.dp,
+                                                    shadowOffset = if (isSelected) 1.5.dp else 2.5.dp,
+                                                    outlineColor = BerryPopTokens.Ink,
+                                                    shadowColor = BerryPopTokens.Ink
+                                                )
+                                            } else {
+                                                Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(
+                                                        if (isSelected) activeAccent.copy(alpha = 0.16f)
+                                                        else subtleTrackColor.copy(alpha = 0.45f)
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        if (isSelected) activeAccent else hairlineColor,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                            }
                                         )
                                         .clickable(enabled = isDspEffectivelyActive) {
                                             val idx = EqScreenSession.selectedPeqBandIndex
@@ -891,7 +951,12 @@ fun EqualizerScreen(
                                             fontSize = 11.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                         ),
-                                        color = if (isSelected) activeAccent else KanaTheme.colors.onBackground
+                                        color = when {
+                                            isKawaii && isSelected -> BerryPopTokens.Paper
+                                            isKawaii -> BerryPopTokens.Ink
+                                            isSelected -> activeAccent
+                                            else -> KanaTheme.colors.onBackground
+                                        }
                                     )
                                 }
                             }
@@ -1029,12 +1094,7 @@ fun EqualizerScreen(
                                 onCheckedChange = { enabled ->
                                     updateProfile { it.copy(limiterEnabled = enabled) }
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = activeAccent,
-                                    uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
-                                    uncheckedTrackColor = subtleTrackColor
-                                )
+                                colors = eqSwitchColors
                             )
                         }
 
@@ -1163,12 +1223,7 @@ fun EqualizerScreen(
                                 onCheckedChange = { enabled ->
                                     updateProfile { it.copy(bassTunerEnabled = enabled) }
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = activeAccent,
-                                    uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
-                                    uncheckedTrackColor = subtleTrackColor
-                                )
+                                colors = eqSwitchColors
                             )
                         }
 
@@ -1187,15 +1242,30 @@ fun EqualizerScreen(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(
-                                                    if (isSelected) activeAccent.copy(alpha = 0.16f)
-                                                    else subtleTrackColor.copy(alpha = 0.45f)
-                                                )
-                                                .border(
-                                                    1.dp,
-                                                    if (isSelected) activeAccent else hairlineColor,
-                                                    RoundedCornerShape(10.dp)
+                                                .then(if (isKawaii) Modifier.padding(bottom = 2.dp, end = 1.dp) else Modifier)
+                                                .then(
+                                                    if (isKawaii) {
+                                                        Modifier.stickerOutline(
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            fill = if (isSelected) activeAccent else BerryPopTokens.Blush,
+                                                            strokeWidth = 1.8.dp,
+                                                            shadowOffset = if (isSelected) 1.5.dp else 2.5.dp,
+                                                            outlineColor = BerryPopTokens.Ink,
+                                                            shadowColor = BerryPopTokens.Ink
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .background(
+                                                                if (isSelected) activeAccent.copy(alpha = 0.16f)
+                                                                else subtleTrackColor.copy(alpha = 0.45f)
+                                                            )
+                                                            .border(
+                                                                1.dp,
+                                                                if (isSelected) activeAccent else hairlineColor,
+                                                                RoundedCornerShape(10.dp)
+                                                            )
+                                                    }
                                                 )
                                                 .clickable(enabled = isDspEffectivelyActive) {
                                                     updateProfile { it.copy(bassTunerMode = mode) }
@@ -1209,7 +1279,12 @@ fun EqualizerScreen(
                                                     fontSize = 11.sp,
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                                 ),
-                                                color = if (isSelected) activeAccent else KanaTheme.colors.onBackground
+                                                color = when {
+                                                    isKawaii && isSelected -> BerryPopTokens.Paper
+                                                    isKawaii -> BerryPopTokens.Ink
+                                                    isSelected -> activeAccent
+                                                    else -> KanaTheme.colors.onBackground
+                                                }
                                             )
                                         }
                                     }
@@ -1351,12 +1426,7 @@ fun EqualizerScreen(
                                 onCheckedChange = { enabled ->
                                     updateProfile { it.copy(reverbEnabled = enabled) }
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = activeAccent,
-                                    uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
-                                    uncheckedTrackColor = subtleTrackColor
-                                )
+                                colors = eqSwitchColors
                             )
                         }
 
@@ -1479,7 +1549,7 @@ fun EqualizerScreen(
             onDismissRequest = { showAutoEqSheet = false },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = KanaTheme.colors.surface,
+            containerColor = if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surface,
             contentColor = KanaTheme.colors.onBackground
         ) {
             Column(
@@ -1738,13 +1808,23 @@ private fun EqPillChip(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
     val chipShape = RoundedCornerShape(50)
     Row(
         modifier = Modifier
-            .clip(chipShape)
+            .then(if (isKawaii) Modifier.padding(bottom = 3.dp, end = 2.dp) else Modifier)
             .then(
-                if (selected) {
-                    Modifier
+                when {
+                    isKawaii -> Modifier.stickerOutline(
+                        shape = chipShape,
+                        fill = if (selected) accentColor else BerryPopTokens.Blush,
+                        strokeWidth = 1.8.dp,
+                        shadowOffset = if (selected) 2.dp else 3.dp,
+                        outlineColor = BerryPopTokens.Ink,
+                        shadowColor = BerryPopTokens.Ink
+                    )
+                    selected -> Modifier
+                        .clip(chipShape)
                         .background(accentColor)
                         .then(
                             if (isGlassEnabled) {
@@ -1755,8 +1835,8 @@ private fun EqPillChip(
                                 )
                             } else Modifier
                         )
-                } else {
-                    Modifier
+                    else -> Modifier
+                        .clip(chipShape)
                         .background(
                             if (isGlassEnabled) {
                                 if (isLight) Color.White.copy(alpha = 0.56f) else Color(0xFF1A1E2E).copy(alpha = 0.56f)
@@ -1781,7 +1861,11 @@ private fun EqPillChip(
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
-                tint = if (selected) Color.White else KanaTheme.colors.onSurfaceVariant,
+                tint = when {
+                    selected -> Color.White
+                    isKawaii -> BerryPopTokens.Ink
+                    else -> KanaTheme.colors.onSurfaceVariant
+                },
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -1791,7 +1875,11 @@ private fun EqPillChip(
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
-            color = if (selected) Color.White else KanaTheme.colors.onBackground,
+            color = when {
+                selected -> Color.White
+                isKawaii -> BerryPopTokens.Ink
+                else -> KanaTheme.colors.onBackground
+            },
             maxLines = 1
         )
     }
@@ -1804,10 +1892,26 @@ private fun CompactActionChip(
     hairlineColor: Color,
     onClick: () -> Unit
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .border(1.dp, hairlineColor, RoundedCornerShape(50))
+            .then(if (isKawaii) Modifier.padding(bottom = 2.dp, end = 2.dp) else Modifier)
+            .then(
+                if (isKawaii) {
+                    Modifier.stickerOutline(
+                        shape = RoundedCornerShape(50),
+                        fill = BerryPopTokens.Blush,
+                        strokeWidth = 1.6.dp,
+                        shadowOffset = 2.dp,
+                        outlineColor = BerryPopTokens.Ink,
+                        shadowColor = BerryPopTokens.Ink
+                    )
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, hairlineColor, RoundedCornerShape(50))
+                }
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
@@ -1816,9 +1920,9 @@ private fun CompactActionChip(
             text = label,
             style = KanaTheme.typography.caption.copy(
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = if (isKawaii) FontWeight.Bold else FontWeight.SemiBold
             ),
-            color = accentColor
+            color = if (isKawaii) BerryPopTokens.Ink else accentColor
         )
     }
 }
