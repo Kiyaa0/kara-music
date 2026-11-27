@@ -47,6 +47,7 @@ import com.kana.settings.AppearanceMode
 import com.kana.settings.CornerStyle
 import com.kana.settings.MiniPlayerStyle
 import com.kana.settings.NowPlayingCoverStyle
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
 
@@ -332,7 +333,6 @@ fun AppearanceMenuView(
 
                 UiStyleCard(
                     title = "Tampilan Biasa",
-                    subtitle = "Desain solid elegan klasik, kontras tinggi & jernih",
                     isSelected = currentMode != AppearanceMode.KAWAII_POP && !isGlassEnabled,
                     isGlassEnabled = isGlassEnabled,
                     styleType = UiStyleType.STANDARD,
@@ -368,7 +368,7 @@ fun AppearanceMenuView(
                     isSelected = currentMode == AppearanceMode.KAWAII_POP,
                     isGlassEnabled = isGlassEnabled,
                     styleType = UiStyleType.KAWAII_POP,
-                    accentColor = Color(0xFFFF4F8B),
+                    accentColor = BerryPopTokens.Accent,
                     onClick = {
                         onModeSelected(AppearanceMode.KAWAII_POP)
                         onToggleGlass(false)
@@ -839,7 +839,7 @@ private fun UiStyleCard(
                 .background(
                     when {
                         isKawaii -> Brush.verticalGradient(
-                            listOf(Color(0xFF9AA0FF), Color(0xFFFF9DB5))
+                            listOf(BerryPopTokens.Lavender, BerryPopTokens.Pink)
                         )
                         isGlass -> Brush.linearGradient(
                             listOf(
@@ -858,7 +858,7 @@ private fun UiStyleCard(
                 )
                 .border(
                     width = if (isKawaii) 2.dp else 1.dp,
-                    color = if (isKawaii) Color(0xFF1B1B3A) else Color.Transparent,
+                    color = if (isKawaii) BerryPopTokens.Ink else Color.Transparent,
                     shape = RoundedCornerShape(12.dp)
                 )
                 .then(
@@ -888,7 +888,7 @@ private fun UiStyleCard(
                 ),
                 contentDescription = null,
                 tint = when {
-                    isKawaii -> Color(0xFF1B1B3A)
+                    isKawaii -> BerryPopTokens.Ink
                     isGlass -> Color.White
                     else -> KanaTheme.colors.onSurfaceVariant
                 },
