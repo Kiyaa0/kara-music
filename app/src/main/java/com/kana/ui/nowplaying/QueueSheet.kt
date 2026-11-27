@@ -1,5 +1,6 @@
 package com.kana.ui.nowplaying
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,7 +34,9 @@ import com.kana.R
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.ui.components.CoverArt
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 import com.kana.util.TimeFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,11 +54,12 @@ fun QueueSheet(
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isKawaii = KanaTheme.isKawaiiPop
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = KanaTheme.colors.surface,
+        containerColor = if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -107,11 +112,26 @@ fun QueueSheet(
                         Spacer(modifier = Modifier.width(4.dp))
                     }
 
-                    IconButton(onClick = onDismissRequest) {
+                    IconButton(
+                        onClick = onDismissRequest,
+                        modifier = if (isKawaii) {
+                            Modifier
+                                .size(36.dp)
+                                .padding(bottom = 2.dp, end = 2.dp)
+                                .stickerOutline(
+                                    shape = CircleShape,
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = 2.dp,
+                                    shadowOffset = 2.dp,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
+                                )
+                        } else Modifier
+                    ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
                             contentDescription = "Close",
-                            tint = KanaTheme.colors.accent,
+                            tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.accent,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -139,9 +159,14 @@ fun QueueSheet(
                         CoverArt(
                             artworkUri = song.artworkUri ?: song.mediaUri,
                             thumbnailLoader = thumbnailLoader,
-                            cornerRadius = 8.dp,
+                            cornerRadius = if (isKawaii) 10.dp else 8.dp,
                             sizeDp = 48,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .then(
+                                    if (isKawaii) Modifier.border(1.8.dp, BerryPopTokens.Ink, RoundedCornerShape(10.dp))
+                                    else Modifier
+                                )
                         )
 
                         Spacer(modifier = Modifier.width(12.dp))

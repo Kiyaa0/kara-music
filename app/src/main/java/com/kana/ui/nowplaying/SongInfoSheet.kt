@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +51,9 @@ import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.playback.PlayerUiState
 import com.kana.ui.components.CoverArt
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 import com.kana.util.TimeFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -161,11 +164,12 @@ fun SongInfoSheet(
     val genre = song?.genre ?: "All Genres"
     val folder = song?.folder ?: "Music"
     val durationMs = if ((song?.durationMs ?: 0L) > 0L) song!!.durationMs else playerState.durationMs
+    val isKawaii = KanaTheme.isKawaiiPop
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = KanaTheme.colors.surface,
+        containerColor = if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         LazyColumn(
@@ -190,13 +194,14 @@ fun SongInfoSheet(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(KanaTheme.colors.accent.copy(alpha = 0.15f)),
+                                .background(if (isKawaii) BerryPopTokens.Blush else KanaTheme.colors.accent.copy(alpha = 0.15f))
+                                .then(if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, CircleShape) else Modifier),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_info),
                                 contentDescription = null,
-                                tint = KanaTheme.colors.accent,
+                                tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -208,12 +213,27 @@ fun SongInfoSheet(
                         )
                     }
 
-                    IconButton(onClick = onDismissRequest) {
+                    IconButton(
+                        onClick = onDismissRequest,
+                        modifier = if (isKawaii) {
+                            Modifier
+                                .size(36.dp)
+                                .padding(bottom = 2.dp, end = 2.dp)
+                                .stickerOutline(
+                                    shape = CircleShape,
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = 2.dp,
+                                    shadowOffset = 2.dp,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
+                                )
+                        } else Modifier
+                    ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_close),
                             contentDescription = "Close",
-                            tint = KanaTheme.colors.accent,
-                            modifier = Modifier.size(22.dp)
+                            tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.accent,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -224,8 +244,24 @@ fun SongInfoSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(KanaTheme.colors.surfaceElevated)
+                        .then(
+                            if (isKawaii) {
+                                Modifier
+                                    .padding(bottom = 3.dp, end = 2.dp)
+                                    .stickerOutline(
+                                        shape = RoundedCornerShape(18.dp),
+                                        fill = BerryPopTokens.Blush,
+                                        strokeWidth = 2.dp,
+                                        shadowOffset = 3.dp,
+                                        outlineColor = BerryPopTokens.Ink,
+                                        shadowColor = BerryPopTokens.Ink
+                                    )
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(KanaTheme.colors.surfaceElevated)
+                            }
+                        )
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -233,9 +269,11 @@ fun SongInfoSheet(
                         artworkUri = playerState.mediaUri,
                         thumbnailLoader = thumbnailLoader,
                         cornerRadius = 12.dp,
-                        shadowElevation = 8.dp,
+                        shadowElevation = if (isKawaii) 0.dp else 8.dp,
                         sizeDp = 84,
-                        modifier = Modifier.size(84.dp)
+                        modifier = Modifier
+                            .size(84.dp)
+                            .then(if (isKawaii) Modifier.border(2.dp, BerryPopTokens.Ink, RoundedCornerShape(12.dp)) else Modifier)
                     )
 
                     Spacer(modifier = Modifier.width(14.dp))
@@ -279,9 +317,13 @@ fun SongInfoSheet(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(
-                                    if (audioSpecs.isLossless) KanaTheme.colors.accent.copy(alpha = 0.20f)
-                                    else KanaTheme.colors.onBackground.copy(alpha = 0.10f)
+                                    when {
+                                        isKawaii -> BerryPopTokens.Paper
+                                        audioSpecs.isLossless -> KanaTheme.colors.accent.copy(alpha = 0.20f)
+                                        else -> KanaTheme.colors.onBackground.copy(alpha = 0.10f)
+                                    }
                                 )
+                                .then(if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, RoundedCornerShape(6.dp)) else Modifier)
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
@@ -290,7 +332,11 @@ fun SongInfoSheet(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                color = if (audioSpecs.isLossless) KanaTheme.colors.accent else KanaTheme.colors.onBackground
+                                color = when {
+                                    isKawaii -> BerryPopTokens.Ink
+                                    audioSpecs.isLossless -> KanaTheme.colors.accent
+                                    else -> KanaTheme.colors.onBackground
+                                }
                             )
                         }
                     }
@@ -394,8 +440,24 @@ fun SongInfoSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(KanaTheme.colors.surfaceElevated)
+                        .then(
+                            if (isKawaii) {
+                                Modifier
+                                    .padding(bottom = 3.dp, end = 2.dp)
+                                    .stickerOutline(
+                                        shape = RoundedCornerShape(16.dp),
+                                        fill = BerryPopTokens.Paper,
+                                        strokeWidth = 2.dp,
+                                        shadowOffset = 3.dp,
+                                        outlineColor = BerryPopTokens.Ink,
+                                        shadowColor = BerryPopTokens.Ink
+                                    )
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(KanaTheme.colors.surfaceElevated)
+                            }
+                        )
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
                     MetaRow(label = "Duration", value = TimeFormat.formatMs(durationMs))
@@ -435,8 +497,24 @@ fun SongInfoSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(KanaTheme.colors.surfaceElevated)
+                            .then(
+                                if (isKawaii) {
+                                    Modifier
+                                        .padding(bottom = 3.dp, end = 2.dp)
+                                        .stickerOutline(
+                                            shape = RoundedCornerShape(16.dp),
+                                            fill = BerryPopTokens.Paper,
+                                            strokeWidth = 2.dp,
+                                            shadowOffset = 3.dp,
+                                            outlineColor = BerryPopTokens.Ink,
+                                            shadowColor = BerryPopTokens.Ink
+                                        )
+                                } else {
+                                    Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(KanaTheme.colors.surfaceElevated)
+                                }
+                            )
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(
@@ -453,7 +531,8 @@ fun SongInfoSheet(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(KanaTheme.colors.accent.copy(alpha = 0.15f))
+                                    .background(if (isKawaii) BerryPopTokens.Blush else KanaTheme.colors.accent.copy(alpha = 0.15f))
+                                    .then(if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, RoundedCornerShape(6.dp)) else Modifier)
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -462,7 +541,7 @@ fun SongInfoSheet(
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 10.sp
                                     ),
-                                    color = KanaTheme.colors.accent
+                                    color = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.accent
                                 )
                             }
                         }
@@ -493,10 +572,27 @@ private fun SpecCard(
     value: String,
     modifier: Modifier = Modifier
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(KanaTheme.colors.surfaceElevated)
+            .then(
+                if (isKawaii) {
+                    Modifier
+                        .padding(bottom = 2.dp, end = 2.dp)
+                        .stickerOutline(
+                            shape = RoundedCornerShape(14.dp),
+                            fill = BerryPopTokens.Paper,
+                            strokeWidth = 1.8.dp,
+                            shadowOffset = 2.dp,
+                            outlineColor = BerryPopTokens.Ink,
+                            shadowColor = BerryPopTokens.Ink
+                        )
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(KanaTheme.colors.surfaceElevated)
+                }
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Text(
@@ -521,6 +617,7 @@ private fun MetaRow(
     value: String,
     isLast: Boolean = false
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -547,8 +644,11 @@ private fun MetaRow(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(0.5.dp)
-                    .background(KanaTheme.colors.outline.copy(alpha = 0.5f))
+                    .height(if (isKawaii) 1.dp else 0.5.dp)
+                    .background(
+                        if (isKawaii) BerryPopTokens.Ink.copy(alpha = 0.14f)
+                        else KanaTheme.colors.outline.copy(alpha = 0.5f)
+                    )
             )
         }
     }

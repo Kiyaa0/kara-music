@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import com.kana.R
 import com.kana.library.CustomPlaylist
 import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 
@@ -119,11 +121,12 @@ fun SongActionSheet(
     val playedNextMsg = stringResource(R.string.played_next, song.title)
     val removedFromPlaylistMsg = stringResource(R.string.removed_from_playlist)
     val shareMockupMsg = stringResource(R.string.share_mockup_msg, song.title, song.artist)
+    val isKawaii = KanaTheme.isKawaiiPop
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = KanaTheme.colors.surface,
+        containerColor = if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -143,7 +146,9 @@ fun SongActionSheet(
                     thumbnailLoader = thumbnailLoader,
                     cornerRadius = 12.dp,
                     sizeDp = 56,
-                    modifier = Modifier.size(56.dp)
+                    modifier = Modifier
+                        .size(56.dp)
+                        .then(if (isKawaii) Modifier.border(2.dp, BerryPopTokens.Ink, RoundedCornerShape(12.dp)) else Modifier)
                 )
 
                 Spacer(modifier = Modifier.width(14.dp))
@@ -193,8 +198,11 @@ fun SongActionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .height(0.5.dp)
-                    .background(KanaTheme.colors.outline)
+                    .height(if (isKawaii) 1.dp else 0.5.dp)
+                    .background(
+                        if (isKawaii) BerryPopTokens.Ink.copy(alpha = 0.16f)
+                        else KanaTheme.colors.outline
+                    )
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -449,7 +457,7 @@ fun SongActionSheet(
                     Text(text = stringResource(id = R.string.cancel), color = KanaTheme.colors.onSurfaceVariant)
                 }
             },
-            containerColor = KanaTheme.colors.surfaceElevated,
+            containerColor = if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surfaceElevated,
             shape = RoundedCornerShape(20.dp)
         )
     }
@@ -495,7 +503,7 @@ fun SongActionSheet(
                     Text(text = stringResource(id = R.string.cancel), color = KanaTheme.colors.onSurfaceVariant)
                 }
             },
-            containerColor = KanaTheme.colors.surfaceElevated,
+            containerColor = if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surfaceElevated,
             shape = RoundedCornerShape(20.dp)
         )
     }
@@ -508,6 +516,7 @@ private fun ActionRowItem(
     iconTint: Color,
     onClick: () -> Unit
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -519,13 +528,20 @@ private fun ActionRowItem(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(iconTint.copy(alpha = 0.12f)),
+                .background(
+                    when {
+                        isKawaii && iconTint == Color(0xFFEF4444) -> Color(0xFFEF4444).copy(alpha = 0.14f)
+                        isKawaii -> BerryPopTokens.Blush
+                        else -> iconTint.copy(alpha = 0.12f)
+                    }
+                )
+                .then(if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, CircleShape) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = title,
-                tint = iconTint,
+                tint = if (isKawaii && iconTint != Color(0xFFEF4444)) BerryPopTokens.Ink else iconTint,
                 modifier = Modifier.size(20.dp)
             )
         }

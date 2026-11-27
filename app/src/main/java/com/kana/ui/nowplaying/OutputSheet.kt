@@ -58,7 +58,9 @@ import com.kana.audio.OutputState
 import com.kana.audio.StandardDacReason
 import com.kana.library.Song
 import com.kana.playback.PlayerUiState
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,11 +106,12 @@ fun OutputSheet(
     }
 
     var isDiagnostikExpanded by remember { mutableStateOf(false) }
+    val isKawaii = KanaTheme.isKawaiiPop
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = KanaTheme.colors.surface,
+        containerColor = if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -141,24 +144,54 @@ fun OutputSheet(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
-                        onRefreshDac()
-                        Toast.makeText(context, "Memindai perangkat USB DAC...", Toast.LENGTH_SHORT).show()
-                    }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(
+                        onClick = {
+                            onRefreshDac()
+                            Toast.makeText(context, "Memindai perangkat USB DAC...", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = if (isKawaii) {
+                            Modifier
+                                .size(36.dp)
+                                .padding(bottom = 2.dp, end = 2.dp)
+                                .stickerOutline(
+                                    shape = CircleShape,
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = 2.dp,
+                                    shadowOffset = 2.dp,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
+                                )
+                        } else Modifier
+                    ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_sync),
                             contentDescription = "Pindai Ulang DAC",
-                            tint = KanaTheme.colors.accent,
+                            tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.accent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
 
-                    IconButton(onClick = onDismissRequest) {
+                    IconButton(
+                        onClick = onDismissRequest,
+                        modifier = if (isKawaii) {
+                            Modifier
+                                .size(36.dp)
+                                .padding(bottom = 2.dp, end = 2.dp)
+                                .stickerOutline(
+                                    shape = CircleShape,
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = 2.dp,
+                                    shadowOffset = 2.dp,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
+                                )
+                        } else Modifier
+                    ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
                             contentDescription = "Close",
-                            tint = KanaTheme.colors.onSurfaceVariant,
+                            tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.onSurfaceVariant,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -173,7 +206,8 @@ fun OutputSheet(
                 deviceTitle = deviceTitle,
                 activeChip = activeDacChip,
                 dacInfo = dacInfo,
-                outputState = outputState
+                outputState = outputState,
+                isKawaii = isKawaii
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -182,7 +216,7 @@ fun OutputSheet(
             Text(
                 text = "Alur Sinyal Audio",
                 style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                color = KanaTheme.colors.onSurfaceVariant
+                color = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -190,8 +224,24 @@ fun OutputSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(KanaTheme.colors.surfaceElevated)
+                    .then(
+                        if (isKawaii) {
+                            Modifier
+                                .padding(bottom = 3.dp, end = 2.dp)
+                                .stickerOutline(
+                                    shape = RoundedCornerShape(16.dp),
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = 2.dp,
+                                    shadowOffset = 3.dp,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
+                                )
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(KanaTheme.colors.surfaceElevated)
+                        }
+                    )
                     .padding(14.dp)
             ) {
                 Column {
@@ -287,8 +337,24 @@ fun OutputSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(KanaTheme.colors.surfaceElevated)
+                    .then(
+                        if (isKawaii) {
+                            Modifier
+                                .padding(bottom = 3.dp, end = 2.dp)
+                                .stickerOutline(
+                                    shape = RoundedCornerShape(16.dp),
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = 2.dp,
+                                    shadowOffset = 3.dp,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
+                                )
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(KanaTheme.colors.surfaceElevated)
+                        }
+                    )
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Row(
@@ -300,15 +366,24 @@ fun OutputSheet(
                             .size(34.dp)
                             .clip(CircleShape)
                             .background(
-                                if (safeVolumeEnabled) KanaTheme.colors.accent.copy(alpha = 0.16f)
-                                else KanaTheme.colors.onBackground.copy(alpha = 0.08f)
-                            ),
+                                when {
+                                    isKawaii && safeVolumeEnabled -> BerryPopTokens.Blush
+                                    isKawaii -> BerryPopTokens.Paper
+                                    safeVolumeEnabled -> KanaTheme.colors.accent.copy(alpha = 0.16f)
+                                    else -> KanaTheme.colors.onBackground.copy(alpha = 0.08f)
+                                }
+                            )
+                            .then(if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, CircleShape) else Modifier),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_volume_up),
                             contentDescription = null,
-                            tint = if (safeVolumeEnabled) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
+                            tint = when {
+                                isKawaii -> BerryPopTokens.Ink
+                                safeVolumeEnabled -> KanaTheme.colors.accent
+                                else -> KanaTheme.colors.onSurfaceVariant
+                            },
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -333,12 +408,23 @@ fun OutputSheet(
                     Switch(
                         checked = safeVolumeEnabled,
                         onCheckedChange = onToggleSafeVolume,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = KanaTheme.colors.surface,
-                            checkedTrackColor = KanaTheme.colors.accent,
-                            uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                            uncheckedTrackColor = KanaTheme.colors.surface
-                        )
+                        colors = if (isKawaii) {
+                            SwitchDefaults.colors(
+                                checkedThumbColor = BerryPopTokens.Paper,
+                                checkedTrackColor = BerryPopTokens.Accent,
+                                checkedBorderColor = BerryPopTokens.Ink,
+                                uncheckedThumbColor = BerryPopTokens.Ink,
+                                uncheckedTrackColor = BerryPopTokens.Blush,
+                                uncheckedBorderColor = BerryPopTokens.Ink
+                            )
+                        } else {
+                            SwitchDefaults.colors(
+                                checkedThumbColor = KanaTheme.colors.surface,
+                                checkedTrackColor = KanaTheme.colors.accent,
+                                uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
+                                uncheckedTrackColor = KanaTheme.colors.surface
+                            )
+                        }
                     )
                 }
             }
@@ -392,8 +478,24 @@ fun OutputSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(KanaTheme.colors.surfaceElevated)
+                            .then(
+                                if (isKawaii) {
+                                    Modifier
+                                        .padding(bottom = 2.dp, end = 2.dp)
+                                        .stickerOutline(
+                                            shape = RoundedCornerShape(12.dp),
+                                            fill = BerryPopTokens.Paper,
+                                            strokeWidth = 1.8.dp,
+                                            shadowOffset = 2.dp,
+                                            outlineColor = BerryPopTokens.Ink,
+                                            shadowColor = BerryPopTokens.Ink
+                                        )
+                                } else {
+                                    Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(KanaTheme.colors.surfaceElevated)
+                                }
+                            )
                             .padding(12.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -505,18 +607,35 @@ private fun CleanOutputHeroCard(
     deviceTitle: String,
     activeChip: DacChipInfo,
     dacInfo: DacInfo?,
-    outputState: OutputState
+    outputState: OutputState,
+    isKawaii: Boolean = false
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(KanaTheme.colors.surfaceElevated)
-            .border(
-                1.dp,
-                if (isUsbDac) Color(0xFF10B981).copy(alpha = 0.40f)
-                else KanaTheme.colors.accent.copy(alpha = 0.18f),
-                RoundedCornerShape(20.dp)
+            .then(
+                if (isKawaii) {
+                    Modifier
+                        .padding(bottom = 3.dp, end = 2.dp)
+                        .stickerOutline(
+                            shape = RoundedCornerShape(20.dp),
+                            fill = BerryPopTokens.Blush,
+                            strokeWidth = 2.dp,
+                            shadowOffset = 3.dp,
+                            outlineColor = BerryPopTokens.Ink,
+                            shadowColor = BerryPopTokens.Ink
+                        )
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(KanaTheme.colors.surfaceElevated)
+                        .border(
+                            1.dp,
+                            if (isUsbDac) Color(0xFF10B981).copy(alpha = 0.40f)
+                            else KanaTheme.colors.accent.copy(alpha = 0.18f),
+                            RoundedCornerShape(20.dp)
+                        )
+                }
             )
             .padding(16.dp)
     ) {
@@ -531,15 +650,24 @@ private fun CleanOutputHeroCard(
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isUsbDac) Color(0xFF10B981).copy(alpha = 0.16f)
-                            else KanaTheme.colors.accent.copy(alpha = 0.14f)
-                        ),
+                            when {
+                                isKawaii -> BerryPopTokens.Paper
+                                isUsbDac -> Color(0xFF10B981).copy(alpha = 0.16f)
+                                else -> KanaTheme.colors.accent.copy(alpha = 0.14f)
+                            }
+                        )
+                        .then(if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, CircleShape) else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = if (isUsbDac) R.drawable.ic_usb else R.drawable.ic_speaker),
                         contentDescription = null,
-                        tint = if (isUsbDac) Color(0xFF10B981) else KanaTheme.colors.accent,
+                        tint = when {
+                            isKawaii && isUsbDac -> Color(0xFF10B981)
+                            isKawaii -> BerryPopTokens.Ink
+                            isUsbDac -> Color(0xFF10B981)
+                            else -> KanaTheme.colors.accent
+                        },
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -574,7 +702,8 @@ private fun CleanOutputHeroCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(badgeColor.copy(alpha = 0.16f))
+                        .background(if (isKawaii) BerryPopTokens.Paper else badgeColor.copy(alpha = 0.16f))
+                        .then(if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, RoundedCornerShape(8.dp)) else Modifier)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -583,7 +712,7 @@ private fun CleanOutputHeroCard(
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp
                         ),
-                        color = badgeColor
+                        color = if (isKawaii) BerryPopTokens.Ink else badgeColor
                     )
                 }
             }
@@ -606,12 +735,12 @@ private fun CleanOutputHeroCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    SpecPill(text = "${activeChip.maxBitDepth} / ${activeChip.maxSamplingRate}")
-                    activeChip.snr?.let { SpecPill(text = "SNR $it") }
-                    activeChip.thdPlusN?.let { SpecPill(text = "THD $it") }
-                    activeChip.outputPower?.let { SpecPill(text = it) }
-                    activeChip.dsdSupport?.let { SpecPill(text = it) }
-                    SpecPill(text = activeChip.dacType.label)
+                    SpecPill(text = "${activeChip.maxBitDepth} / ${activeChip.maxSamplingRate}", isKawaii = isKawaii)
+                    activeChip.snr?.let { SpecPill(text = "SNR $it", isKawaii = isKawaii) }
+                    activeChip.thdPlusN?.let { SpecPill(text = "THD $it", isKawaii = isKawaii) }
+                    activeChip.outputPower?.let { SpecPill(text = it, isKawaii = isKawaii) }
+                    activeChip.dsdSupport?.let { SpecPill(text = it, isKawaii = isKawaii) }
+                    SpecPill(text = activeChip.dacType.label, isKawaii = isKawaii)
                 }
 
                 if (dacInfo?.isBitPerfectCapable == true) {
@@ -651,11 +780,12 @@ private fun CleanOutputHeroCard(
 }
 
 @Composable
-private fun SpecPill(text: String) {
+private fun SpecPill(text: String, isKawaii: Boolean = false) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(KanaTheme.colors.surface)
+            .background(if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surface)
+            .then(if (isKawaii) Modifier.border(1.2.dp, BerryPopTokens.Ink, RoundedCornerShape(6.dp)) else Modifier)
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
@@ -675,6 +805,7 @@ private fun CleanPipelineRow(
     isHighlighted: Boolean,
     iconRes: Int
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -686,15 +817,24 @@ private fun CleanPipelineRow(
                 .size(30.dp)
                 .clip(CircleShape)
                 .background(
-                    if (isHighlighted) KanaTheme.colors.accent.copy(alpha = 0.16f)
-                    else KanaTheme.colors.onBackground.copy(alpha = 0.08f)
-                ),
+                    when {
+                        isKawaii && isHighlighted -> BerryPopTokens.Blush
+                        isKawaii -> BerryPopTokens.Paper
+                        isHighlighted -> KanaTheme.colors.accent.copy(alpha = 0.16f)
+                        else -> KanaTheme.colors.onBackground.copy(alpha = 0.08f)
+                    }
+                )
+                .then(if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, CircleShape) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
-                tint = if (isHighlighted) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant,
+                tint = when {
+                    isKawaii -> BerryPopTokens.Ink
+                    isHighlighted -> KanaTheme.colors.accent
+                    else -> KanaTheme.colors.onSurfaceVariant
+                },
                 modifier = Modifier.size(15.dp)
             )
         }
