@@ -205,34 +205,46 @@ fun CartoonCoverCard(
 fun CartoonVinyl(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
-    cover: @Composable () -> Unit
+    cover: @Composable () -> Unit,
+    rotationDegrees: Float? = null,
+    rotationDegreesProvider: (() -> Float)? = null
 ) {
-    var angle by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(isPlaying) {
-        if (isPlaying) {
+    var internalAngle by remember { mutableFloatStateOf(0f) }
+    val usesInternalAngle = rotationDegrees == null && rotationDegreesProvider == null
+    LaunchedEffect(isPlaying, usesInternalAngle) {
+        if (usesInternalAngle && isPlaying) {
             var last = androidx.compose.runtime.withFrameNanos { it }
             while (true) {
                 val now = androidx.compose.runtime.withFrameNanos { it }
-                angle = (angle + (now - last) / 1_000_000_000f * 60f) % 360f // 60 derajat per detik
+                internalAngle = (internalAngle + (now - last) / 1_000_000_000f * 60f) % 360f // 60 derajat per detik
                 last = now
             }
         }
     }
+    val resolveAngle: () -> Float = {
+        rotationDegreesProvider?.invoke() ?: rotationDegrees ?: internalAngle
+    }
 
-    Box(modifier.aspectRatio(1f)) {
+    BoxWithConstraints(modifier.aspectRatio(1f).clip(CircleShape)) {
+        val discDp = maxWidth
+        val labelBorderDp = (discDp * 0.012f).coerceIn(1.2.dp, 3.dp)
+        val holeBorderDp = (discDp * 0.008f).coerceIn(1.dp, 2.dp)
+
         // Piringan + alur (ikut berputar)
-        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle }) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = resolveAngle() }) {
             val r = size.minDimension / 2f
-            val stroke = 3.dp.toPx()
+            val stroke = (r * 0.025f).coerceIn(1.2.dp.toPx(), 3.dp.toPx())
+            val grooveStroke = (r * 0.010f).coerceIn(0.6.dp.toPx(), 1.5.dp.toPx())
             drawCircle(KawaiiColors.Navy, r)
             drawCircle(Color(0xFF2B2B5C), r - stroke)
             listOf(0.92f, 0.82f, 0.72f, 0.62f).forEach {
-                drawCircle(Color.White.copy(alpha = 0.12f), r * it, style = Stroke(1.5.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.12f), r * it, style = Stroke(grooveStroke))
             }
         }
         // Kilap (diam, tidak ikut berputar)
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f * 0.85f
+            val shineStroke = (r * 0.042f).coerceIn(1.8.dp.toPx(), 6.dp.toPx())
             drawArc(
                 color = Color.White.copy(alpha = 0.3f),
                 startAngle = 200f,
@@ -240,25 +252,25 @@ fun CartoonVinyl(
                 useCenter = false,
                 topLeft = Offset(center.x - r, center.y - r),
                 size = Size(r * 2, r * 2),
-                style = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(shineStroke, cap = StrokeCap.Round)
             )
         }
         // Label = cover (ikut berputar)
         Box(
             Modifier
                 .align(Alignment.Center)
-                .fillMaxSize(0.42f)
-                .graphicsLayer { rotationZ = angle }
+                .fillMaxSize(0.46f)
+                .graphicsLayer { rotationZ = resolveAngle() }
                 .clip(CircleShape)
-                .border(3.dp, KawaiiColors.Navy, CircleShape)
+                .border(labelBorderDp, KawaiiColors.Navy, CircleShape)
         ) { cover() }
-        // Lubang tengah
+        // Lubang tengah proporsional
         Box(
             Modifier
                 .align(Alignment.Center)
-                .size(14.dp)
+                .fillMaxSize(0.11f)
                 .background(KawaiiColors.Cream, CircleShape)
-                .border(2.dp, KawaiiColors.Navy, CircleShape)
+                .border(holeBorderDp, KawaiiColors.Navy, CircleShape)
         )
     }
 }

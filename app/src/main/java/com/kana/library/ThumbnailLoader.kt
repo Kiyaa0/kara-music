@@ -29,9 +29,10 @@ class ThumbnailLoader(private val context: Context) {
         if (uri == null) return null
         return memoryCache.get("${uri}_$sizeDp")
             ?: memoryCache.get("${uri}_320")
-            ?: memoryCache.get("${uri}_160")
-            ?: memoryCache.get("${uri}_240")
             ?: memoryCache.get("${uri}_360")
+            ?: memoryCache.get("${uri}_400")
+            ?: memoryCache.get("${uri}_240")
+            ?: memoryCache.get("${uri}_160")
             ?: memoryCache.get("${uri}_48")
     }
 

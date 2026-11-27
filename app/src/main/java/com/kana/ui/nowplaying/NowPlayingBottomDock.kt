@@ -92,8 +92,9 @@ fun NowPlayingBottomDock(
             style = Glassmorphism.iosFrostedGlass(
                 isLight = isLight,
                 accentColor = animatedSongAccent,
-                blurRadius = 36.dp,
-                noiseFactor = 0.12f
+                blurRadius = 40.dp,
+                noiseFactor = 0.08f,
+                tintAlphaOverride = if (isLight) 0.68f else 0.64f
             )
         )
     } else Modifier
@@ -222,7 +223,7 @@ fun NowPlayingBottomDock(
             val isOutputDac = outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard
             val isSleepTimerActive = (playerUiState.sleepTimerRemainingSeconds ?: 0L) > 0L || playerUiState.sleepTimerRemainingSeconds == -1L
             val dockInactiveTint = if (isGlassEnabled) {
-                if (isLight) animatedSongAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.65f)
+                if (isLight) Color(0xFF3C4257).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.74f)
             } else {
                 if (isLight) Color(0xFF4C5065) else Color.White.copy(alpha = 0.70f)
             }
@@ -299,7 +300,7 @@ fun NowPlayingBottomDock(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_queue),
                     contentDescription = "Queue",
-                    tint = animatedSongAccent,
+                    tint = if (isGlassEnabled) dockInactiveTint else animatedSongAccent,
                     modifier = Modifier.size(24.dp)
                 )
             }

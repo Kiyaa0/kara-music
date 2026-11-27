@@ -11,7 +11,6 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -63,6 +62,7 @@ import com.kana.library.CustomPlaylist
 import com.kana.library.Song
 import com.kana.ui.components.KanaBottomNav
 import com.kana.ui.components.MainNavTab
+import com.kana.ui.components.MiniTrackInfo
 import com.kana.ui.components.SongActionSheet
 import com.kana.ui.library.AlbumDetailScreen
 import com.kana.ui.library.LibraryScreen
@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
         val playlistRepo = app.container.playlistRepository
         val playHistoryRepo = app.container.playHistoryRepository
         val lyricsRepo = app.container.lyricsRepository
+        val eqController = app.container.eqController
 
         usbDacMonitor.start()
         bitPerfectManager.start()
@@ -194,16 +195,23 @@ class MainActivity : ComponentActivity() {
             val replayGainPreAmpDb by settingsRepo.replayGainPreAmpDb.collectAsStateWithLifecycle()
             val replayGainPreventClipping by settingsRepo.replayGainPreventClipping.collectAsStateWithLifecycle()
             val audioVisualizerEnabled by settingsRepo.audioVisualizerEnabled.collectAsStateWithLifecycle()
+            val eqDspSettings by settingsRepo.eqDspSettings.collectAsStateWithLifecycle()
 
             val defaultAccent = KanaTheme.colors.accent
             val isLightMode = mode.isLight
             var currentSongAccent by remember { mutableStateOf(defaultAccent) }
-            var currentSongCoverBitmap by remember { mutableStateOf<Bitmap?>(null) }
             val currentPlayingUri = playerState.mediaUri
+            var currentSongCoverBitmap by remember(currentPlayingUri, thumbnailLoader) {
+                mutableStateOf(
+                    if (currentPlayingUri != null) thumbnailLoader.getCachedThumbnail(currentPlayingUri, sizeDp = 320)
+                    else null
+                )
+            }
 
             LaunchedEffect(currentPlayingUri, thumbnailLoader, isLightMode) {
                 if (currentPlayingUri != null && thumbnailLoader != null) {
-                    val bm = thumbnailLoader.loadThumbnail(currentPlayingUri, sizeDp = 360)
+                    val bm = thumbnailLoader.getCachedThumbnail(currentPlayingUri, sizeDp = 320)
+                        ?: thumbnailLoader.loadThumbnail(currentPlayingUri, sizeDp = 320)
                     currentSongCoverBitmap = bm
                     currentSongAccent = if (bm != null) {
                         ColorUtils.extractAccentColor(bm, isLightMode, defaultAccent)
@@ -460,7 +468,7 @@ class MainActivity : ComponentActivity() {
                                         .background(Brush.verticalGradient(listOf(mode.baseGradientTop, mode.baseGradientBottom)))
                                 )
 
-                                // 2. Cover Art Background with ~80% clarity (full bleed)
+                                // 2. Cover Art Background with soft optical diffusion (iPhone Glass wallpaper style)
                                 Crossfade(
                                     targetState = currentSongCoverBitmap,
                                     animationSpec = tween(durationMillis = 500),
@@ -475,11 +483,11 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .graphicsLayer {
-                                                    scaleX = 1.25f
-                                                    scaleY = 1.25f
-                                                    alpha = 0.80f // 80% kejelasan sesuai instruksi
+                                                    scaleX = 1.32f
+                                                    scaleY = 1.32f
+                                                    alpha = 0.72f
                                                 }
-                                                .blur(26.dp)
+                                                .blur(36.dp)
                                         )
                                     }
                                 }
@@ -693,6 +701,10 @@ class MainActivity : ComponentActivity() {
                         onChangeReplayGainPreAmpDb = { settingsRepo.setReplayGainPreAmpDb(it) },
                         replayGainPreventClipping = replayGainPreventClipping,
                         onTogglePreventClipping = { settingsRepo.setReplayGainPreventClipping(it) },
+                        eqSettings = eqDspSettings,
+                        onUpdateEqSettings = { settingsRepo.updateEqDspSettings(it) },
+                        onResetEqSettings = { settingsRepo.resetEqDspSettings() },
+                        eqController = eqController,
                         librarySubView = librarySubView,
                         onSubViewChange = { librarySubView = it },
                         activePlaylistId = activePlaylistId,
@@ -787,6 +799,43 @@ class MainActivity : ComponentActivity() {
                         playerState.currentPositionMs.toFloat() / playerState.durationMs
                     } else 0f
 
+                    val activeMiniQueue = if (currentQueue.isNotEmpty()) currentQueue else songs
+                    val activeMiniIndex = remember(activeMiniQueue, playerState.mediaUri, playerState.currentItemTitle) {
+                        if (playerState.mediaUri == null) -1
+                        else {
+                            val idx = activeMiniQueue.indexOfFirst { it.mediaUri == playerState.mediaUri }
+                            if (idx != -1) idx
+                            else activeMiniQueue.indexOfFirst {
+                                it.title.equals(playerState.currentItemTitle, ignoreCase = true) &&
+                                (playerState.currentItemArtist == null || it.artist.equals(playerState.currentItemArtist, ignoreCase = true))
+                            }
+                        }
+                    }
+                    val prevMiniSong = remember(activeMiniQueue, activeMiniIndex, playerState.prevMediaUri, songs) {
+                        if (playerState.prevMediaUri != null) {
+                            activeMiniQueue.find { it.mediaUri == playerState.prevMediaUri }
+                                ?: songs.find { it.mediaUri == playerState.prevMediaUri }
+                        } else if (activeMiniQueue.isEmpty() || activeMiniIndex == -1) null
+                        else if (activeMiniIndex > 0) activeMiniQueue[activeMiniIndex - 1]
+                        else if (activeMiniQueue.size > 1) activeMiniQueue.last()
+                        else null
+                    }
+                    val nextMiniSong = remember(activeMiniQueue, activeMiniIndex, playerState.nextMediaUri, songs) {
+                        if (playerState.nextMediaUri != null) {
+                            activeMiniQueue.find { it.mediaUri == playerState.nextMediaUri }
+                                ?: songs.find { it.mediaUri == playerState.nextMediaUri }
+                        } else if (activeMiniQueue.isEmpty() || activeMiniIndex == -1) null
+                        else if (activeMiniIndex < activeMiniQueue.lastIndex) activeMiniQueue[activeMiniIndex + 1]
+                        else if (activeMiniQueue.size > 1) activeMiniQueue.first()
+                        else null
+                    }
+                    val prevMiniTrack = remember(prevMiniSong) {
+                        prevMiniSong?.let { MiniTrackInfo(it.mediaUri, it.title, it.artist) }
+                    }
+                    val nextMiniTrack = remember(nextMiniSong) {
+                        nextMiniSong?.let { MiniTrackInfo(it.mediaUri, it.title, it.artist) }
+                    }
+
                     KanaBottomNav(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -822,6 +871,8 @@ class MainActivity : ComponentActivity() {
                         trackTitle = playerState.currentItemTitle,
                         trackArtist = playerState.currentItemArtist,
                         trackArtworkUri = playerState.mediaUri,
+                        prevTrack = prevMiniTrack,
+                        nextTrack = nextMiniTrack,
                         thumbnailLoader = thumbnailLoader,
                         isPlaying = playerState.isPlaying,
                         progressFraction = progress,
@@ -835,19 +886,9 @@ class MainActivity : ComponentActivity() {
                         morphAnchors = playerMorphAnchors
                     )
 
-                    // Fullscreen NowPlaying Overlay with morph expansion from MiniPlayer
-                    AnimatedVisibility(
-                        visible = showNowPlaying,
-                        enter = slideInVertically(
-                            animationSpec = tween(320, easing = CubicBezierEasing(0.16f, 0.90f, 0.24f, 1.0f)),
-                            initialOffsetY = { fullHeight -> (fullHeight * 0.72f).toInt() }
-                        ) + scaleIn(
-                            animationSpec = tween(320, easing = CubicBezierEasing(0.16f, 0.90f, 0.24f, 1.0f)),
-                            initialScale = 0.86f,
-                            transformOrigin = TransformOrigin(0.5f, 0.94f)
-                        ) + fadeIn(animationSpec = tween(160)),
-                        exit = ExitTransition.None
-                    ) {
+                    // Fullscreen NowPlaying Overlay with seamless morph from/to MiniPlayer
+                    if (showNowPlaying) {
+                        val dspTelemetry by eqController.telemetry.collectAsStateWithLifecycle()
                         NowPlayingScreen(
                             playerUiState = playerState,
                             outputState = outputState,
@@ -908,10 +949,13 @@ class MainActivity : ComponentActivity() {
                             lyricsRepository = lyricsRepo,
                             appearanceMode = mode,
                             coverStyle = nowPlayingCoverStyle,
+                            miniPlayerStyle = miniPlayerStyle,
+                            cornerStyle = cornerStyle,
                             safeVolumeEnabled = safeVolumeEnabled,
                             fullCoverArtEnabled = fullCoverArtEnabled,
                             isGlassEnabled = isGlassEnabled,
                             audioVisualizerEnabled = audioVisualizerEnabled,
+                            spectrumBins = dspTelemetry.spectrumBins,
                             isFavorited = isCurrentSongFavorited,
                             onToggleFavorite = { toggleFavoriteSong(null) },
                             onSetSleepTimer = { playerController.startSleepTimer(it) },
@@ -943,7 +987,8 @@ class MainActivity : ComponentActivity() {
                             onNext = { playerController.seekToNext() },
                             onPrevious = { playerController.seekToPrevious() },
                             onSeekTo = { pos -> playerController.seekTo(pos) },
-                            onClose = { showLyrics = false }
+                            onClose = { showLyrics = false },
+                            isGlassEnabled = isGlassEnabled
                         )
                     }
 
@@ -1080,6 +1125,10 @@ class MainActivity : ComponentActivity() {
                             onChangeReplayGainPreAmpDb = { settingsRepo.setReplayGainPreAmpDb(it) },
                             replayGainPreventClipping = replayGainPreventClipping,
                             onTogglePreventClipping = { settingsRepo.setReplayGainPreventClipping(it) },
+                            eqSettings = eqDspSettings,
+                            onUpdateEqSettings = { settingsRepo.updateEqDspSettings(it) },
+                            onResetEqSettings = { settingsRepo.resetEqDspSettings() },
+                            eqController = eqController,
                             minDurationSeconds = minDurationSeconds,
                             isFolderBlacklistEnabled = isFolderBlacklistEnabled,
                             onOpenFilterSheet = {

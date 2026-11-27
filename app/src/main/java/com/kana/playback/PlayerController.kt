@@ -70,7 +70,10 @@ class PlayerController(
     var replayGainMultiplier: Float = 1.0f
         private set
 
-    fun effectiveTargetVolume(): Float = (baseVolume * replayGainMultiplier).coerceIn(0.01f, 1.0f)
+    fun effectiveTargetVolume(): Float {
+        if (bitPerfectManager?.isBitPerfectActive() == true) return 1.0f
+        return (baseVolume * replayGainMultiplier).coerceIn(0.01f, 1.0f)
+    }
     private val targetVolume: Float get() = effectiveTargetVolume()
 
     private var isCrossfadingOut: Boolean = false
@@ -338,12 +341,23 @@ class PlayerController(
         val position = controller.currentPosition.coerceAtLeast(0L)
         val isPlayingOrBuffering = controller.isPlaying || (controller.playWhenReady && controller.playbackState == Player.STATE_BUFFERING)
 
-        val nextIdx = controller.nextMediaItemIndex
+        val timeline = controller.currentTimeline
+        val rawNextIdx = controller.nextMediaItemIndex
+        val nextIdx = if (rawNextIdx != C.INDEX_UNSET) {
+            rawNextIdx
+        } else if (controller.mediaItemCount > 1 && !timeline.isEmpty) {
+            timeline.getFirstWindowIndex(controller.shuffleModeEnabled)
+        } else C.INDEX_UNSET
         val nextUri = if (nextIdx != C.INDEX_UNSET && nextIdx in 0 until controller.mediaItemCount) {
             controller.getMediaItemAt(nextIdx).localConfiguration?.uri
         } else null
 
-        val prevIdx = controller.previousMediaItemIndex
+        val rawPrevIdx = controller.previousMediaItemIndex
+        val prevIdx = if (rawPrevIdx != C.INDEX_UNSET) {
+            rawPrevIdx
+        } else if (controller.mediaItemCount > 1 && !timeline.isEmpty) {
+            timeline.getLastWindowIndex(controller.shuffleModeEnabled)
+        } else C.INDEX_UNSET
         val prevUri = if (prevIdx != C.INDEX_UNSET && prevIdx in 0 until controller.mediaItemCount) {
             controller.getMediaItemAt(prevIdx).localConfiguration?.uri
         } else null

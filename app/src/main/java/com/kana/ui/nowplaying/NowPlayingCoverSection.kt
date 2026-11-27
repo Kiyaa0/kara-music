@@ -1,6 +1,7 @@
 package com.kana.ui.nowplaying
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -11,6 +12,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,26 +32,41 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.kana.R
 import com.kana.library.Song
 import com.kana.ui.theme.KanaTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -61,99 +78,116 @@ import kotlin.math.abs
 @Composable
 fun VinylCover(
     bitmap: Bitmap?,
-    rotationDegrees: Float,
+    rotationDegrees: Float = 0f,
     modifier: Modifier = Modifier,
     isMini: Boolean = false,
+    rotationDegreesProvider: () -> Float = { rotationDegrees },
     contentDescription: String = "Vinyl Record"
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .aspectRatio(1f)
             .clip(CircleShape)
-            .background(Color(0xFF0F0F12))
-            .border(
-                width = if (isMini) 1.dp else 2.dp,
-                color = Color.White.copy(alpha = if (isMini) 0.14f else 0.18f),
-                shape = CircleShape
-            ),
+            .background(Color(0xFF0F0F12)),
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        val discDp = maxWidth
+        val outerBorderDp = (discDp * 0.008f).coerceIn(0.85.dp, 2.dp)
+        val labelBorderDp = (discDp * 0.008f).coerceIn(0.85.dp, 2.dp)
+        val holeBorderDp = (discDp * 0.0055f).coerceIn(0.75.dp, 1.5.dp)
+
+        // Concentric vinyl grooves & outer rim — proportional to disc size so morph scaling is 100% seamless
+        Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    this.rotationZ = rotationDegrees
-                },
+                    rotationZ = rotationDegreesProvider()
+                }
+        ) {
+            val radius = size.minDimension / 2f
+            val rimStroke = outerBorderDp.toPx()
+            drawCircle(
+                color = Color.White.copy(alpha = 0.16f),
+                radius = (radius - rimStroke * 0.5f).coerceAtLeast(1f),
+                style = Stroke(width = rimStroke)
+            )
+
+            val grooveStroke = (radius * 0.006f).coerceIn(0.55.dp.toPx(), 1.15.dp.toPx())
+            val grooveFactors = floatArrayOf(0.91f, 0.80f, 0.69f)
+            val grooveAlphas = floatArrayOf(0.075f, 0.095f, 0.065f)
+            for (i in grooveFactors.indices) {
+                drawCircle(
+                    color = Color.White.copy(alpha = grooveAlphas[i]),
+                    radius = radius * grooveFactors[i],
+                    style = Stroke(width = grooveStroke)
+                )
+            }
+        }
+
+        // Subtle stationary vinyl light sheen (never rotates with record)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f * 0.84f
+            val arcStroke = (r * 0.032f).coerceIn(1.dp.toPx(), 3.8.dp.toPx())
+            drawArc(
+                color = Color.White.copy(alpha = 0.09f),
+                startAngle = 205f,
+                sweepAngle = 34f,
+                useCenter = false,
+                topLeft = Offset(center.x - r, center.y - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = arcStroke, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color.White.copy(alpha = 0.05f),
+                startAngle = 25f,
+                sweepAngle = 34f,
+                useCenter = false,
+                topLeft = Offset(center.x - r, center.y - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = arcStroke, cap = StrokeCap.Round)
+            )
+        }
+
+        // Center Circular Album Label (54% ratio, rotates smoothly in graphicsLayer)
+        Box(
+            modifier = Modifier
+                .fillMaxSize(fraction = 0.54f)
+                .graphicsLayer {
+                    rotationZ = rotationDegreesProvider()
+                }
+                .clip(CircleShape)
+                .background(KanaTheme.colors.surfaceElevated)
+                .border(labelBorderDp, Color(0xFF222226), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (!isMini) {
-                // Concentric vinyl grooves (large)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(30.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(48.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape)
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Subtle single groove for mini version
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(3.dp)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_music_note),
+                    contentDescription = "Cover Art Placeholder",
+                    tint = KanaTheme.colors.accent.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxSize(fraction = 0.42f)
                 )
             }
 
-            // Center Circular Album Label (54% ratio in both full and mini for perfect morph alignment)
+            // Proportional center spindle hole (same ratio at full size & mini player)
             Box(
                 modifier = Modifier
-                    .fillMaxSize(fraction = 0.54f)
+                    .fillMaxSize(fraction = 0.145f)
                     .clip(CircleShape)
-                    .background(KanaTheme.colors.surfaceElevated)
-                    .border(if (isMini) 1.dp else 2.dp, Color(0xFF222226), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = contentDescription,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                    .background(Color.Black)
+                    .border(
+                        width = holeBorderDp,
+                        color = Color.White.copy(alpha = 0.45f),
+                        shape = CircleShape
                     )
-                } else {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_music_note),
-                        contentDescription = "Cover Art Placeholder",
-                        tint = KanaTheme.colors.accent.copy(alpha = 0.55f),
-                        modifier = Modifier.size(if (isMini) 12.dp else 36.dp)
-                    )
-                }
-
-                // Center spindle hole
-                Box(
-                    modifier = Modifier
-                        .size(if (isMini) 6.dp else 20.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black)
-                        .border(
-                            width = if (isMini) 1.dp else 1.5.dp,
-                            color = Color.White.copy(alpha = 0.45f),
-                            shape = CircleShape
-                        )
-                )
-            }
+            )
         }
     }
 }
@@ -165,7 +199,7 @@ fun VinylCover(
 @Composable
 fun NowPlayingCoverCard(
     bitmap: Bitmap?,
-    translationX: Float,
+    translationX: Float = 0f,
     scale: Float,
     isFullBleed: Boolean = false,
     isVinyl: Boolean = false,
@@ -175,6 +209,8 @@ fun NowPlayingCoverCard(
     isLight: Boolean = false,
     accentColor: Color = Color.Transparent,
     onClick: (() -> Unit)? = null,
+    translationXProvider: () -> Float = { translationX },
+    rotationDegreesProvider: () -> Float = { rotationDegrees },
     modifier: Modifier = Modifier
 ) {
     val clickableModifier = if (onClick != null) {
@@ -189,10 +225,11 @@ fun NowPlayingCoverCard(
         if (isVinyl) {
             com.kana.ui.theme.CartoonVinyl(
                 isPlaying = isPlaying,
+                rotationDegreesProvider = rotationDegreesProvider,
                 modifier = modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        this.translationX = translationX
+                        this.translationX = translationXProvider()
                         this.scaleX = scale
                         this.scaleY = scale
                     }
@@ -214,7 +251,7 @@ fun NowPlayingCoverCard(
                                 painter = painterResource(id = R.drawable.ic_music_note),
                                 contentDescription = null,
                                 tint = com.kana.ui.theme.KawaiiColors.Navy,
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.fillMaxSize(0.42f)
                             )
                         }
                     }
@@ -225,7 +262,7 @@ fun NowPlayingCoverCard(
                 modifier = modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        this.translationX = translationX
+                        this.translationX = translationXProvider()
                         this.scaleX = scale
                         this.scaleY = scale
                     }
@@ -267,7 +304,7 @@ fun NowPlayingCoverCard(
         modifier
             .fillMaxSize()
             .graphicsLayer {
-                this.translationX = translationX
+                this.translationX = translationXProvider()
                 this.scaleX = 1.0f
                 this.scaleY = 1.0f
             }
@@ -288,7 +325,7 @@ fun NowPlayingCoverCard(
         modifier
             .fillMaxSize()
             .graphicsLayer {
-                this.translationX = translationX
+                this.translationX = translationXProvider()
                 this.scaleX = scale
                 this.scaleY = scale
             }
@@ -317,7 +354,7 @@ fun NowPlayingCoverCard(
         modifier
             .fillMaxSize()
             .graphicsLayer {
-                this.translationX = translationX
+                this.translationX = translationXProvider()
                 this.scaleX = scale
                 this.scaleY = scale
             }
@@ -335,7 +372,7 @@ fun NowPlayingCoverCard(
     if (isVinyl) {
         VinylCover(
             bitmap = bitmap,
-            rotationDegrees = rotationDegrees,
+            rotationDegreesProvider = rotationDegreesProvider,
             isMini = false,
             modifier = cardModifier
         )
@@ -376,18 +413,22 @@ fun NowPlayingCoverCarousel(
     nextBitmap: Bitmap?,
     outgoingBitmap: Bitmap?,
     isAutoTransitioning: Boolean,
-    autoSlideOffset: Animatable<Float, *>,
+    autoSlideFraction: Animatable<Float, *>,
+    autoSlideFractionProvider: (() -> Float)? = null,
     autoSlideDirection: Int,
     dragOffsetX: Animatable<Float, *>,
     coverScale: Float,
     isUserDragging: Boolean,
     onUserDraggingChange: (Boolean) -> Unit,
     onManualSwipeTransitionChange: (Boolean) -> Unit,
+    onManualSwipeCommitted: (Uri) -> Unit = {},
+    externalSettledUri: Uri? = null,
+    externalSettledBitmap: Bitmap? = null,
     coroutineScope: CoroutineScope,
     isFullBleed: Boolean,
     isVinyl: Boolean = false,
     isPlaying: Boolean = false,
-    rotationDegrees: Float = 0f,
+    rotationDegreesProvider: () -> Float = { 0f },
     isGlassEnabled: Boolean,
     isLight: Boolean,
     animatedSongAccent: Color,
@@ -403,41 +444,92 @@ fun NowPlayingCoverCarousel(
         val containerWidthPx = constraints.maxWidth.toFloat()
         val spacingPx = with(LocalDensity.current) { 24.dp.toPx() }
         val slideDist = containerWidthPx + spacingPx
+        val latestCurrentSong by rememberUpdatedState(currentSong)
+        val latestPrevSong by rememberUpdatedState(prevSong)
+        val latestNextSong by rememberUpdatedState(nextSong)
+        val latestNextBitmap by rememberUpdatedState(nextBitmap)
+        val latestPrevBitmap by rememberUpdatedState(prevBitmap)
+        val latestSlideDist by rememberUpdatedState(slideDist)
+        val latestOnNext by rememberUpdatedState(onNext)
+        val latestOnPrevious by rememberUpdatedState(onPrevious)
+        val latestOnManualSwipeCommitted by rememberUpdatedState(onManualSwipeCommitted)
+        var swipeJob by remember { mutableStateOf<Job?>(null) }
+        var localSettledUri by remember { mutableStateOf<Uri?>(null) }
+        var localSettledBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(currentSong, prevSong, nextSong, slideDist) {
+                .pointerInput(isFullBleed) {
+                    val velocityTracker = VelocityTracker()
                     detectHorizontalDragGestures(
                         onDragStart = {
+                            velocityTracker.resetTracking()
+                            swipeJob?.cancel()
+                            localSettledUri = null
+                            localSettledBitmap = null
+                            onManualSwipeTransitionChange(false)
                             onUserDraggingChange(true)
                         },
                         onDragEnd = {
-                            val threshold = slideDist * 0.18f
+                            val dist = latestSlideDist.coerceAtLeast(1f)
+                            val threshold = dist * 0.18f
                             val currentVal = dragOffsetX.value
-                            coroutineScope.launch {
-                                if (currentVal < -threshold && nextSong != null) {
+                            val vx = velocityTracker.calculateVelocity().x
+                            val targetNext = latestNextSong
+                            val targetPrev = latestPrevSong
+                            swipeJob?.cancel()
+                            swipeJob = coroutineScope.launch {
+                                if (targetNext != null && (currentVal < -threshold || (vx < -480f && currentVal < -12f))) {
                                     onManualSwipeTransitionChange(true)
-                                    onNext()
+                                    val remaining = ((dist + currentVal) / dist).coerceIn(0.15f, 1f)
+                                    val dur = (remaining * 210f).toInt().coerceIn(85, 210)
                                     dragOffsetX.animateTo(
-                                        targetValue = -slideDist,
+                                        targetValue = -dist,
                                         animationSpec = tween(
-                                            durationMillis = 180,
-                                            easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
+                                            durationMillis = dur,
+                                            easing = CubicBezierEasing(0.16f, 0.88f, 0.30f, 1.0f)
                                         )
                                     )
+                                    val targetUri = targetNext.mediaUri
+                                    localSettledUri = targetUri
+                                    localSettledBitmap = latestNextBitmap
                                     dragOffsetX.snapTo(0f)
-                                } else if (currentVal > threshold && prevSong != null) {
+                                    latestOnManualSwipeCommitted(targetUri)
+                                    latestOnNext()
+                                    var waited = 0
+                                    while (latestCurrentSong?.mediaUri != targetUri && waited < 450) {
+                                        delay(16L)
+                                        waited += 16
+                                    }
+                                    localSettledUri = null
+                                    localSettledBitmap = null
+                                    onManualSwipeTransitionChange(false)
+                                } else if (targetPrev != null && (currentVal > threshold || (vx > 480f && currentVal > 12f))) {
                                     onManualSwipeTransitionChange(true)
-                                    onPrevious(true)
+                                    val remaining = ((dist - currentVal) / dist).coerceIn(0.15f, 1f)
+                                    val dur = (remaining * 210f).toInt().coerceIn(85, 210)
                                     dragOffsetX.animateTo(
-                                        targetValue = slideDist,
+                                        targetValue = dist,
                                         animationSpec = tween(
-                                            durationMillis = 180,
-                                            easing = CubicBezierEasing(0.15f, 0.85f, 0.35f, 1.0f)
+                                            durationMillis = dur,
+                                            easing = CubicBezierEasing(0.16f, 0.88f, 0.30f, 1.0f)
                                         )
                                     )
+                                    val targetUri = targetPrev.mediaUri
+                                    localSettledUri = targetUri
+                                    localSettledBitmap = latestPrevBitmap
                                     dragOffsetX.snapTo(0f)
+                                    latestOnManualSwipeCommitted(targetUri)
+                                    latestOnPrevious(true)
+                                    var waited = 0
+                                    while (latestCurrentSong?.mediaUri != targetUri && waited < 450) {
+                                        delay(16L)
+                                        waited += 16
+                                    }
+                                    localSettledUri = null
+                                    localSettledBitmap = null
+                                    onManualSwipeTransitionChange(false)
                                 } else {
                                     dragOffsetX.animateTo(
                                         targetValue = 0f,
@@ -451,27 +543,29 @@ fun NowPlayingCoverCarousel(
                             }
                         },
                         onDragCancel = {
-                            coroutineScope.launch {
+                            swipeJob?.cancel()
+                            swipeJob = coroutineScope.launch {
                                 dragOffsetX.animateTo(
                                     targetValue = 0f,
                                     animationSpec = spring(
-                                        dampingRatio = 0.9f,
-                                        stiffness = Spring.StiffnessMediumLow
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium
                                     )
                                 )
                                 onUserDraggingChange(false)
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
                             change.consume()
                             val currentVal = dragOffsetX.value
                             val newVal = currentVal + dragAmount
                             val boundedVal = when {
-                                newVal < 0 && nextSong == null -> currentVal + dragAmount * 0.25f
-                                newVal > 0 && prevSong == null -> currentVal + dragAmount * 0.25f
+                                newVal < 0f && latestNextSong == null -> currentVal + dragAmount * 0.25f
+                                newVal > 0f && latestPrevSong == null -> currentVal + dragAmount * 0.25f
                                 else -> newVal
                             }
-                            coroutineScope.launch {
+                            coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                                 dragOffsetX.snapTo(boundedVal)
                             }
                         }
@@ -479,33 +573,53 @@ fun NowPlayingCoverCarousel(
                 },
             contentAlignment = Alignment.TopCenter
         ) {
-            if (isAutoTransitioning) {
+            val activeSettledUri = externalSettledUri ?: localSettledUri
+            val activeSettledBitmap = if (externalSettledUri != null) externalSettledBitmap else localSettledBitmap
+            val resolveAutoFraction: () -> Float = autoSlideFractionProvider ?: { autoSlideFraction.value }
+
+            if (activeSettledUri != null) {
+                val pinnedBitmap = if (currentSong?.mediaUri == activeSettledUri) {
+                    currentBitmap ?: activeSettledBitmap
+                } else {
+                    activeSettledBitmap
+                }
                 NowPlayingCoverCard(
-                    bitmap = currentBitmap,
-                    translationX = autoSlideOffset.value,
+                    bitmap = pinnedBitmap,
+                    translationXProvider = { 0f },
                     scale = coverScale,
                     isFullBleed = isFullBleed,
                     isVinyl = isVinyl,
                     isPlaying = isPlaying,
-                    rotationDegrees = rotationDegrees,
+                    rotationDegreesProvider = rotationDegreesProvider,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     accentColor = animatedSongAccent,
                     onClick = { onCoverClick() }
                 )
-                val outgoingOffset = if (autoSlideDirection == 1) {
-                    autoSlideOffset.value - slideDist
-                } else {
-                    autoSlideOffset.value + slideDist
-                }
+            } else if (isAutoTransitioning) {
                 NowPlayingCoverCard(
-                    bitmap = outgoingBitmap,
-                    translationX = outgoingOffset,
+                    bitmap = currentBitmap,
+                    translationXProvider = { resolveAutoFraction() * slideDist },
                     scale = coverScale,
                     isFullBleed = isFullBleed,
                     isVinyl = isVinyl,
                     isPlaying = isPlaying,
-                    rotationDegrees = rotationDegrees,
+                    rotationDegreesProvider = rotationDegreesProvider,
+                    isGlassEnabled = isGlassEnabled,
+                    isLight = isLight,
+                    accentColor = animatedSongAccent,
+                    onClick = { onCoverClick() }
+                )
+                NowPlayingCoverCard(
+                    bitmap = outgoingBitmap,
+                    translationXProvider = {
+                        resolveAutoFraction() * slideDist - autoSlideDirection * slideDist
+                    },
+                    scale = coverScale,
+                    isFullBleed = isFullBleed,
+                    isVinyl = isVinyl,
+                    isPlaying = isPlaying,
+                    rotationDegreesProvider = rotationDegreesProvider,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     accentColor = animatedSongAccent
@@ -516,12 +630,12 @@ fun NowPlayingCoverCarousel(
                 if (nextSong != null || activeOffset < 0f) {
                     NowPlayingCoverCard(
                         bitmap = nextBitmap,
-                        translationX = activeOffset + slideDist,
+                        translationXProvider = { dragOffsetX.value + slideDist },
                         scale = coverScale,
                         isFullBleed = isFullBleed,
                         isVinyl = isVinyl,
                         isPlaying = false,
-                        rotationDegrees = 0f,
+                        rotationDegreesProvider = rotationDegreesProvider,
                         isGlassEnabled = isGlassEnabled,
                         isLight = isLight,
                         accentColor = animatedSongAccent
@@ -531,12 +645,12 @@ fun NowPlayingCoverCarousel(
                 if (prevSong != null || activeOffset > 0f) {
                     NowPlayingCoverCard(
                         bitmap = prevBitmap,
-                        translationX = activeOffset - slideDist,
+                        translationXProvider = { dragOffsetX.value - slideDist },
                         scale = coverScale,
                         isFullBleed = isFullBleed,
                         isVinyl = isVinyl,
                         isPlaying = false,
-                        rotationDegrees = 0f,
+                        rotationDegreesProvider = rotationDegreesProvider,
                         isGlassEnabled = isGlassEnabled,
                         isLight = isLight,
                         accentColor = animatedSongAccent
@@ -545,12 +659,12 @@ fun NowPlayingCoverCarousel(
 
                 NowPlayingCoverCard(
                     bitmap = currentBitmap,
-                    translationX = activeOffset,
+                    translationXProvider = { dragOffsetX.value },
                     scale = coverScale,
                     isFullBleed = isFullBleed,
                     isVinyl = isVinyl,
                     isPlaying = isPlaying,
-                    rotationDegrees = rotationDegrees,
+                    rotationDegreesProvider = rotationDegreesProvider,
                     isGlassEnabled = isGlassEnabled,
                     isLight = isLight,
                     accentColor = animatedSongAccent,
@@ -578,17 +692,22 @@ fun NowPlayingFullBleedCover(
     nextBitmap: Bitmap?,
     outgoingBitmap: Bitmap?,
     isAutoTransitioning: Boolean,
-    autoSlideOffset: Animatable<Float, *>,
+    autoSlideFraction: Animatable<Float, *>,
+    autoSlideFractionProvider: (() -> Float)? = null,
     autoSlideDirection: Int,
     dragOffsetX: Animatable<Float, *>,
     coverScale: Float,
     isUserDragging: Boolean,
     onUserDraggingChange: (Boolean) -> Unit,
     onManualSwipeTransitionChange: (Boolean) -> Unit,
+    onManualSwipeCommitted: (Uri) -> Unit = {},
+    externalSettledUri: Uri? = null,
+    externalSettledBitmap: Bitmap? = null,
     coroutineScope: CoroutineScope,
     isGlassEnabled: Boolean,
     isLight: Boolean,
     animatedSongAccent: Color,
+    isTopBright: Boolean = false,
     onCoverClick: () -> Unit,
     onNext: () -> Unit,
     onPrevious: (force: Boolean) -> Unit,
@@ -598,9 +717,11 @@ fun NowPlayingFullBleedCover(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(screenWidth * 1.05f)
+            .height(screenWidth * 1.12f)
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
     ) {
+        // Alpha mask DstIn: cover art memudar hingga alpha = 0f murni sehingga menyatu
+        // langsung ke latar belakang warna cover tanpa garis potong horizontal apa pun.
         NowPlayingCoverCarousel(
             currentSong = currentSong,
             prevSong = prevSong,
@@ -610,13 +731,17 @@ fun NowPlayingFullBleedCover(
             nextBitmap = nextBitmap,
             outgoingBitmap = outgoingBitmap,
             isAutoTransitioning = isAutoTransitioning,
-            autoSlideOffset = autoSlideOffset,
+            autoSlideFraction = autoSlideFraction,
+            autoSlideFractionProvider = autoSlideFractionProvider,
             autoSlideDirection = autoSlideDirection,
             dragOffsetX = dragOffsetX,
             coverScale = coverScale,
             isUserDragging = isUserDragging,
             onUserDraggingChange = onUserDraggingChange,
             onManualSwipeTransitionChange = onManualSwipeTransitionChange,
+            onManualSwipeCommitted = onManualSwipeCommitted,
+            externalSettledUri = externalSettledUri,
+            externalSettledBitmap = externalSettledBitmap,
             coroutineScope = coroutineScope,
             isFullBleed = true,
             isGlassEnabled = isGlassEnabled,
@@ -625,53 +750,47 @@ fun NowPlayingFullBleedCover(
             onCoverClick = onCoverClick,
             onNext = onNext,
             onPrevious = onPrevious,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // Smooth vertical fade into the background
-        val fadeOverlayStops = if (isGlassEnabled) {
-            val glassFadeTone = if (isLight) Color.White else Color.Black
-            arrayOf(
-                0.00f to Color.Transparent,
-                0.40f to Color.Transparent,
-                0.62f to glassFadeTone.copy(alpha = if (isLight) 0.35f else 0.30f),
-                0.80f to glassFadeTone.copy(alpha = if (isLight) 0.65f else 0.58f),
-                0.94f to glassFadeTone.copy(alpha = if (isLight) 0.88f else 0.82f),
-                1.00f to (if (isLight) Color.White.copy(alpha = 0.95f) else Color.Black.copy(alpha = 0.90f))
-            )
-        } else {
-            val bg = KanaTheme.colors.background
-            arrayOf(
-                0.00f to Color.Transparent,
-                0.36f to Color.Transparent,
-                0.60f to bg.copy(alpha = 0.40f),
-                0.80f to bg.copy(alpha = 0.80f),
-                0.94f to bg.copy(alpha = 0.98f),
-                1.00f to bg
-            )
-        }
-
-        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(colorStops = fadeOverlayStops))
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color.Black,
+                                0.44f to Color.Black,
+                                0.64f to Color.Black.copy(alpha = 0.78f),
+                                0.80f to Color.Black.copy(alpha = 0.36f),
+                                0.92f to Color.Black.copy(alpha = 0.08f),
+                                1.00f to Color.Transparent
+                            )
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
         )
 
-        if (isGlassEnabled) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color.Transparent,
-                                0.55f to Color.Transparent,
-                                0.80f to animatedSongAccent.copy(alpha = if (isLight) 0.08f else 0.14f),
-                                1.00f to animatedSongAccent.copy(alpha = if (isLight) 0.16f else 0.24f)
-                            )
-                        )
-                    )
-            )
+        // Pelindung kontras halus di bagian paling atas (drag handle, label playlist, status bar)
+        val topScrimAlpha = when {
+            isTopBright -> 0.40f
+            !isLight -> 0.24f
+            else -> 0.16f
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(88.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = topScrimAlpha),
+                        0.6f to Color.Black.copy(alpha = topScrimAlpha * 0.35f),
+                        1.0f to Color.Transparent
+                    )
+                )
+        )
     }
 }

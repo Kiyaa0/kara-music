@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -94,15 +95,22 @@ fun NowPlayingHeader(
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(
-                        if (isGlassEnabled) animatedSongAccent.copy(alpha = if (isLight) 0.50f else 0.40f)
-                        else if (fullCoverArtEnabled) Color.White.copy(alpha = 0.45f)
-                        else KanaTheme.colors.onBackground.copy(alpha = 0.28f)
+                        when {
+                            fullCoverArtEnabled -> Color.White.copy(alpha = 0.65f)
+                            isGlassEnabled -> animatedSongAccent.copy(alpha = if (isLight) 0.50f else 0.40f)
+                            else -> KanaTheme.colors.onBackground.copy(alpha = 0.28f)
+                        }
                     )
             )
         }
 
         // Subtitle under top drag handle
         if (activePlaylistName != null) {
+            val subtitleTint = when {
+                fullCoverArtEnabled -> Color.White.copy(alpha = 0.92f)
+                isGlassEnabled -> animatedSongAccent
+                else -> KanaTheme.colors.accent
+            }
             Row(
                 modifier = Modifier.padding(top = 1.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -110,7 +118,7 @@ fun NowPlayingHeader(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_playlist),
                     contentDescription = null,
-                    tint = if (isGlassEnabled) animatedSongAccent else (if (fullCoverArtEnabled) Color.White.copy(alpha = 0.85f) else KanaTheme.colors.accent),
+                    tint = subtitleTint,
                     modifier = Modifier.size(13.dp)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
@@ -121,7 +129,7 @@ fun NowPlayingHeader(
                         fontSize = 11.sp,
                         letterSpacing = 0.4.sp
                     ),
-                    color = if (isGlassEnabled) animatedSongAccent else (if (fullCoverArtEnabled) Color.White.copy(alpha = 0.85f) else KanaTheme.colors.accent),
+                    color = subtitleTint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -145,6 +153,8 @@ fun NowPlayingTrackInfo(
     animatedSongAccent: Color,
     titleModifier: Modifier = Modifier,
     artistModifier: Modifier = Modifier,
+    isTextVisible: Boolean = true,
+    enableMarquee: Boolean = isTextVisible,
     actionsAlpha: Float = 1f,
     modifier: Modifier = Modifier
 ) {
@@ -161,27 +171,41 @@ fun NowPlayingTrackInfo(
             modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.Start
         ) {
-            Text(
-                text = title ?: "Tidak Ada Lagu",
-                style = KanaTheme.typography.titleNowPlaying,
-                color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else KanaTheme.colors.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = titleModifier.then(
-                    if (actionsAlpha >= 0.98f) Modifier.basicMarquee() else Modifier
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(titleModifier)
+                    .graphicsLayer { alpha = if (isTextVisible) 1f else 0f }
+            ) {
+                Text(
+                    text = title ?: "Tidak Ada Lagu",
+                    style = KanaTheme.typography.titleNowPlaying,
+                    color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else KanaTheme.colors.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (enableMarquee) Modifier.basicMarquee() else Modifier)
                 )
-            )
+            }
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = artist ?: "Pilih lagu untuk diputar",
-                style = KanaTheme.typography.artistNowPlaying,
-                color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.75f) else KanaTheme.colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = artistModifier.then(
-                    if (actionsAlpha >= 0.98f) Modifier.basicMarquee() else Modifier
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(artistModifier)
+                    .graphicsLayer { alpha = if (isTextVisible) 1f else 0f }
+            ) {
+                Text(
+                    text = artist ?: "Pilih lagu untuk diputar",
+                    style = KanaTheme.typography.artistNowPlaying,
+                    color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.75f) else KanaTheme.colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (enableMarquee) Modifier.basicMarquee() else Modifier)
                 )
-            )
+            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
@@ -236,6 +260,9 @@ fun NowPlayingScrubber(
     onSeekTo: (Long) -> Unit,
     abLoopPointA: Long? = null,
     abLoopPointB: Long? = null,
+    audioVisualizerEnabled: Boolean = true,
+    isPlaying: Boolean = false,
+    spectrumBins: List<Float> = emptyList(),
     onToggleAbLoop: () -> Unit = {},
     isGlassEnabled: Boolean,
     isLight: Boolean,
@@ -271,7 +298,9 @@ fun NowPlayingScrubber(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -279,7 +308,7 @@ fun NowPlayingScrubber(
                 text = TimeFormat.formatMs(currentPos),
                 style = KanaTheme.typography.caption,
                 color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else if (isGlassEnabled) {
-                    if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
+                    if (isLight) Color(0xFF3C4257).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.72f)
                 } else KanaTheme.colors.onSurfaceVariant
             )
 
@@ -302,6 +331,17 @@ fun NowPlayingScrubber(
                         color = animatedSongAccent
                     )
                 }
+            } else if (audioVisualizerEnabled) {
+                com.kana.ui.components.AudioVisualizer(
+                    isPlaying = isPlaying,
+                    accentColor = animatedSongAccent,
+                    spectrumBins = spectrumBins,
+                    height = 16.dp,
+                    barCount = 22,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 14.dp)
+                )
             }
 
             val remainingMs = (totalDurationMs - currentPos).coerceAtLeast(0L)
@@ -309,7 +349,7 @@ fun NowPlayingScrubber(
                 text = TimeFormat.formatMsRemaining(remainingMs),
                 style = KanaTheme.typography.caption,
                 color = if (KanaTheme.isKawaiiPop) com.kana.ui.theme.KawaiiColors.Navy else if (isGlassEnabled) {
-                    if (isLight) animatedSongAccent.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.70f)
+                    if (isLight) Color(0xFF3C4257).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.72f)
                 } else KanaTheme.colors.onSurfaceVariant
             )
         }
@@ -679,14 +719,13 @@ fun NowPlayingAudioBadge(
                 painter = painterResource(id = R.drawable.ic_equalizer),
                 contentDescription = null,
                 tint = if (isGlassEnabled) {
-                    if (isLight) animatedSongAccent else animatedSongAccent.copy(alpha = 0.90f)
+                    if (isLight) animatedSongAccent else animatedSongAccent.copy(alpha = 0.92f)
                 } else {
                     animatedSongAccent
                 },
-                modifier = Modifier
-                    .size(13.dp)
-                    .padding(end = 4.dp)
+                modifier = Modifier.size(13.dp)
             )
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = audioBadgeText,
                 style = KanaTheme.typography.caption.copy(
@@ -698,7 +737,7 @@ fun NowPlayingAudioBadge(
                 color = if (KanaTheme.isKawaiiPop) {
                     com.kana.ui.theme.KawaiiColors.Navy
                 } else if (isGlassEnabled) {
-                    if (isLight) animatedSongAccent else Color.White.copy(alpha = 0.88f)
+                    if (isLight) animatedSongAccent else Color.White.copy(alpha = 0.92f)
                 } else {
                     if (isLight) Color(0xFF222533).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.85f)
                 },
@@ -731,30 +770,14 @@ fun NowPlayingVolumeBar(
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val volumeIconTint = if (isLight) Color(0xFF383D50) else animatedSongAccent
+        val volumeIconTint = if (isGlassEnabled) {
+            if (isLight) Color(0xFF3C4257).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.72f)
+        } else {
+            if (isLight) Color(0xFF383D50) else animatedSongAccent
+        }
 
         Box(
-            modifier = Modifier
-                .size(32.dp)
-                .then(
-                    if (isGlassEnabled) {
-                        Modifier
-                            .clip(CircleShape)
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = if (isLight) 0.80f else 0.28f),
-                                        animatedSongAccent.copy(alpha = 0.30f)
-                                    )
-                                ),
-                                shape = CircleShape
-                            )
-                            .background(
-                                if (isLight) Color.White.copy(alpha = 0.65f) else animatedSongAccent.copy(alpha = 0.12f)
-                            )
-                    } else Modifier
-                ),
+            modifier = Modifier.size(26.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -772,7 +795,7 @@ fun NowPlayingVolumeBar(
             valueRange = 0f..maxVolume.toFloat(),
             activeTrackColor = if (isGlassEnabled) animatedSongAccent else null,
             inactiveTrackColor = if (isGlassEnabled) {
-                if (isLight) animatedSongAccent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.18f)
+                if (isLight) animatedSongAccent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.22f)
             } else null,
             onValueChange = { newVol ->
                 val requested = newVol.roundToInt()
@@ -786,27 +809,7 @@ fun NowPlayingVolumeBar(
         Spacer(modifier = Modifier.width(10.dp))
 
         Box(
-            modifier = Modifier
-                .size(32.dp)
-                .then(
-                    if (isGlassEnabled) {
-                        Modifier
-                            .clip(CircleShape)
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = if (isLight) 0.80f else 0.28f),
-                                        animatedSongAccent.copy(alpha = 0.30f)
-                                    )
-                                ),
-                                shape = CircleShape
-                            )
-                            .background(
-                                if (isLight) Color.White.copy(alpha = 0.65f) else animatedSongAccent.copy(alpha = 0.12f)
-                            )
-                    } else Modifier
-                ),
+            modifier = Modifier.size(26.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -881,10 +884,9 @@ fun NowPlayingLiveLyricsSnippet(
                 painter = painterResource(id = R.drawable.ic_lyrics),
                 contentDescription = null,
                 tint = animatedSongAccent.copy(alpha = if (currentLineText != null) 0.90f else 0.50f),
-                modifier = Modifier
-                    .size(14.dp)
-                    .padding(end = 6.dp)
+                modifier = Modifier.size(14.dp)
             )
+            Spacer(modifier = Modifier.width(6.dp))
             AnimatedContent(
                 targetState = displayText,
                 transitionSpec = {
