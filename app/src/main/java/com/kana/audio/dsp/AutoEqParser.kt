@@ -158,8 +158,7 @@ object AutoEqParser {
 data class EqPersistentStoreData(
     val profiles: Map<EqOutputRoute, EqDeviceProfileState> = EqOutputRoute.entries.associateWith { EqDeviceProfileState() },
     val customPresets: LinkedHashMap<String, List<Float>> = linkedMapOf(),
-    val customAutoEqModels: List<AutoEqModel> = emptyList(),
-    val abBypassed: Boolean = false
+    val customAutoEqModels: List<AutoEqModel> = emptyList()
 )
 
 object EqBackupSerializer {
@@ -168,7 +167,6 @@ object EqBackupSerializer {
     fun toJson(data: EqPersistentStoreData): String {
         val root = JSONObject()
         root.put("version", VERSION)
-        root.put("abBypassed", data.abBypassed)
 
         val profilesObj = JSONObject()
         data.profiles.forEach { (route, profile) ->
@@ -196,7 +194,6 @@ object EqBackupSerializer {
     fun fromJson(jsonText: String): Result<EqPersistentStoreData> {
         return try {
             val root = JSONObject(jsonText)
-            val abBypassed = root.optBoolean("abBypassed", false)
 
             val profiles = EqOutputRoute.entries.associateWith { EqDeviceProfileState() }.toMutableMap()
             val profilesObj = root.optJSONObject("profiles")
@@ -237,8 +234,7 @@ object EqBackupSerializer {
                 EqPersistentStoreData(
                     profiles = profiles,
                     customPresets = customPresets,
-                    customAutoEqModels = customAutoEq,
-                    abBypassed = abBypassed
+                    customAutoEqModels = customAutoEq
                 )
             )
         } catch (e: Exception) {
@@ -252,6 +248,9 @@ object EqBackupSerializer {
             put("activeEqMode", p.activeEqMode.name)
             put("selectedPreset", p.selectedPreset)
             put("bandGains", JSONArray().apply { p.bandGains.forEach { put(it.toDouble()) } })
+            if (p.baseBandGains != null) {
+                put("baseBandGains", JSONArray().apply { p.baseBandGains.forEach { put(it.toDouble()) } })
+            }
             put("autoEqEnabled", p.autoEqEnabled)
             put("autoEqModelId", p.autoEqModelId)
             put("autoEqStrength", p.autoEqStrength.toDouble())
@@ -294,6 +293,11 @@ object EqBackupSerializer {
             List(10) { idx -> bandGainsArr.optDouble(idx, 0.0).toFloat().coerceIn(-12f, 12f) }
         } else defaults.bandGains
 
+        val baseBandGainsArr = obj.optJSONArray("baseBandGains")
+        val baseBandGains = if (baseBandGainsArr != null && baseBandGainsArr.length() == 10) {
+            List(10) { idx -> baseBandGainsArr.optDouble(idx, 0.0).toFloat().coerceIn(-12f, 12f) }
+        } else null
+
         val peqArr = obj.optJSONArray("peqBands")
         val peqBands = if (peqArr != null && peqArr.length() > 0) {
             val defaultList = defaultPeqBands()
@@ -320,6 +324,7 @@ object EqBackupSerializer {
             activeEqMode = enumOrDefault(obj.optString("activeEqMode"), defaults.activeEqMode),
             selectedPreset = obj.optString("selectedPreset", defaults.selectedPreset),
             bandGains = bandGains,
+            baseBandGains = baseBandGains,
             autoEqEnabled = obj.optBoolean("autoEqEnabled", defaults.autoEqEnabled),
             autoEqModelId = obj.optString("autoEqModelId", defaults.autoEqModelId),
             autoEqStrength = obj.optDouble("autoEqStrength", defaults.autoEqStrength.toDouble()).toFloat().coerceIn(0f, 100f),

@@ -55,6 +55,7 @@ data class EqDeviceProfileState(
     val activeEqMode: EqEngineMode = EqEngineMode.GRAPHIC_10,
     val selectedPreset: String = "Flat",
     val bandGains: List<Float> = List(10) { 0f },
+    val baseBandGains: List<Float>? = null,
     val autoEqEnabled: Boolean = false,
     val autoEqModelId: String = "harman_ie_2019",
     val autoEqStrength: Float = 85f,
@@ -194,6 +195,24 @@ fun defaultPeqBands(): List<PeqBand> = listOf(
     PeqBand(9, PeqFilterType.PEAKING, 16000f, 0.0f, 1.10f),
     PeqBand(10, PeqFilterType.PEAKING, 18500f, 0.0f, 1.00f)
 )
+
+/**
+ * Combines user/preset [baseGains] with an [autoEqModel] curve scaled by [strengthPct] (0..100),
+ * snapping each 10-band gain to 0.1 dB within [-12, +12] dB so Graphic EQ sliders reflect AutoEq directly.
+ */
+fun combineBaseAndAutoEq(
+    baseGains: List<Float>,
+    autoEqModel: AutoEqModel,
+    strengthPct: Float
+): List<Float> {
+    val scale = (strengthPct / 100f).coerceIn(0f, 1f)
+    return List(10) { idx ->
+        val base = baseGains.getOrElse(idx) { 0f }
+        val delta = autoEqModel.curve10Band.getOrElse(idx) { 0f } * scale
+        val combined = (base + delta).coerceIn(-12f, 12f)
+        (combined * 10f).roundToInt() / 10f
+    }
+}
 
 /**
  * Generates [PeqBand]s (10 total, with the first [targetBandCount] active) whose summed

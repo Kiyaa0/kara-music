@@ -27,7 +27,6 @@ data class DspSnapshot(
     val version: Long = 0L,
     val bitPerfectBypass: Boolean = false,
     val masterEnabled: Boolean = true,
-    val abBypassed: Boolean = false,
     val activeEqMode: EqEngineMode = EqEngineMode.GRAPHIC_10,
     val precision: EqProcessingPrecision = EqProcessingPrecision.FLOAT_32,
     val smoothTransition: Boolean = true,
@@ -670,7 +669,7 @@ class KanaDspAudioProcessor : BaseAudioProcessor() {
         val rampSamples = if (forceImmediate || !snap.smoothTransition) 1 else (sr * 0.018).toInt().coerceAtLeast(16)
 
         // Smooth dry/wet target
-        val wantActive = snap.masterEnabled && !snap.abBypassed
+        val wantActive = snap.masterEnabled
         targetWetMix = if (wantActive) 1.0 else 0.0
         if (forceImmediate || !snap.smoothTransition) {
             wetMix = targetWetMix
