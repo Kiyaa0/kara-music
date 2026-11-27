@@ -34,7 +34,7 @@ val AppearanceMode.baseGradientTop: Color
         AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF0B0E17)
         AppearanceMode.CYBERPUNK -> Color(0xFF090514)
         AppearanceMode.WARM_SEPIA -> Color(0xFFFBF7F0)
-        AppearanceMode.KAWAII_POP -> Color(0xFF9AA0FF) // Anime Lavender Blue
+        AppearanceMode.KAWAII_POP -> BerryPopTokens.Lavender
     }
 
 /**
@@ -48,7 +48,7 @@ val AppearanceMode.baseGradientBottom: Color
         AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF04060B)
         AppearanceMode.CYBERPUNK -> Color(0xFF05020B)
         AppearanceMode.WARM_SEPIA -> Color(0xFFEFE7DB)
-        AppearanceMode.KAWAII_POP -> Color(0xFFFF9DB5) // Anime Pastel Pink
+        AppearanceMode.KAWAII_POP -> BerryPopTokens.Pink
     }
 
 /**
@@ -62,7 +62,7 @@ val AppearanceMode.themeOverlayColor: Color
         AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF090C14).copy(alpha = 0.65f)
         AppearanceMode.CYBERPUNK -> Color(0xFF080410).copy(alpha = 0.65f)
         AppearanceMode.WARM_SEPIA -> Color(0xFFF7F2E8).copy(alpha = 0.72f)
-        AppearanceMode.KAWAII_POP -> Color(0xFFFFF4F8).copy(alpha = 0.78f)
+        AppearanceMode.KAWAII_POP -> BerryPopTokens.Paper.copy(alpha = 0.78f)
     }
 
 /**

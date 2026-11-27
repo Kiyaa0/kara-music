@@ -132,21 +132,21 @@ val WarmSepiaKanaColors = KanaColors(
 )
 
 val KawaiiPopKanaColors = KanaColors(
-    background = Color(0xFFFFF4F8), // Soft Anime Cream
-    surface = Color(0xFFFFFFFF),    // Clean Card White
-    surfaceElevated = Color(0xFFFFE4EC), // Pastel blush pink elevation
-    onBackground = Color(0xFF1B1B3A), // Bold cartoon navy
-    onSurfaceVariant = Color(0xB31B1B3A), // 70% cartoon navy
-    onSurfaceDisabled = Color(0x611B1B3A),
-    outline = Color(0xFF1B1B3A), // Cartoon outline navy
-    accent = Color(0xFFFF4F8B), // Radiant Kawaii Anime Pink
-    icon = Color(0xFFFF4F8B),
-    error = Color(0xFFE8334A), // Cartoon cherry red
+    background = BerryPopTokens.Paper,       // #FFF7FA
+    surface = BerryPopTokens.Paper,          // #FFF7FA
+    surfaceElevated = BerryPopTokens.Blush,  // #FFE0E6
+    onBackground = BerryPopTokens.Ink,       // #2B2559
+    onSurfaceVariant = BerryPopTokens.InkSoft, // #5B5486
+    onSurfaceDisabled = Color(0x612B2559),
+    outline = BerryPopTokens.Ink,            // #2B2559
+    accent = BerryPopTokens.Accent,          // #8E5BD0
+    icon = BerryPopTokens.Accent,
+    error = Color(0xFFE8334A),
     isLight = true,
     success = Color(0xFF10B981),
-    shimmer = Color(0x33FF4F8B),
-    glow = Color(0x55FF4F8B),
-    scrim = Color(0x661B1B3A)
+    shimmer = Color(0x338E5BD0),
+    glow = Color(0x558E5BD0),
+    scrim = Color(0x662B2559)
 )
 
 val LocalKanaColors = staticCompositionLocalOf { DarkKanaColors }
