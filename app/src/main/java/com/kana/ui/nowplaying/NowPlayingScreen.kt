@@ -1,5 +1,6 @@
 package com.kana.ui.nowplaying
 
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,11 +10,14 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -63,6 +67,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -73,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -85,6 +91,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -107,9 +114,10 @@ import com.kana.ui.components.miniBannerPlaceholderBrush
 import com.kana.ui.components.miniBannerScrimBrush
 import com.kana.ui.components.miniBannerVignetteBrush
 import com.kana.ui.settings.SleepTimerModalSheet
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.CartoonVinyl
 import com.kana.ui.theme.KanaTheme
-import com.kana.ui.theme.KawaiiColors
+import com.kana.ui.theme.drawCartoonOutline
 import com.kana.util.ColorUtils
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -250,6 +258,19 @@ fun NowPlayingScreen(
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
 
     // ---- Morph terpadu 0f (layar penuh) .. 1f (mini player) ----
+    val isBerryPop = KanaTheme.isKawaiiPop
+    val reduceMotion = remember(context, isBerryPop) {
+        if (!isBerryPop) false
+        else try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
     val isFullBleed = coverStyle == NowPlayingCoverStyle.FULL_BLEED || fullCoverArtEnabled
     val canStartFromMini = morphAnchors?.miniCover != null
     val morphAnim = remember { Animatable(if (canStartFromMini) 1f else 0f) }
@@ -260,6 +281,21 @@ fun NowPlayingScreen(
     val morphDistancePx = morphAnchors?.travelDistancePx(screenHeightPx) ?: screenHeightPx
     val vinylRotationProvider = remember(morphAnchors) {
         { morphAnchors?.vinylRotationDegrees ?: 0f }
+    }
+
+    val isThemeLight = KanaTheme.colors.isLight
+    val view = LocalView.current
+    DisposableEffect(view, isBerryPop, isFullBleed, isThemeLight) {
+        val window = (view.context as? Activity)?.window
+        val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (insetsController != null && !view.isInEditMode && isBerryPop && isFullBleed) {
+            insetsController.isAppearanceLightStatusBars = false
+        }
+        onDispose {
+            if (insetsController != null && !view.isInEditMode && isBerryPop) {
+                insetsController.isAppearanceLightStatusBars = isThemeLight
+            }
+        }
     }
 
     DisposableEffect(morphAnchors) {
@@ -278,13 +314,17 @@ fun NowPlayingScreen(
                 withFrameNanos { }
                 tries++
             }
-            if (morphAnchors.isReady) {
+            if (morphAnchors.isReady && !(isBerryPop && reduceMotion)) {
                 morphAnim.animateTo(
                     targetValue = 0f,
-                    animationSpec = spring(
-                        dampingRatio = 0.94f,
-                        stiffness = 460f
-                    )
+                    animationSpec = if (isBerryPop) {
+                        tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    } else {
+                        spring(
+                            dampingRatio = 0.94f,
+                            stiffness = 460f
+                        )
+                    }
                 )
             } else {
                 morphAnim.snapTo(0f)
@@ -298,15 +338,23 @@ fun NowPlayingScreen(
             isDismissing = true
             isOpening = false
             coroutineScope.launch {
-                val remaining = (1f - morphAnim.value.coerceIn(0f, 1f))
-                val duration = (remaining * 300f).roundToInt().coerceIn(70, 300)
-                morphAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = duration,
-                        easing = CubicBezierEasing(0.20f, 0.92f, 0.30f, 1.0f)
+                if (isBerryPop && reduceMotion) {
+                    morphAnim.snapTo(1f)
+                } else {
+                    val remaining = (1f - morphAnim.value.coerceIn(0f, 1f))
+                    val duration = (remaining * 300f).roundToInt().coerceIn(70, 300)
+                    morphAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(
+                            durationMillis = duration,
+                            easing = if (isBerryPop) {
+                                FastOutSlowInEasing
+                            } else {
+                                CubicBezierEasing(0.20f, 0.92f, 0.30f, 1.0f)
+                            }
+                        )
                     )
-                )
+                }
                 morphAnchors?.sheetOpen = false
                 morphAnchors?.progressProvider = null
                 onClose()
@@ -504,13 +552,17 @@ fun NowPlayingScreen(
             isAutoTransitioning = true
             settledMediaUri = newUri
             try {
-                autoSlideFraction.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(
-                        durationMillis = 320,
-                        easing = CubicBezierEasing(0.18f, 0.90f, 0.28f, 1.0f)
+                if (isBerryPop && reduceMotion) {
+                    autoSlideFraction.snapTo(0f)
+                } else {
+                    autoSlideFraction.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(
+                            durationMillis = 320,
+                            easing = CubicBezierEasing(0.18f, 0.90f, 0.28f, 1.0f)
+                        )
                     )
-                )
+                }
             } finally {
                 if (currentBitmap != null) settledCoverBitmap = currentBitmap
                 isAutoTransitioning = false
@@ -615,11 +667,12 @@ fun NowPlayingScreen(
         bottomEnd = bottomCornerRadius
     )
 
-    val sheetBgAlpha = if (morphEnabled) {
-        (1f - t * 1.25f).coerceIn(0f, 1f)
-    } else if (t > 0.45f) {
-        (1f - ((t - 0.45f) / 0.50f)).coerceIn(0f, 1f)
-    } else 1f
+    val sheetBgAlpha = when {
+        isBerryPop && morphEnabled -> (1f - ((t - 0.85f) / 0.15f).coerceIn(0f, 1f))
+        morphEnabled -> (1f - t * 1.25f).coerceIn(0f, 1f)
+        t > 0.45f -> (1f - ((t - 0.45f) / 0.50f)).coerceIn(0f, 1f)
+        else -> 1f
+    }
     val controlsAlpha = (1f - t * (if (morphEnabled) 3.4f else 2.2f)).coerceIn(0f, 1f)
     val controlsShiftPx = if (morphEnabled) t * with(density) { 42.dp.toPx() } else 0f
 
@@ -674,20 +727,41 @@ fun NowPlayingScreen(
         Box(
             modifier = sheetBoxModifier
                 .graphicsLayer { alpha = sheetBgAlpha }
-                .shadow(
-                    elevation = (24 * sheetBgAlpha).dp,
-                    shape = currentCornerShape,
-                    ambientColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = if (isLight) 0.12f else 0.20f) else Color.Black,
-                    spotColor = if (isGlassEnabled) {
-                        if (isLight) animatedSongAccent.copy(alpha = 0.20f) else animatedSongAccent.copy(alpha = 0.35f)
+                .then(
+                    if (isBerryPop) {
+                        Modifier.drawBehind {
+                            if (t > 0.02f) {
+                                val outline = currentCornerShape.createOutline(size, layoutDirection, this)
+                                val offsetPx = (BerryPopTokens.ShadowOffset.toPx() * t)
+                                translate(offsetPx, offsetPx) {
+                                    drawCartoonOutline(outline, BerryPopTokens.Ink)
+                                }
+                            }
+                        }
                     } else {
-                        Color.Black.copy(alpha = if (isLight) 0.10f else 0.45f)
+                        Modifier.shadow(
+                            elevation = (24 * sheetBgAlpha).dp,
+                            shape = currentCornerShape,
+                            ambientColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = if (isLight) 0.12f else 0.20f) else Color.Black,
+                            spotColor = if (isGlassEnabled) {
+                                if (isLight) animatedSongAccent.copy(alpha = 0.20f) else animatedSongAccent.copy(alpha = 0.35f)
+                            } else {
+                                Color.Black.copy(alpha = if (isLight) 0.10f else 0.45f)
+                            }
+                        )
                     }
                 )
                 .clip(currentCornerShape)
                 .then(
-                    if (morphEnabled && t > 0.02f) Modifier
-                    else Modifier.nowPlayingSheetBorder(isGlassEnabled, isLight)
+                    when {
+                        isBerryPop -> Modifier.border(
+                            width = BerryPopTokens.StrokeWidth,
+                            color = BerryPopTokens.Ink,
+                            shape = currentCornerShape
+                        )
+                        morphEnabled && t > 0.02f -> Modifier
+                        else -> Modifier.nowPlayingSheetBorder(isGlassEnabled, isLight)
+                    }
                 )
         ) {
             NowPlayingBackground(
@@ -843,6 +917,17 @@ fun NowPlayingScreen(
             )
 
             if (!isFullBleed) {
+                val isBerryVinyl = isBerryPop && coverStyle == NowPlayingCoverStyle.VINYL
+                val coverSizeModifier = if (isBerryVinyl) {
+                    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+                    Modifier
+                        .width((screenWidth * 0.75f) + BerryPopTokens.ShadowOffset)
+                        .aspectRatio(1f)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                }
                 // Standard Card Mode: Swipeable Cover Carousel
                 NowPlayingCoverCarousel(
                     currentSong = currentSong,
@@ -873,9 +958,7 @@ fun NowPlayingScreen(
                     onCoverClick = handleCoverClick,
                     onNext = onNext,
                     onPrevious = onPrevious,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
+                    modifier = coverSizeModifier
                         .morphFullAnchor(morphAnchors, MorphPart.Cover)
                         .graphicsLayer { alpha = if (hideRestingMorphTargets) 0f else 1f }
                 )
@@ -1042,7 +1125,7 @@ fun NowPlayingScreen(
                     titleModifier = Modifier.morphFullAnchor(morphAnchors, MorphPart.Title),
                     artistModifier = Modifier.morphFullAnchor(morphAnchors, MorphPart.Artist),
                     isTextVisible = !hideRestingMorphTargets,
-                    enableMarquee = isRestingAtFull,
+                    enableMarquee = if (isBerryPop) isRestingAtFull && playerUiState.isPlaying else isRestingAtFull,
                     actionsAlpha = controlsAlpha
                 )
 
@@ -1184,7 +1267,7 @@ fun NowPlayingScreen(
             val isKawaii = KanaTheme.isKawaiiPop
             val scrimBaseColor = remember(isKawaii, appearanceMode, isLight) {
                 when {
-                    isKawaii -> KawaiiColors.Cream
+                    isKawaii -> BerryPopTokens.Paper
                     appearanceMode == AppearanceMode.WARM_SEPIA -> Color(0xFFFBF7F0)
                     isLight -> Color.White
                     appearanceMode == AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF0E1320)
@@ -1221,10 +1304,19 @@ fun NowPlayingScreen(
                                 width = with(density) { coverRect.width.toDp() },
                                 height = with(density) { coverRect.height.toDp() }
                             )
-                            .shadow(
-                                elevation = lerp(if (isKawaii) 0f else 20f, 6f, t).dp,
-                                shape = CircleShape,
-                                spotColor = Color.Black.copy(alpha = 0.45f)
+                            .then(
+                                if (isKawaii) {
+                                    Modifier.padding(
+                                        end = lerp(BerryPopTokens.ShadowOffset.value, 2f, t).dp,
+                                        bottom = lerp(BerryPopTokens.ShadowOffset.value, 2f, t).dp
+                                    )
+                                } else {
+                                    Modifier.shadow(
+                                        elevation = lerp(20f, 6f, t).dp,
+                                        shape = CircleShape,
+                                        spotColor = Color.Black.copy(alpha = 0.45f)
+                                    )
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1232,6 +1324,8 @@ fun NowPlayingScreen(
                             CartoonVinyl(
                                 isPlaying = playerUiState.isPlaying,
                                 rotationDegreesProvider = vinylRotationProvider,
+                                strokeWidth = lerp(BerryPopTokens.StrokeWidth.value, 1.5f, t).dp,
+                                shadowOffset = lerp(BerryPopTokens.ShadowOffset.value, 2f, t).dp,
                                 modifier = Modifier.fillMaxSize(),
                                 cover = {
                                     if (currentBitmap != null) {
@@ -1254,8 +1348,8 @@ fun NowPlayingScreen(
                         }
                     }
                 } else {
-                    val startTopDp = if (isFullBleed) 28f else 20f
-                    val startBottomDp = if (isFullBleed) 0f else 20f
+                    val startTopDp = if (isFullBleed) 28f else if (isKawaii) BerryPopTokens.RadiusCover.value else 20f
+                    val startBottomDp = if (isFullBleed) 0f else if (isKawaii) BerryPopTokens.RadiusCover.value else 20f
                     val targetTopDp = if (miniPlayerStyle == MiniPlayerStyle.BANNER) {
                         cornerStyle.cornerRadiusDp.toFloat()
                     } else {
@@ -1275,6 +1369,14 @@ fun NowPlayingScreen(
 
                     val fullBleedFadeProgress = if (isFullBleed) (1f - t * 2.5f).coerceIn(0f, 1f) else 0f
                     val useTransparentFullBleedBase = isFullBleed && currentBitmap != null && fullBleedFadeProgress > 0.01f
+                    val kawaiiShadowDp = if (isKawaii && !isFullBleed) {
+                        if (miniPlayerStyle == MiniPlayerStyle.BANNER) lerp(BerryPopTokens.ShadowOffset.value, 0f, t)
+                        else lerp(BerryPopTokens.ShadowOffset.value, 2f, t)
+                    } else 0f
+                    val kawaiiStrokeDp = if (isKawaii && !isFullBleed) {
+                        if (miniPlayerStyle == MiniPlayerStyle.BANNER) lerp(BerryPopTokens.StrokeWidth.value, 0f, t)
+                        else lerp(BerryPopTokens.StrokeWidth.value, 1.5f, t)
+                    } else 0f
 
                     Box(
                         modifier = Modifier
@@ -1283,17 +1385,38 @@ fun NowPlayingScreen(
                                 width = with(density) { coverRect.width.toDp() },
                                 height = with(density) { coverRect.height.toDp() }
                             )
-                            .shadow(
-                                elevation = when {
-                                    isFullBleed && fullBleedFadeProgress > 0.01f -> 0.dp
-                                    miniPlayerStyle == MiniPlayerStyle.BANNER -> lerp(20f, 0f, t).dp
-                                    else -> lerp(20f, 4f, t).dp
-                                },
-                                shape = morphCoverShape,
-                                spotColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = 0.35f) else Color.Black
+                            .then(
+                                if (isKawaii) {
+                                    Modifier
+                                        .padding(end = kawaiiShadowDp.dp, bottom = kawaiiShadowDp.dp)
+                                        .drawBehind {
+                                            if (kawaiiShadowDp > 0.1f) {
+                                                val outline = morphCoverShape.createOutline(size, layoutDirection, this)
+                                                val o = kawaiiShadowDp.dp.toPx()
+                                                translate(o, o) {
+                                                    drawCartoonOutline(outline, BerryPopTokens.Ink)
+                                                }
+                                            }
+                                        }
+                                } else {
+                                    Modifier.shadow(
+                                        elevation = when {
+                                            isFullBleed && fullBleedFadeProgress > 0.01f -> 0.dp
+                                            miniPlayerStyle == MiniPlayerStyle.BANNER -> lerp(20f, 0f, t).dp
+                                            else -> lerp(20f, 4f, t).dp
+                                        },
+                                        shape = morphCoverShape,
+                                        spotColor = if (isGlassEnabled) animatedSongAccent.copy(alpha = 0.35f) else Color.Black
+                                    )
+                                }
                             )
                             .clip(morphCoverShape)
                             .background(if (useTransparentFullBleedBase) Color.Transparent else KanaTheme.colors.surfaceElevated)
+                            .then(
+                                if (kawaiiStrokeDp > 0.1f) {
+                                    Modifier.border(kawaiiStrokeDp.dp, BerryPopTokens.Ink, morphCoverShape)
+                                } else Modifier
+                            )
                     ) {
                         if (currentBitmap != null) {
                             Image(
@@ -1310,6 +1433,19 @@ fun NowPlayingScreen(
                                                 }
                                                 .drawWithContent {
                                                     drawContent()
+                                                    if (isKawaii) {
+                                                        drawRect(
+                                                            brush = Brush.verticalGradient(
+                                                                colorStops = arrayOf(
+                                                                    0.00f to Color.Transparent,
+                                                                    0.48f to Color.Transparent,
+                                                                    0.68f to BerryPopTokens.Paper.copy(alpha = 0.42f * fullBleedFadeProgress),
+                                                                    0.85f to BerryPopTokens.Paper.copy(alpha = 0.88f * fullBleedFadeProgress),
+                                                                    1.00f to BerryPopTokens.Paper.copy(alpha = fullBleedFadeProgress)
+                                                                )
+                                                            )
+                                                        )
+                                                    }
                                                     drawRect(
                                                         brush = Brush.verticalGradient(
                                                             colorStops = arrayOf(
@@ -1390,16 +1526,6 @@ fun NowPlayingScreen(
                                     )
                                 }
                             }
-
-                            val dockBorderAlpha = ((t - 0.65f) / 0.35f).coerceIn(0f, 1f)
-                            if (dockBorderAlpha > 0f && isKawaii) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer { alpha = dockBorderAlpha }
-                                        .border(2.5.dp, KawaiiColors.Navy, morphCoverShape)
-                                )
-                            }
                         } else if (isGlassEnabled && !isKawaii) {
                             val cardBorderAlpha = (1f - t).coerceIn(0f, 1f)
                             if (cardBorderAlpha > 0f) {
@@ -1440,21 +1566,22 @@ fun NowPlayingScreen(
                 val visualRight = lerp(fullTitleLocal.right, miniTitleLocal.right, textXT)
                 val layoutWidthPx = ((visualRight - posX).coerceAtLeast(1f) / currentTextScale)
 
-                val fullTitleColor = if (isKawaii) KawaiiColors.Navy else KanaTheme.colors.onBackground
+                val fullTitleColor = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.onBackground
                 val miniTitleColor = when {
-                    miniPlayerStyle == MiniPlayerStyle.BANNER && isKawaii -> KawaiiColors.Navy
+                    isKawaii -> BerryPopTokens.Ink
                     miniPlayerStyle == MiniPlayerStyle.BANNER && isLight -> KanaTheme.colors.onBackground
                     miniPlayerStyle == MiniPlayerStyle.BANNER -> Color.White
                     else -> KanaTheme.colors.onBackground
                 }
                 val startWeight = baseTitleStyle.fontWeight?.weight ?: 600
+                val endWeight = if (isKawaii) 600f else 700f
                 val startSpacing = if (baseTitleStyle.letterSpacing.isSpecified) baseTitleStyle.letterSpacing.value else 0f
                 val endSpacing = if (miniPlayerStyle == MiniPlayerStyle.BANNER) 0.15f else 0f
 
                 Text(
                     text = playerUiState.currentItemTitle ?: "Tidak Ada Lagu",
                     style = baseTitleStyle.copy(
-                        fontWeight = FontWeight(lerp(startWeight.toFloat(), 700f, t).roundToInt()),
+                        fontWeight = FontWeight(lerp(startWeight.toFloat(), endWeight, t).roundToInt()),
                         letterSpacing = lerp(startSpacing, endSpacing, t).sp
                     ),
                     color = lerp(fullTitleColor, miniTitleColor, t),
@@ -1488,22 +1615,23 @@ fun NowPlayingScreen(
                 val layoutWidthPx = ((visualRight - posX).coerceAtLeast(1f) / currentTextScale)
 
                 val fullArtistColor = if (isKawaii) {
-                    KawaiiColors.Navy.copy(alpha = 0.75f)
+                    BerryPopTokens.InkSoft
                 } else {
                     KanaTheme.colors.onSurfaceVariant
                 }
                 val miniArtistColor = when {
-                    miniPlayerStyle == MiniPlayerStyle.BANNER && isKawaii -> KawaiiColors.Navy.copy(alpha = 0.75f)
+                    isKawaii -> BerryPopTokens.InkSoft
                     miniPlayerStyle == MiniPlayerStyle.BANNER && isLight -> KanaTheme.colors.onBackground.copy(alpha = 0.75f)
                     miniPlayerStyle == MiniPlayerStyle.BANNER -> Color.White.copy(alpha = 0.78f)
                     else -> KanaTheme.colors.onSurfaceVariant
                 }
                 val startWeight = baseArtistStyle.fontWeight?.weight ?: 400
+                val endWeight = if (isKawaii) 500f else 400f
 
                 Text(
                     text = playerUiState.currentItemArtist ?: "Pilih lagu untuk diputar",
                     style = baseArtistStyle.copy(
-                        fontWeight = FontWeight(lerp(startWeight.toFloat(), 400f, t).roundToInt())
+                        fontWeight = FontWeight(lerp(startWeight.toFloat(), endWeight, t).roundToInt())
                     ),
                     color = lerp(fullArtistColor, miniArtistColor, t),
                     maxLines = 1,

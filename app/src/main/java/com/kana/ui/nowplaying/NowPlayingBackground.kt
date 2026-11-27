@@ -57,23 +57,10 @@ fun NowPlayingBackground(
     modifier: Modifier = Modifier
 ) {
     if (com.kana.ui.theme.KanaTheme.isKawaiiPop) {
-        Box(modifier = modifier.fillMaxSize()) {
-            com.kana.ui.theme.KawaiiBackground(modifier = Modifier.fillMaxSize()) {}
-            if (fullCoverArtEnabled) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.00f to Color.Transparent,
-                                0.35f to com.kana.ui.theme.KawaiiColors.Cream.copy(alpha = 0.35f),
-                                0.55f to com.kana.ui.theme.KawaiiColors.Cream.copy(alpha = 0.86f),
-                                1.00f to com.kana.ui.theme.KawaiiColors.Cream.copy(alpha = 0.96f)
-                            )
-                        )
-                )
-            }
-        }
+        com.kana.ui.theme.KawaiiBackground(
+            modifier = modifier.fillMaxSize(),
+            showDots = !fullCoverArtEnabled
+        ) {}
         return
     }
 

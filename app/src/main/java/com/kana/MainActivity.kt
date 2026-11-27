@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -302,15 +303,49 @@ class MainActivity : ComponentActivity() {
             var actionSheetPlaylistContext by remember { mutableStateOf<String?>(null) }
             val playerMorphAnchors = remember { PlayerMorphAnchors() }
 
+            val isBerryPopMode = mode == AppearanceMode.KAWAII_POP
+            val reduceMotionEnabled = remember(isBerryPopMode) {
+                try {
+                    Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            var hasVinylSpun by remember { mutableStateOf(false) }
+
             // Continuous shared rotation for vinyl records across Now Playing and Mini Player
-            LaunchedEffect(playerState.isPlaying) {
+            LaunchedEffect(playerState.isPlaying, isBerryPopMode, reduceMotionEnabled) {
+                if (isBerryPopMode && reduceMotionEnabled) {
+                    return@LaunchedEffect
+                }
+                val baseSpeedDegPerSec = 360f / 14f
                 if (playerState.isPlaying) {
+                    hasVinylSpun = true
                     var lastFrameNanos = 0L
                     while (true) {
                         withFrameNanos { frameTimeNanos ->
                             if (lastFrameNanos != 0L) {
                                 val dtSeconds = (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
-                                playerMorphAnchors.vinylRotationDegrees = (playerMorphAnchors.vinylRotationDegrees + dtSeconds * (360f / 14f)) % 360f
+                                playerMorphAnchors.vinylRotationDegrees =
+                                    (playerMorphAnchors.vinylRotationDegrees + dtSeconds * baseSpeedDegPerSec) % 360f
+                            }
+                            lastFrameNanos = frameTimeNanos
+                        }
+                    }
+                } else if (isBerryPopMode && hasVinylSpun) {
+                    // Ease-out smooth deceleration when paused (never reset to 0 degrees)
+                    val decelDurationSec = 0.65f
+                    var elapsedSec = 0f
+                    var lastFrameNanos = 0L
+                    while (elapsedSec < decelDurationSec) {
+                        withFrameNanos { frameTimeNanos ->
+                            if (lastFrameNanos != 0L) {
+                                val dtSeconds = (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
+                                elapsedSec += dtSeconds
+                                val progress = (elapsedSec / decelDurationSec).coerceIn(0f, 1f)
+                                val easedRem = (1f - progress) * (1f - progress)
+                                playerMorphAnchors.vinylRotationDegrees =
+                                    (playerMorphAnchors.vinylRotationDegrees + dtSeconds * baseSpeedDegPerSec * easedRem) % 360f
                             }
                             lastFrameNanos = frameTimeNanos
                         }

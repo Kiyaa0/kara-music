@@ -223,9 +223,7 @@ fun NowPlayingCoverCard(
 
     if (com.kana.ui.theme.KanaTheme.isKawaiiPop && !isFullBleed) {
         if (isVinyl) {
-            com.kana.ui.theme.CartoonVinyl(
-                isPlaying = isPlaying,
-                rotationDegreesProvider = rotationDegreesProvider,
+            Box(
                 modifier = modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -233,30 +231,41 @@ fun NowPlayingCoverCard(
                         this.scaleX = scale
                         this.scaleY = scale
                     }
+                    .padding(
+                        end = com.kana.ui.theme.BerryPopTokens.ShadowOffset,
+                        bottom = com.kana.ui.theme.BerryPopTokens.ShadowOffset
+                    )
                     .then(clickableModifier),
-                cover = {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Cover Art",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_music_note),
-                                contentDescription = null,
-                                tint = com.kana.ui.theme.KawaiiColors.Navy,
-                                modifier = Modifier.fillMaxSize(0.42f)
+                contentAlignment = Alignment.Center
+            ) {
+                com.kana.ui.theme.CartoonVinyl(
+                    isPlaying = isPlaying,
+                    rotationDegreesProvider = rotationDegreesProvider,
+                    modifier = Modifier.fillMaxSize(),
+                    cover = {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Cover Art",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_music_note),
+                                    contentDescription = "Cover Art Placeholder",
+                                    tint = com.kana.ui.theme.BerryPopTokens.Ink,
+                                    modifier = Modifier.fillMaxSize(0.42f)
+                                )
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         } else {
             Box(
                 modifier = modifier
@@ -266,7 +275,10 @@ fun NowPlayingCoverCard(
                         this.scaleX = scale
                         this.scaleY = scale
                     }
-                    .padding(end = 6.dp, bottom = 6.dp)
+                    .padding(
+                        end = com.kana.ui.theme.BerryPopTokens.ShadowOffset,
+                        bottom = com.kana.ui.theme.BerryPopTokens.ShadowOffset
+                    )
                     .then(clickableModifier)
             ) {
                 com.kana.ui.theme.CartoonCoverCard(
@@ -288,7 +300,7 @@ fun NowPlayingCoverCard(
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_music_note),
                                     contentDescription = "Cover Art Placeholder",
-                                    tint = com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.5f),
+                                    tint = com.kana.ui.theme.BerryPopTokens.InkSoft,
                                     modifier = Modifier.size(48.dp)
                                 )
                             }
@@ -714,6 +726,7 @@ fun NowPlayingFullBleedCover(
     screenWidth: Dp = LocalConfiguration.current.screenWidthDp.dp,
     modifier: Modifier = Modifier
 ) {
+    val isBerryPop = KanaTheme.isKawaiiPop
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -721,7 +734,7 @@ fun NowPlayingFullBleedCover(
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
     ) {
         // Alpha mask DstIn: cover art memudar hingga alpha = 0f murni sehingga menyatu
-        // langsung ke latar belakang warna cover tanpa garis potong horizontal apa pun.
+        // langsung ke latar belakang warna cover (atau ke `paper` -> gradasi lavender/pink di Berry Pop).
         NowPlayingCoverCarousel(
             currentSong = currentSong,
             prevSong = prevSong,
@@ -757,16 +770,41 @@ fun NowPlayingFullBleedCover(
                 }
                 .drawWithContent {
                     drawContent()
+                    if (isBerryPop) {
+                        // Memudar ke `paper` (#FFF7FA) di bagian bawah sebelum menyatu ke gradasi lavender->pink
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.48f to Color.Transparent,
+                                    0.68f to com.kana.ui.theme.BerryPopTokens.Paper.copy(alpha = 0.42f),
+                                    0.85f to com.kana.ui.theme.BerryPopTokens.Paper.copy(alpha = 0.88f),
+                                    1.00f to com.kana.ui.theme.BerryPopTokens.Paper
+                                )
+                            )
+                        )
+                    }
                     drawRect(
                         brush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color.Black,
-                                0.44f to Color.Black,
-                                0.64f to Color.Black.copy(alpha = 0.78f),
-                                0.80f to Color.Black.copy(alpha = 0.36f),
-                                0.92f to Color.Black.copy(alpha = 0.08f),
-                                1.00f to Color.Transparent
-                            )
+                            colorStops = if (isBerryPop) {
+                                arrayOf(
+                                    0.00f to Color.Black,
+                                    0.50f to Color.Black,
+                                    0.72f to Color.Black.copy(alpha = 0.86f),
+                                    0.86f to Color.Black.copy(alpha = 0.45f),
+                                    0.95f to Color.Black.copy(alpha = 0.12f),
+                                    1.00f to Color.Transparent
+                                )
+                            } else {
+                                arrayOf(
+                                    0.00f to Color.Black,
+                                    0.44f to Color.Black,
+                                    0.64f to Color.Black.copy(alpha = 0.78f),
+                                    0.80f to Color.Black.copy(alpha = 0.36f),
+                                    0.92f to Color.Black.copy(alpha = 0.08f),
+                                    1.00f to Color.Transparent
+                                )
+                            }
                         ),
                         blendMode = BlendMode.DstIn
                     )
@@ -775,6 +813,7 @@ fun NowPlayingFullBleedCover(
 
         // Pelindung kontras halus di bagian paling atas (drag handle, label playlist, status bar)
         val topScrimAlpha = when {
+            isBerryPop -> if (isTopBright) 0.46f else 0.34f
             isTopBright -> 0.40f
             !isLight -> 0.24f
             else -> 0.16f
@@ -782,12 +821,12 @@ fun NowPlayingFullBleedCover(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(88.dp)
+                .height(if (isBerryPop) 96.dp else 88.dp)
                 .align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Black.copy(alpha = topScrimAlpha),
-                        0.6f to Color.Black.copy(alpha = topScrimAlpha * 0.35f),
+                        0.55f to Color.Black.copy(alpha = topScrimAlpha * 0.40f),
                         1.0f to Color.Transparent
                     )
                 )

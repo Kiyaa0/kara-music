@@ -39,8 +39,10 @@ import com.kana.R
 import com.kana.audio.OutputState
 import com.kana.lyrics.LyricsUiState
 import com.kana.playback.PlayerUiState
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -67,6 +69,104 @@ fun NowPlayingBottomDock(
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
+    if (KanaTheme.isKawaiiPop) {
+        val pillShape = RoundedCornerShape(BerryPopTokens.RadiusPill)
+        val isLyricsSynced = (lyricsState as? LyricsUiState.Success)?.lyrics?.isSynced == true
+        val isOutputDac = outputState is OutputState.BitPerfectActive || outputState is OutputState.DacStandard
+        val isSleepTimerActive = (playerUiState.sleepTimerRemainingSeconds ?: 0L) > 0L || playerUiState.sleepTimerRemainingSeconds == -1L
+        val inactiveTint = BerryPopTokens.InkSoft
+        val activeTint = BerryPopTokens.Accent
+
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(bottom = BerryPopTokens.ShadowOffset)
+                .stickerOutline(
+                    shape = pillShape,
+                    fill = BerryPopTokens.Paper,
+                    strokeWidth = BerryPopTokens.StrokeWidth,
+                    shadowOffset = BerryPopTokens.ShadowOffset,
+                    outlineColor = BerryPopTokens.Ink,
+                    shadowColor = BerryPopTokens.Ink
+                )
+                .padding(horizontal = 14.dp, vertical = 2.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 1. Lirik (ikon custom outline 2.5dp)
+                IconButton(
+                    onClick = onOpenLyrics,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_berry_lyrics),
+                        contentDescription = "Lyrics and Info",
+                        tint = if (isLyricsSynced) activeTint else inactiveTint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                // 2. Output Audio (ikon custom outline 2.5dp)
+                IconButton(
+                    onClick = onOpenOutput,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = if (isOutputDac) R.drawable.ic_berry_usb else R.drawable.ic_berry_speaker
+                        ),
+                        contentDescription = "Output Device Route",
+                        tint = if (isOutputDac) activeTint else inactiveTint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                // 3. Sleep Timer (ikon custom outline 2.5dp)
+                IconButton(
+                    onClick = onOpenSleepTimer,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_berry_timer),
+                            contentDescription = "Pengatur Waktu Tidur",
+                            tint = if (isSleepTimerActive) activeTint else inactiveTint,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        if (isSleepTimerActive) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .align(Alignment.TopEnd)
+                                    .clip(CircleShape)
+                                    .background(activeTint)
+                            )
+                        }
+                    }
+                }
+
+                // 4. Antrean (ikon custom outline 2.5dp)
+                IconButton(
+                    onClick = onOpenQueue,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_berry_queue),
+                        contentDescription = "Queue",
+                        tint = inactiveTint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val coroutineScope = rememberCoroutineScope()
     val dockShape = RoundedCornerShape(26.dp)
 
