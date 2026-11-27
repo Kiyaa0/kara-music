@@ -106,7 +106,6 @@ import com.kana.audio.dsp.BUILTIN_AUTO_EQ_MODELS
 import com.kana.audio.dsp.BUILTIN_PRESETS
 import com.kana.audio.dsp.BassTunerMode
 import com.kana.audio.dsp.BiquadCoefficients
-import com.kana.audio.dsp.BiquadKind
 import com.kana.audio.dsp.BiquadMath
 import com.kana.audio.dsp.COMPACT_FREQ_LABELS
 import com.kana.audio.dsp.DspLiveTelemetry
@@ -132,6 +131,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 private object EqScreenSession {
     var selectedTab by mutableStateOf(EqTabSection.GRAPHIC)
@@ -769,6 +769,7 @@ fun EqualizerScreen(
                                     color = KanaTheme.colors.onSurfaceVariant
                                 )
                             }
+                            val hasGraphicCurve = profile.bandGains.any { abs(it) > 0.05f }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 CompactActionChip(
                                     label = "Flat",
@@ -776,16 +777,28 @@ fun EqualizerScreen(
                                     hairlineColor = hairlineColor,
                                     onClick = {
                                         updateProfile { current ->
-                                            current.copy(peqBands = current.peqBands.map { it.copy(gainDb = 0f) })
+                                            current.copy(
+                                                peqBands = current.peqBands.map { it.copy(gainDb = 0f) },
+                                                peqCustomEdited = true
+                                            )
                                         }
                                     }
                                 )
                                 CompactActionChip(
-                                    label = "Reset",
-                                    accentColor = KanaTheme.colors.onSurfaceVariant,
+                                    label = if (hasGraphicCurve && profile.peqCustomEdited) "Sync" else "Reset",
+                                    accentColor = if (hasGraphicCurve && profile.peqCustomEdited) activeAccent else KanaTheme.colors.onSurfaceVariant,
                                     hairlineColor = hairlineColor,
                                     onClick = {
-                                        updateProfile { it.copy(peqBands = defaultPeqBands()) }
+                                        if (hasGraphicCurve) {
+                                            eqController?.syncParametricFromGraphic()
+                                        } else {
+                                            updateProfile {
+                                                it.copy(
+                                                    peqBands = defaultPeqBands(),
+                                                    peqCustomEdited = false
+                                                )
+                                            }
+                                        }
                                     }
                                 )
                             }
@@ -1857,32 +1870,21 @@ private fun SlimSliderRow(
 }
 
 /**
- * Exact Biquad Frequency Response Curve Canvas + subtle Live FFT RTA overlay inside the Graphic EQ card.
+ * Smooth Monotone Graphic EQ Response Curve Canvas + subtle Live FFT RTA overlay.
+ * Passes directly through every band's fader dB point without inter-band sagging,
+ * keeping equal-gain segments straight and peaks smoothly rounded upward.
  */
 @Composable
 private fun GraphicEqCurveCanvas(
     bandGains: List<Float>,
     autoEqOverlay: List<Float>?,
     spectrumBins: List<Float>,
-    sampleRateHz: Int,
+    @Suppress("UNUSED_PARAMETER") sampleRateHz: Int,
     accentColor: Color,
     gridColor: Color,
     labelColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val srD = sampleRateHz.toDouble()
-    val bandCoeffs = remember(bandGains, sampleRateHz) {
-        GRAPHIC_EQ_FREQUENCIES_HZ.mapIndexed { idx, freq ->
-            BiquadMath.design(
-                kind = BiquadKind.PEAKING,
-                freqHz = freq.toDouble(),
-                gainDb = bandGains.getOrElse(idx) { 0f }.toDouble(),
-                qFactor = 1.414,
-                sampleRateHz = srD
-            )
-        }
-    }
-
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val width = size.width
@@ -1924,28 +1926,17 @@ private fun GraphicEqCurveCanvas(
 
             val colW = width / 10f
             fun bandCenterX(idx: Int): Float = (idx + 0.5f) * colW
-            val minF = GRAPHIC_EQ_FREQUENCIES_HZ.first()
-            val maxF = GRAPHIC_EQ_FREQUENCIES_HZ.last()
-            val logSpan = ln(maxF / minF)
+            fun yFromGain(gain: Float): Float {
+                val clamped = gain.coerceIn(-12f, 12f)
+                return midY - (clamped / 12f) * (usableHeight / 2f)
+            }
 
             // Optional Wavelet AutoEq Overlay Curve
             if (autoEqOverlay != null && autoEqOverlay.size > 1) {
                 val targetPts = autoEqOverlay.mapIndexed { idx, gain ->
-                    val clamped = gain.coerceIn(-12f, 12f)
-                    val y = midY - (clamped / 12f) * (usableHeight / 2f)
-                    Offset(bandCenterX(idx), y)
+                    Offset(bandCenterX(idx), yFromGain(gain))
                 }
-                val targetPath = Path().apply {
-                    moveTo(0f, targetPts.first().y)
-                    lineTo(targetPts[0].x, targetPts[0].y)
-                    for (i in 0 until targetPts.size - 1) {
-                        val p0 = targetPts[i]
-                        val p1 = targetPts[i + 1]
-                        val cx = (p0.x + p1.x) / 2f
-                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
-                    }
-                    lineTo(width, targetPts.last().y)
-                }
+                val targetPath = buildMonotoneEqPath(targetPts, width)
                 drawPath(
                     path = targetPath,
                     color = labelColor.copy(alpha = 0.55f),
@@ -1956,23 +1947,11 @@ private fun GraphicEqCurveCanvas(
                 )
             }
 
-            // Exact complex biquad summed response curve aligned to fader columns
-            val samples = 72
-            val startX = colW * 0.5f
-            val spanX = (width - colW).coerceAtLeast(1f)
-            val curvePath = Path()
-            for (s in 0..samples) {
-                val x = (s.toFloat() / samples) * width
-                val normBandLog = ((x - startX) / spanX)
-                val freq = minF * exp(normBandLog * logSpan)
-                var db = 0.0
-                for (c in bandCoeffs) {
-                    db += BiquadMath.magnitudeDb(c, freq.toDouble().coerceIn(15.0, srD * 0.48), srD)
-                }
-                val clamped = db.toFloat().coerceIn(-12f, 12f)
-                val y = midY - (clamped / 12f) * (usableHeight / 2f)
-                if (s == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
+            val bandPts = List(GRAPHIC_EQ_FREQUENCIES_HZ.size) { idx ->
+                val gain = bandGains.getOrElse(idx) { 0f }
+                Offset(bandCenterX(idx), yFromGain(gain))
             }
+            val curvePath = buildMonotoneEqPath(bandPts, width)
 
             val fillPath = Path().apply {
                 addPath(curvePath)
@@ -2000,21 +1979,20 @@ private fun GraphicEqCurveCanvas(
                 style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
 
-            bandGains.forEachIndexed { idx, gain ->
-                val cx = bandCenterX(idx)
-                val clamped = gain.coerceIn(-12f, 12f)
-                val cy = midY - (clamped / 12f) * (usableHeight / 2f)
+            // Draw band dots directly on each band's exact fader gain point
+            bandPts.forEachIndexed { idx, pt ->
+                val gain = bandGains.getOrElse(idx) { 0f }
                 val active = abs(gain) > 0.1f
                 drawCircle(
                     color = accentColor,
                     radius = if (active) 3.4.dp.toPx() else 2.2.dp.toPx(),
-                    center = Offset(cx, cy)
+                    center = pt
                 )
                 if (active) {
                     drawCircle(
                         color = Color.White,
                         radius = 1.4.dp.toPx(),
-                        center = Offset(cx, cy)
+                        center = pt
                     )
                 }
             }
@@ -2302,22 +2280,21 @@ private fun InteractiveParametricCanvas(
                         }
 
                         val curIdx = currentSelectedIndex.coerceIn(0, list.lastIndex)
-                        val stickyRadiusSq = (24.dp.toPx()).let { it * it }
                         val curDistSq = (down.position - bandCenter(list[curIdx])).let { it.x * it.x + it.y * it.y }
-
-                        val targetIdx = if (curDistSq <= stickyRadiusSq) {
+                        var nearest = curIdx
+                        var bestDistSq = Float.MAX_VALUE
+                        list.forEachIndexed { idx, band ->
+                            val d = down.position - bandCenter(band)
+                            val distSq = d.x * d.x + d.y * d.y
+                            if (distSq < bestDistSq) {
+                                bestDistSq = distSq
+                                nearest = idx
+                            }
+                        }
+                        val tightStickySq = (14.dp.toPx()).let { it * it }
+                        val targetIdx = if (curDistSq <= tightStickySq && curDistSq <= bestDistSq * 1.4f) {
                             curIdx
                         } else {
-                            var nearest = curIdx
-                            var bestDistSq = Float.MAX_VALUE
-                            list.forEachIndexed { idx, band ->
-                                val d = down.position - bandCenter(band)
-                                val distSq = d.x * d.x + d.y * d.y
-                                if (distSq < bestDistSq) {
-                                    bestDistSq = distSq
-                                    nearest = idx
-                                }
-                            }
                             nearest
                         }
 
@@ -2413,7 +2390,7 @@ private fun InteractiveParametricCanvas(
                 )
             }
 
-            listOf(50f, 100f, 250f, 500f, 1000f, 2000f, 5000f, 10000f).forEach { f ->
+            listOf(20f, 50f, 100f, 250f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f).forEach { f ->
                 val x = padH + freqToLogNorm(f) * usableW
                 drawLine(
                     color = gridColor.copy(alpha = 0.38f),
@@ -2424,11 +2401,47 @@ private fun InteractiveParametricCanvas(
                 )
             }
 
+            // High-resolution X sample points including every band's exact center frequency
+            val baseSampleCount = 180
+            val sampleNorms = (0..baseSampleCount).map { it.toFloat() / baseSampleCount }
+                .plus(bands.map { freqToLogNorm(it.freqHz) })
+                .distinct()
+                .sorted()
+
+            // Selected band's individual biquad response curve (helps visualize bell/shelf vs summed curve)
+            val selCoeff = peqCoeffs.getOrNull(selectedIndex)
+            if (selCoeff != null && !selCoeff.isIdentity) {
+                val selPath = Path()
+                sampleNorms.forEachIndexed { i, normX ->
+                    val freq = logNormToFreq(normX)
+                    val db = BiquadMath.magnitudeDb(selCoeff, freq.toDouble(), srD).toFloat().coerceIn(-15f, 15f)
+                    val x = padH + normX * usableW
+                    val y = midY - (db / 15f) * (usableH / 2f)
+                    if (i == 0) selPath.moveTo(x, y) else selPath.lineTo(x, y)
+                }
+                val selFill = Path().apply {
+                    addPath(selPath)
+                    lineTo(padH + usableW, midY)
+                    lineTo(padH, midY)
+                    close()
+                }
+                drawPath(
+                    path = selFill,
+                    color = accentColor.copy(alpha = 0.10f)
+                )
+                drawPath(
+                    path = selPath,
+                    color = accentColor.copy(alpha = 0.42f),
+                    style = Stroke(
+                        width = 1.2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f)
+                    )
+                )
+            }
+
             // Exact complex biquad summed response curve
-            val sampleCount = 88
             val curvePath = Path()
-            for (s in 0..sampleCount) {
-                val normX = s.toFloat() / sampleCount
+            sampleNorms.forEachIndexed { i, normX ->
                 val freq = logNormToFreq(normX)
                 var totalDb = 0.0
                 for (c in peqCoeffs) {
@@ -2437,7 +2450,7 @@ private fun InteractiveParametricCanvas(
                 val clampedDb = totalDb.toFloat().coerceIn(-15f, 15f)
                 val x = padH + normX * usableW
                 val y = midY - (clampedDb / 15f) * (usableH / 2f)
-                if (s == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
+                if (i == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
             }
 
             val fillPath = Path().apply {
@@ -2469,7 +2482,29 @@ private fun InteractiveParametricCanvas(
             bands.forEachIndexed { idx, band ->
                 val bx = padH + freqToLogNorm(band.freqHz) * usableW
                 val by = midY - (band.gainDb.coerceIn(-15f, 15f) / 15f) * (usableH / 2f)
+
+                // Draw subtle anchor tether to the summed curve if shelf/overlapping bands offset it
+                var summedDb = 0.0
+                for (c in peqCoeffs) {
+                    summedDb += BiquadMath.magnitudeDb(c, band.freqHz.toDouble(), srD)
+                }
+                val summedY = midY - (summedDb.toFloat().coerceIn(-15f, 15f) / 15f) * (usableH / 2f)
                 val isSelected = idx == selectedIndex
+                if (abs(by - summedY) > 3.dp.toPx()) {
+                    drawLine(
+                        color = accentColor.copy(alpha = if (isSelected) 0.55f else 0.28f),
+                        start = Offset(bx, by),
+                        end = Offset(bx, summedY),
+                        strokeWidth = 1.1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f)
+                    )
+                    drawCircle(
+                        color = accentColor.copy(alpha = if (isSelected) 0.9f else 0.55f),
+                        radius = 2.6.dp.toPx(),
+                        center = Offset(bx, summedY)
+                    )
+                }
+
                 if (isSelected) {
                     drawCircle(
                         color = accentColor.copy(alpha = 0.22f),
@@ -2505,6 +2540,52 @@ private fun InteractiveParametricCanvas(
                     )
                 )
             }
+
+            // Exact Y-axis labels aligned to 0 dB and -15 dB lines
+            val yLabelStyle = TextStyle(
+                fontSize = 9.sp,
+                fontFeatureSettings = "tnum",
+                color = labelColor.copy(alpha = 0.72f)
+            )
+            val zeroMeasured = textMeasurer.measure("0", yLabelStyle)
+            drawText(
+                textLayoutResult = zeroMeasured,
+                topLeft = Offset(2.dp.toPx(), midY - zeroMeasured.size.height / 2f)
+            )
+            val minMeasured = textMeasurer.measure("-15", yLabelStyle)
+            drawText(
+                textLayoutResult = minMeasured,
+                topLeft = Offset(2.dp.toPx(), padTop + usableH - minMeasured.size.height / 2f)
+            )
+
+            // Exact logarithmic X-axis labels aligned to vertical frequency gridlines
+            val xTicks = listOf(
+                20f to "20",
+                100f to "100",
+                500f to "500",
+                1000f to "1k",
+                5000f to "5k",
+                20000f to "20k"
+            )
+            val xLabelStyle = TextStyle(
+                fontSize = 9.5.sp,
+                fontFeatureSettings = "tnum",
+                color = labelColor.copy(alpha = 0.72f)
+            )
+            val tickTopY = padTop + usableH + 5.dp.toPx()
+            xTicks.forEachIndexed { idx, (freq, text) ->
+                val measured = textMeasurer.measure(text, xLabelStyle)
+                val exactX = padH + freqToLogNorm(freq) * usableW
+                val drawX = when (idx) {
+                    0 -> exactX
+                    xTicks.lastIndex -> exactX - measured.size.width
+                    else -> exactX - measured.size.width / 2f
+                }.coerceIn(0f, (w - measured.size.width).coerceAtLeast(0f))
+                drawText(
+                    textLayoutResult = measured,
+                    topLeft = Offset(drawX, tickTopY)
+                )
+            }
         }
 
         Row(
@@ -2532,40 +2613,73 @@ private fun InteractiveParametricCanvas(
                 )
             }
         }
+    }
+}
 
-        Text(
-            text = "0",
-            style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
-            color = labelColor.copy(alpha = 0.7f),
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 2.dp, bottom = 2.dp)
-        )
-        Text(
-            text = "-15",
-            style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
-            color = labelColor.copy(alpha = 0.65f),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 2.dp, bottom = 24.dp)
-        )
+private fun buildMonotoneEqPath(points: List<Offset>, width: Float): Path {
+    val path = Path()
+    if (points.isEmpty()) return path
+    if (points.size == 1) {
+        path.moveTo(0f, points[0].y)
+        path.lineTo(width, points[0].y)
+        return path
+    }
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            listOf("20", "100", "500", "1k", "5k", "20k").forEach { tick ->
-                Text(
-                    text = tick,
-                    style = KanaTheme.typography.caption.copy(fontSize = 9.5.sp, fontFeatureSettings = "tnum"),
-                    color = labelColor.copy(alpha = 0.72f)
-                )
+    val n = points.size
+    val dx = FloatArray(n - 1)
+    val delta = FloatArray(n - 1)
+    for (i in 0 until n - 1) {
+        val span = points[i + 1].x - points[i].x
+        dx[i] = span
+        delta[i] = if (span > 1e-4f) (points[i + 1].y - points[i].y) / span else 0f
+    }
+
+    val m = FloatArray(n)
+    m[0] = 0f
+    m[n - 1] = 0f
+    for (i in 1 until n - 1) {
+        val dPrev = delta[i - 1]
+        val dNext = delta[i]
+        if (abs(dPrev) < 1e-5f || abs(dNext) < 1e-5f || dPrev * dNext <= 0f) {
+            m[i] = 0f
+        } else {
+            val w1 = 2f * dx[i] + dx[i - 1]
+            val w2 = dx[i] + 2f * dx[i - 1]
+            m[i] = (w1 + w2) / (w1 / dPrev + w2 / dNext)
+        }
+    }
+
+    for (i in 0 until n - 1) {
+        val d = delta[i]
+        if (abs(d) < 1e-5f) {
+            m[i] = 0f
+            m[i + 1] = 0f
+        } else {
+            val alpha = m[i] / d
+            val beta = m[i + 1] / d
+            val sq = alpha * alpha + beta * beta
+            if (sq > 9f) {
+                val tau = 3f / sqrt(sq)
+                m[i] = tau * alpha * d
+                m[i + 1] = tau * beta * d
             }
         }
     }
+
+    path.moveTo(0f, points[0].y)
+    path.lineTo(points[0].x, points[0].y)
+    for (i in 0 until n - 1) {
+        val h = dx[i] / 3f
+        val p0 = points[i]
+        val p1 = points[i + 1]
+        path.cubicTo(
+            p0.x + h, p0.y + m[i] * h,
+            p1.x - h, p1.y - m[i + 1] * h,
+            p1.x, p1.y
+        )
+    }
+    path.lineTo(width, points[n - 1].y)
+    return path
 }
 
 private fun freqToLogNorm(freqHz: Float): Float {
