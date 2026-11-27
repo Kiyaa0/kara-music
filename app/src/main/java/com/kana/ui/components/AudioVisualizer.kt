@@ -48,6 +48,7 @@ enum class VisualizerStyle(val label: String) {
 fun AudioVisualizer(
     isPlaying: Boolean,
     accentColor: Color = KanaTheme.colors.accent,
+    spectrumBins: List<Float> = emptyList(),
     modifier: Modifier = Modifier,
     height: Dp = 38.dp,
     barCount: Int = 30,
@@ -66,6 +67,8 @@ fun AudioVisualizer(
         ),
         label = "Phase"
     )
+
+    val hasLiveSpectrum = isPlaying && spectrumBins.isNotEmpty() && spectrumBins.any { it > 0.012f }
 
     // Smooth activity factor (rises when playing, settles to rest when paused)
     val activityAnim = remember { Animatable(if (isPlaying) 1f else 0.15f) }
@@ -99,33 +102,49 @@ fun AudioVisualizer(
             val canvasHeight = size.height
             val activity = activityAnim.value
 
+            val isCompact = height <= 20.dp
             val gradientBrush = Brush.verticalGradient(
                 colors = listOf(
-                    accentColor,
-                    accentColor.copy(alpha = 0.40f)
+                    accentColor.copy(alpha = 0.95f),
+                    accentColor.copy(alpha = if (isCompact) 0.55f else 0.40f)
                 ),
                 startY = 0f,
                 endY = canvasHeight
             )
 
+            fun sampleSpectrum(norm: Float): Float {
+                if (spectrumBins.isEmpty()) return 0f
+                val maxIdx = (spectrumBins.size - 1).coerceAtLeast(1)
+                val pos = norm.coerceIn(0f, 1f) * maxIdx
+                val i0 = pos.toInt().coerceIn(0, maxIdx)
+                val i1 = (i0 + 1).coerceIn(0, maxIdx)
+                val frac = pos - i0
+                val v = spectrumBins[i0] * (1f - frac) + spectrumBins[i1] * frac
+                return v.coerceIn(0f, 1f)
+            }
+
             when (style) {
                 VisualizerStyle.BARS -> {
-                    val gap = 3.dp.toPx()
+                    val gap = (if (isCompact) 2.5.dp else 3.dp).toPx()
                     val totalGap = (barCount - 1) * gap
                     val barWidth = ((canvasWidth - totalGap) / barCount).coerceAtLeast(2f)
 
                     for (i in 0 until barCount) {
-                        val normX = i.toFloat() / barCount.toFloat()
-                        // Multi-harmonic synthesized waveform curve
-                        val harmonic1 = sin(Math.toRadians((phase * 2.2 + i * 16.0)).toFloat())
-                        val harmonic2 = sin(Math.toRadians((phase * 4.0 - i * 22.0)).toFloat()) * 0.5f
-                        val harmonic3 = sin(Math.toRadians((phase * 1.1 + i * 8.0)).toFloat()) * 0.3f
-                        val centerWeight = 1f - (2f * normX - 1f) * (2f * normX - 1f) * 0.45f
+                        val normX = if (barCount > 1) i.toFloat() / (barCount - 1).toFloat() else 0.5f
+                        val magnitude = if (hasLiveSpectrum) {
+                            (sampleSpectrum(normX) * 0.92f + 0.08f).coerceIn(0.08f, 1f) * activity
+                        } else {
+                            // Synthesized fallback when paused or Bit-Perfect bypassed
+                            val harmonic1 = sin(Math.toRadians((phase * 2.2 + i * 16.0)).toFloat())
+                            val harmonic2 = sin(Math.toRadians((phase * 4.0 - i * 22.0)).toFloat()) * 0.5f
+                            val harmonic3 = sin(Math.toRadians((phase * 1.1 + i * 8.0)).toFloat()) * 0.3f
+                            val centerWeight = 1f - (2f * normX - 1f) * (2f * normX - 1f) * 0.45f
+                            val rawMagnitude = ((harmonic1 + harmonic2 + harmonic3 + 1.8f) / 3.6f)
+                            (rawMagnitude * centerWeight).coerceIn(0.08f, 1.0f) * activity
+                        }
 
-                        val rawMagnitude = ((harmonic1 + harmonic2 + harmonic3 + 1.8f) / 3.6f)
-                        val magnitude = (rawMagnitude * centerWeight).coerceIn(0.08f, 1.0f) * activity
-
-                        val barHeight = (canvasHeight * 0.88f * magnitude).coerceAtLeast(3.dp.toPx())
+                        val minBarH = (if (isCompact) 2.dp else 3.dp).toPx()
+                        val barHeight = (canvasHeight * 0.88f * magnitude).coerceAtLeast(minBarH)
                         val left = i * (barWidth + gap)
                         val top = (canvasHeight - barHeight) / 2f
 
@@ -150,11 +169,17 @@ fun AudioVisualizer(
 
                     var x = 0f
                     while (x <= canvasWidth) {
-                        val norm = x / canvasWidth
-                        val wave = (sin(Math.toRadians((phase * 3.0 + norm * 720.0)).toFloat()) * 0.6f +
-                                sin(Math.toRadians((phase * 1.5 - norm * 360.0)).toFloat()) * 0.4f)
+                        val norm = (x / canvasWidth).coerceIn(0f, 1f)
                         val envelope = sin(Math.PI * norm).toFloat()
-                        val y = midY + wave * (canvasHeight * 0.38f * activity) * envelope
+                        val wave = if (hasLiveSpectrum) {
+                            val amp = sampleSpectrum(norm)
+                            val carrier = sin(Math.toRadians((phase * 4.0 + norm * 900.0)).toFloat())
+                            carrier * (0.18f + 0.82f * amp)
+                        } else {
+                            sin(Math.toRadians((phase * 3.0 + norm * 720.0)).toFloat()) * 0.6f +
+                                sin(Math.toRadians((phase * 1.5 - norm * 360.0)).toFloat()) * 0.4f
+                        }
+                        val y = midY + wave * (canvasHeight * 0.40f * activity) * envelope
 
                         path.lineTo(x, y)
                         fillPath.lineTo(x, y)
@@ -182,7 +207,7 @@ fun AudioVisualizer(
                         path = path,
                         color = accentColor,
                         style = Stroke(
-                            width = 2.5.dp.toPx(),
+                            width = (if (isCompact) 1.8.dp else 2.5.dp).toPx(),
                             cap = StrokeCap.Round
                         )
                     )
@@ -194,14 +219,33 @@ fun AudioVisualizer(
                     val midY = canvasHeight / 2f
 
                     for (i in 1..dotCount) {
-                        val norm = i.toFloat() / dotCount.toFloat()
-                        val offsetWave = sin(Math.toRadians((phase * 2.5 + i * 28.0)).toFloat())
-                        val radius = (3.dp.toPx() + (offsetWave + 1f) * 1.5.dp.toPx() * activity).coerceIn(2.dp.toPx(), 6.dp.toPx())
-                        val y = midY + offsetWave * (canvasHeight * 0.28f * activity)
+                        val norm = i.toFloat() / (dotCount + 1).toFloat()
+                        val spec = if (hasLiveSpectrum) sampleSpectrum(norm) else 0f
+                        val offsetWave = if (hasLiveSpectrum) {
+                            sin(Math.toRadians((phase * 2.8 + i * 32.0)).toFloat()) * (0.25f + spec * 0.75f)
+                        } else {
+                            sin(Math.toRadians((phase * 2.5 + i * 28.0)).toFloat())
+                        }
+                        val minDot = (if (isCompact) 1.5.dp else 2.dp).toPx()
+                        val maxDot = (if (isCompact) 3.4.dp else 6.dp).toPx()
+                        val baseDot = (if (isCompact) 1.6.dp else 2.8.dp).toPx()
+                        val varDot = (if (isCompact) 1.1.dp else 1.8.dp).toPx()
+                        val radius = if (hasLiveSpectrum) {
+                            (baseDot + spec * varDot * 1.6f * activity).coerceIn(minDot, maxDot)
+                        } else {
+                            (baseDot + (offsetWave + 1f) * varDot * activity).coerceIn(minDot, maxDot)
+                        }
+                        val y = midY + offsetWave * (canvasHeight * 0.30f * activity)
                         val x = i * spacing
 
                         drawCircle(
-                            color = accentColor.copy(alpha = (0.5f + (offsetWave + 1f) * 0.25f).coerceIn(0.3f, 1f)),
+                            color = accentColor.copy(
+                                alpha = if (hasLiveSpectrum) {
+                                    (0.45f + spec * 0.55f).coerceIn(0.35f, 1f)
+                                } else {
+                                    (0.5f + (offsetWave + 1f) * 0.25f).coerceIn(0.3f, 1f)
+                                }
+                            ),
                             radius = radius,
                             center = Offset(x, y)
                         )

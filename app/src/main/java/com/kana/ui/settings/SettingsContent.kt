@@ -31,6 +31,8 @@ import com.kana.R
 import com.kana.audio.OutputState
 import com.kana.settings.AppearanceMode
 import com.kana.settings.AppLanguage
+import com.kana.settings.EqDspSettings
+import com.kana.settings.EqEngineMode
 import com.kana.util.AppDiagnosticHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,6 +73,8 @@ fun SettingsContent(
     onToggleGlass: (Boolean) -> Unit = {},
     onOpenAppearanceMenu: () -> Unit = {},
     onOpenAudioPlaybackMenu: () -> Unit = {},
+    onOpenEqualizerMenu: () -> Unit = {},
+    eqSettings: EqDspSettings = EqDspSettings(),
     outputState: OutputState? = null,
     onOpenOutputSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -219,6 +223,19 @@ fun SettingsContent(
                 subtitle = "Crossfade, gapless playback, dan ReplayGain",
                 showChevron = true,
                 onClick = onOpenAudioPlaybackMenu
+            )
+
+            SettingsDivider()
+
+            SettingsRow(
+                title = stringResource(id = R.string.eq_settings_title),
+                subtitle = stringResource(id = R.string.eq_settings_subtitle),
+                value = when (eqSettings.defaultMode) {
+                    EqEngineMode.GRAPHIC_10 -> "10-Band"
+                    EqEngineMode.PARAMETRIC_8 -> "${eqSettings.parametricBandsCount}B PEQ"
+                },
+                showChevron = true,
+                onClick = onOpenEqualizerMenu
             )
         }
 

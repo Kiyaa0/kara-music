@@ -1,14 +1,24 @@
 package com.kana.ui.equalizer
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,106 +26,240 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kana.R
+import com.kana.audio.OutputState
+import com.kana.audio.dsp.BUILTIN_AUTO_EQ_MODELS
+import com.kana.audio.dsp.BUILTIN_PRESETS
+import com.kana.audio.dsp.BassTunerMode
+import com.kana.audio.dsp.BiquadCoefficients
+import com.kana.audio.dsp.BiquadKind
+import com.kana.audio.dsp.BiquadMath
+import com.kana.audio.dsp.COMPACT_FREQ_LABELS
+import com.kana.audio.dsp.DspLiveTelemetry
+import com.kana.audio.dsp.EqController
+import com.kana.audio.dsp.EqDeviceProfileState
+import com.kana.audio.dsp.EqTabSection
+import com.kana.audio.dsp.EqUiState
+import com.kana.audio.dsp.GRAPHIC_EQ_FREQUENCIES_HZ
+import com.kana.audio.dsp.PeqBand
+import com.kana.audio.dsp.PeqFilterType
+import com.kana.audio.dsp.ReverbRoomPreset
+import com.kana.audio.dsp.defaultPeqBands
+import com.kana.settings.EqDspSettings
+import com.kana.settings.EqEngineMode
+import com.kana.settings.EqOutputRoute
+import com.kana.settings.EqProcessingPrecision
+import com.kana.ui.components.KanaCenterSlider
+import com.kana.ui.components.KanaSlider
+import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.roundToInt
 
-private val FREQUENCY_LABELS = listOf(
-    "31Hz", "62Hz", "125Hz", "250Hz", "500Hz",
-    "1kHz", "2kHz", "4kHz", "8kHz", "16kHz"
-)
-
-private val PRESETS = mapOf(
-    "Flat" to floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
-    "Bass Boost" to floatArrayOf(6f, 5.5f, 4f, 2f, 0.5f, 0f, 0f, 0f, 0f, 0f),
-    "Treble Boost" to floatArrayOf(0f, 0f, 0f, 0f, 0.5f, 1.5f, 3f, 5f, 6.5f, 7f),
-    "Vocal" to floatArrayOf(-1f, 0f, 1f, 3f, 4.5f, 4f, 2.5f, 1f, 0f, -1f),
-    "Rock" to floatArrayOf(4.5f, 3.5f, 2f, 0f, -1f, -0.5f, 1.5f, 3f, 4.5f, 5f),
-    "Pop" to floatArrayOf(1.5f, 2.5f, 3.5f, 3f, 1.5f, 0f, 1.5f, 2.5f, 3f, 2f),
-    "Electronic" to floatArrayOf(5.5f, 4.5f, 2f, 0f, -1.5f, 1f, 2f, 3.5f, 5f, 5.5f),
-    "Acoustic" to floatArrayOf(3f, 2f, 1.5f, 1f, 1.5f, 2f, 3f, 3.5f, 3f, 2f)
-)
+private object EqScreenSession {
+    var selectedTab by mutableStateOf(EqTabSection.GRAPHIC)
+    var lastSyncedDefaultMode by mutableStateOf<EqEngineMode?>(null)
+    var selectedPeqBandIndex by mutableIntStateOf(0)
+}
 
 /**
- * Modern Audiophile Equalizer & Sound Stage Screen (Mockup v1.0).
- * Provides a 10-band interactive graphical equalizer with live curve rendering,
- * sound presets, Bass Boost, Virtualizer, and Pre-Amp controls.
+ * Wavelet + Poweramp inspired Equalizer & Real-time DSP Screen.
+ * Strictly follows .docs/rule.md:
+ * 1. No nested "box inside box inside box" borders.
+ * 2. All 10 graphic bands fit full-width with zero horizontal scroll.
+ * 3. All horizontal sliders use KanaSlider / KanaCenterSlider slim tracks.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun EqualizerScreen(
+    isGlassEnabled: Boolean = false,
+    songAccent: Color = KanaTheme.colors.accent,
+    eqSettings: EqDspSettings = EqDspSettings(),
+    eqController: EqController? = null,
+    outputState: OutputState? = null,
+    onOpenOutputSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var isEnabled by remember { mutableStateOf(true) }
-    var selectedPreset by remember { mutableStateOf("Flat") }
-    var bandGains by remember {
-        mutableStateOf(floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f))
+    val context = LocalContext.current
+    val isLight = KanaTheme.colors.isLight
+    val isKawaii = KanaTheme.isKawaiiPop
+    val activeAccent = if (isGlassEnabled) songAccent else KanaTheme.colors.accent
+
+    val fallbackUiState = remember { mutableStateOf(EqUiState()) }
+    val eqUiState by (eqController?.uiState?.collectAsStateWithLifecycle() ?: fallbackUiState)
+    val fallbackTelemetry = remember { DspLiveTelemetry() }
+    val telemetry by (eqController?.telemetry?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(fallbackTelemetry) })
+
+    LaunchedEffect(eqSettings.defaultMode) {
+        if (EqScreenSession.lastSyncedDefaultMode != eqSettings.defaultMode) {
+            EqScreenSession.lastSyncedDefaultMode = eqSettings.defaultMode
+            EqScreenSession.selectedTab = when (eqSettings.defaultMode) {
+                EqEngineMode.GRAPHIC_10 -> EqTabSection.GRAPHIC
+                EqEngineMode.PARAMETRIC_8 -> EqTabSection.PARAMETRIC
+            }
+            eqController?.setActiveEqMode(eqSettings.defaultMode)
+        }
     }
-    var bassBoost by remember { mutableFloatStateOf(20f) }
-    var virtualizer by remember { mutableFloatStateOf(10f) }
-    var preAmpGain by remember { mutableFloatStateOf(0f) }
+
+    val activeRouteKey = eqUiState.selectedDevice
+    val profile = eqUiState.activeProfile
+    fun updateProfile(transform: (EqDeviceProfileState) -> EqDeviceProfileState) {
+        eqController?.updateActiveProfile(transform)
+    }
+
+    var showAutoEqSheet by remember { mutableStateOf(false) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    var presetToDelete by remember { mutableStateOf<String?>(null) }
+
+    val isBitPerfectForcedBypass =
+        eqUiState.bitPerfectBypassActive || ((outputState is OutputState.BitPerfectActive) && eqSettings.autoBypassBitPerfect)
+    val isBypassedByAb = eqUiState.abBypassed
+    val isDspEffectivelyActive = profile.isEnabled && !isBitPerfectForcedBypass && !isBypassedByAb
+
+    val cardShape = RoundedCornerShape(22.dp)
+    val cardBaseModifier = Modifier
+        .fillMaxWidth()
+        .clip(cardShape)
+        .then(
+            when {
+                isGlassEnabled -> Modifier
+                    .background(Glassmorphism.cardFillBrush(isLight = isLight, accentColor = activeAccent))
+                    .border(Glassmorphism.specularBorder(isLight = isLight, accentColor = activeAccent), cardShape)
+                isKawaii -> Modifier
+                    .background(KanaTheme.colors.surfaceElevated)
+                    .border(1.5.dp, KanaTheme.colors.outline, cardShape)
+                else -> Modifier
+                    .background(KanaTheme.colors.surfaceElevated)
+                    .border(1.dp, KanaTheme.colors.outline, cardShape)
+            }
+        )
+
+    val subtleTrackColor = if (isGlassEnabled) {
+        if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.18f)
+    } else {
+        KanaTheme.colors.onBackground.copy(alpha = 0.14f)
+    }
+
+    val hairlineColor = if (isGlassEnabled) {
+        if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+    } else {
+        KanaTheme.colors.outline
+    }
+
+    val allAutoEqModels = eqUiState.allAutoEqModels
+    val activeAutoEqModel = allAutoEqModels.find { it.id == profile.autoEqModelId } ?: BUILTIN_AUTO_EQ_MODELS.first()
+    val allPresets = eqUiState.allPresets
+
+    val peqVisibleCount = eqSettings.parametricBandsCount.coerceIn(5, 10)
+    LaunchedEffect(peqVisibleCount) {
+        if (EqScreenSession.selectedPeqBandIndex >= peqVisibleCount) {
+            EqScreenSession.selectedPeqBandIndex = peqVisibleCount - 1
+        }
+    }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(KanaTheme.colors.background),
+            .then(
+                if (isGlassEnabled || isKawaii) Modifier
+                else Modifier.background(KanaTheme.colors.background)
+            ),
         contentPadding = PaddingValues(
             top = 16.dp,
             bottom = KanaTheme.spacing.bottomListScrollPadding,
             start = 16.dp,
             end = 16.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Header (Title, Subtitle & Master EQ Toggle)
+        // 1. Header & Master Controls
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(id = R.string.equalizer),
                         style = KanaTheme.typography.titleScreen.copy(
@@ -124,489 +268,1953 @@ fun EqualizerScreen(
                         ),
                         color = KanaTheme.colors.onBackground
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isEnabled) "DSP Aktif · 10-Band Hi-Fi" else "Bypass · Suara Asli Flat",
-                        style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
-                        color = if (isEnabled) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
-                    )
-                }
+                    Spacer(modifier = Modifier.height(3.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (isEnabled) "AKTIF" else "OFF",
-                        style = KanaTheme.typography.caption.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = if (isEnabled) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = isEnabled,
-                        onCheckedChange = { isEnabled = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = KanaTheme.colors.surface,
-                            checkedTrackColor = KanaTheme.colors.accent,
-                            uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                            uncheckedTrackColor = KanaTheme.colors.surface
+                    val modeTag = if (profile.activeEqMode == EqEngineMode.PARAMETRIC_8) "PEQ" else "GEQ"
+                    val rateTag = if (telemetry.sampleRateHz > 0) " · ${telemetry.sampleRateHz / 1000}k" else ""
+                    val statusText = when {
+                        isBitPerfectForcedBypass -> "Bit-Perfect Active · DSP Auto-Bypassed"
+                        isBypassedByAb -> "A/B Bypass · Original Sound"
+                        !profile.isEnabled -> "DSP Off · Flat Output"
+                        else -> {
+                            val precisionTag =
+                                if (eqSettings.precision == EqProcessingPrecision.FLOAT_64) "64-bit" else "32-bit"
+                            val autoEqTag = if (profile.autoEqEnabled) " · AutoEq" else ""
+                            "${activeRouteKey.label} · $modeTag · $precisionTag$rateTag$autoEqTag"
+                        }
+                    }
+                    val statusColor = when {
+                        isBitPerfectForcedBypass -> KanaTheme.colors.error
+                        isDspEffectivelyActive -> activeAccent
+                        else -> KanaTheme.colors.onSurfaceVariant
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (onOpenOutputSheet != null) Modifier.clickable(onClick = onOpenOutputSheet)
+                                else Modifier
+                            )
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
                         )
-                    )
-                }
-            }
-        }
-
-        // 2. Mockup Status Badge
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(KanaTheme.colors.accent.copy(alpha = 0.10f))
-                    .border(1.dp, KanaTheme.colors.accent.copy(alpha = 0.20f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_equalizer),
-                        contentDescription = null,
-                        tint = KanaTheme.colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Mockup Equalizer DSP (v1.0)",
+                            text = statusText,
                             style = KanaTheme.typography.caption.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
                             ),
-                            color = KanaTheme.colors.accent
-                        )
-                        Text(
-                            text = "Tata letak kontrol audio siap untuk disambungkan ke AudioTrack EQ DSP pada rilis final.",
-                            style = KanaTheme.typography.caption.copy(fontSize = 11.sp, lineHeight = 15.sp),
-                            color = KanaTheme.colors.onSurfaceVariant
+                            color = statusColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // A/B Instant Bypass Compare Pill
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (isBypassedByAb) activeAccent.copy(alpha = 0.18f)
+                                else subtleTrackColor.copy(alpha = 0.55f)
+                            )
+                            .border(
+                                1.dp,
+                                if (isBypassedByAb) activeAccent else hairlineColor,
+                                RoundedCornerShape(50)
+                            )
+                            .clickable { eqController?.toggleAbBypass() }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isBypassedByAb) "A/B OFF" else "A/B",
+                            style = KanaTheme.typography.caption.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = if (isBypassedByAb) activeAccent else KanaTheme.colors.onBackground
+                        )
+                    }
+
+                    Switch(
+                        checked = profile.isEnabled,
+                        onCheckedChange = { enabled -> eqController?.setMasterEnabled(enabled) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = activeAccent,
+                            uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+                            uncheckedTrackColor = subtleTrackColor
+                        )
+                    )
+                }
             }
         }
 
-        // 3. Preset Horizontal Selector Chips
-        item {
-            Column {
-                Text(
-                    text = "Preset Suara",
-                    style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-                    color = KanaTheme.colors.onBackground,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
+        // 2. Output Device Profile Selector (if per-device profiles enabled)
+        if (eqSettings.perDeviceProfile) {
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    PRESETS.keys.forEach { presetName ->
-                        val isSelected = selectedPreset == presetName
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(
-                                    if (isSelected) KanaTheme.colors.accent
-                                    else KanaTheme.colors.surfaceElevated
-                                )
-                                .clickable {
-                                    selectedPreset = presetName
-                                    PRESETS[presetName]?.let { presetCurve ->
-                                        bandGains = presetCurve.copyOf()
-                                    }
-                                }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = presetName,
-                                style = KanaTheme.typography.caption.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 12.sp
-                                ),
-                                color = if (isSelected) KanaTheme.colors.surface else KanaTheme.colors.onBackground
-                            )
+                    EqOutputRoute.entries.forEach { route ->
+                        val isSelected = eqUiState.selectedDevice == route
+                        val iconRes = when (route) {
+                            EqOutputRoute.SPEAKER -> R.drawable.ic_speaker
+                            EqOutputRoute.WIRED_IEM -> R.drawable.ic_music_note
+                            EqOutputRoute.BLUETOOTH -> R.drawable.ic_radio
+                            EqOutputRoute.USB_DAC -> R.drawable.ic_usb
                         }
-                    }
-
-                    // Custom Indicator
-                    val isCustom = !PRESETS.containsKey(selectedPreset)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                if (isCustom) KanaTheme.colors.accent
-                                else KanaTheme.colors.surfaceElevated
-                            )
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = "Custom",
-                            style = KanaTheme.typography.caption.copy(
-                                fontWeight = if (isCustom) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 12.sp
-                            ),
-                            color = if (isCustom) KanaTheme.colors.surface else KanaTheme.colors.onBackground
+                        EqPillChip(
+                            label = if (route == eqUiState.detectedRoute) "${route.label} •" else route.label,
+                            iconRes = iconRes,
+                            selected = isSelected,
+                            accentColor = activeAccent,
+                            isGlassEnabled = isGlassEnabled,
+                            isLight = isLight,
+                            onClick = { eqController?.selectOutputRoute(route) }
                         )
                     }
                 }
             }
         }
 
-        // 4. Equalizer Curve Visualizer & 10-Band Sliders Card
+        // 3. Mode Segmented Control (Graphic | Parametric | FX & Stage)
         item {
-            Box(
+            val segShape = RoundedCornerShape(16.dp)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(KanaTheme.colors.surfaceElevated)
-                    .border(1.dp, KanaTheme.colors.onBackground.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
-                    .alpha(if (isEnabled) 1.0f else 0.40f)
-                    .padding(16.dp)
+                    .clip(segShape)
+                    .background(
+                        if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f)
+                        } else {
+                            KanaTheme.colors.surfaceElevated
+                        }
+                    )
+                    .border(
+                        if (isGlassEnabled) Glassmorphism.specularBorder(isLight = isLight, width = 0.8.dp)
+                        else BorderStroke(1.dp, hairlineColor),
+                        segShape
+                    )
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column {
-                    // Header of the card
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                EqTabSection.entries.forEach { tab ->
+                    val isSelected = EqScreenSession.selectedTab == tab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) activeAccent else Color.Transparent)
+                            .clickable {
+                                EqScreenSession.selectedTab = tab
+                                when (tab) {
+                                    EqTabSection.GRAPHIC -> eqController?.setActiveEqMode(EqEngineMode.GRAPHIC_10)
+                                    EqTabSection.PARAMETRIC -> eqController?.setActiveEqMode(EqEngineMode.PARAMETRIC_8)
+                                    EqTabSection.FX_STAGE -> Unit
+                                }
+                            }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Grafik Respon Frekuensi",
+                            text = tab.label,
                             style = KanaTheme.typography.caption.copy(
-                                fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                letterSpacing = 0.5.sp
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = KanaTheme.colors.accent
-                        )
-
-                        Text(
-                            text = "Rentang: ±12 dB",
-                            style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
-                            color = KanaTheme.colors.onSurfaceVariant
+                            color = if (isSelected) Color.White else KanaTheme.colors.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
+                }
+            }
+        }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+        // 4. Active Section Content
+        when (EqScreenSession.selectedTab) {
+            EqTabSection.GRAPHIC -> {
+                // 4A. Wavelet-style AutoEq Card (single card, no inner boxes)
+                item {
+                    Column(
+                        modifier = cardBaseModifier
+                            .alpha(if (isDspEffectivelyActive) 1f else 0.48f)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = isDspEffectivelyActive) {
+                                        showAutoEqSheet = true
+                                    }
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "AutoEq",
+                                        style = KanaTheme.typography.titleItem.copy(
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = KanaTheme.colors.onBackground
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = activeAutoEqModel.category,
+                                        style = KanaTheme.typography.caption.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = activeAccent
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "${activeAutoEqModel.name} · ${activeAutoEqModel.target}",
+                                        style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
+                                        color = KanaTheme.colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_chevron_right),
+                                        contentDescription = null,
+                                        tint = KanaTheme.colors.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
 
-                    // Kurva visualisasi respons frekuensi (Smooth Bezier Spline)
-                    EqualizerCurveVisualizer(
-                        bandGains = bandGains,
-                        accentColor = KanaTheme.colors.accent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(84.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(KanaTheme.colors.surface)
-                    )
+                            Spacer(modifier = Modifier.width(12.dp))
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                            Switch(
+                                checked = profile.autoEqEnabled,
+                                onCheckedChange = { enabled ->
+                                    updateProfile { it.copy(autoEqEnabled = enabled) }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = activeAccent,
+                                    uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+                                    uncheckedTrackColor = subtleTrackColor
+                                )
+                            )
+                        }
 
-                    // 10 Interactive Vertical Sliders
+                        AnimatedVisibility(
+                            visible = profile.autoEqEnabled,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            Column {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(0.5.dp)
+                                        .background(hairlineColor)
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Kekuatan Koreksi",
+                                        style = KanaTheme.typography.caption.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = KanaTheme.colors.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${profile.autoEqStrength.roundToInt()}%",
+                                        style = KanaTheme.typography.caption.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = activeAccent
+                                    )
+                                }
+                                KanaSlider(
+                                    value = profile.autoEqStrength,
+                                    onValueChange = { v -> updateProfile { it.copy(autoEqStrength = v) } },
+                                    valueRange = 0f..100f,
+                                    enabled = isDspEffectivelyActive,
+                                    touchHeight = 36.dp,
+                                    allowVerticalScroll = true,
+                                    activeTrackColor = activeAccent,
+                                    inactiveTrackColor = subtleTrackColor
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4B. Preset Strip + Save / Reset (long-press custom preset to delete)
+                item {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FREQUENCY_LABELS.forEachIndexed { index, freqLabel ->
-                            val currentGain = bandGains.getOrElse(index) { 0f }
-                            VerticalBandSlider(
-                                frequency = freqLabel,
-                                gainDb = currentGain,
-                                enabled = isEnabled,
-                                onGainChange = { newGain ->
-                                    val updated = bandGains.copyOf()
-                                    updated[index] = newGain
-                                    bandGains = updated
-                                    selectedPreset = "Custom"
+                        allPresets.keys.forEach { presetName ->
+                            val isSelected = profile.selectedPreset == presetName
+                            val isCustomPreset = !BUILTIN_PRESETS.containsKey(presetName)
+                            EqPillChip(
+                                label = presetName,
+                                selected = isSelected,
+                                accentColor = activeAccent,
+                                isGlassEnabled = isGlassEnabled,
+                                isLight = isLight,
+                                onClick = { eqController?.selectPreset(presetName) },
+                                onLongClick = if (isCustomPreset) {
+                                    { presetToDelete = presetName }
+                                } else null
+                            )
+                        }
+                        if (!allPresets.containsKey(profile.selectedPreset)) {
+                            EqPillChip(
+                                label = "Custom",
+                                selected = true,
+                                accentColor = activeAccent,
+                                isGlassEnabled = isGlassEnabled,
+                                isLight = isLight,
+                                onClick = {}
+                            )
+                        }
+                    }
+                }
+
+                // 4C. Unified 10-Band Graphic Equalizer Card (Rule 1 & Rule 2 Compliant)
+                item {
+                    Column(
+                        modifier = cardBaseModifier
+                            .alpha(if (isDspEffectivelyActive) 1f else 0.45f)
+                            .padding(horizontal = 14.dp, vertical = 16.dp)
+                    ) {
+                        // Top Bar inside Card
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "10-Band Graphic EQ",
+                                    style = KanaTheme.typography.titleItem.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = KanaTheme.colors.onBackground
+                                )
+                                Text(
+                                    text = "Double-tap fader untuk reset 0 dB · ±12 dB",
+                                    style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                                    color = KanaTheme.colors.onSurfaceVariant
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CompactActionChip(
+                                    label = "Save",
+                                    accentColor = activeAccent,
+                                    hairlineColor = hairlineColor,
+                                    onClick = { showSavePresetDialog = true }
+                                )
+                                CompactActionChip(
+                                    label = "Flat",
+                                    accentColor = KanaTheme.colors.onSurfaceVariant,
+                                    hairlineColor = hairlineColor,
+                                    onClick = { eqController?.resetFlat() }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Exact Biquad Frequency Response Curve + Live RTA Spectrum Overlay
+                        val autoEqCurveOverlay = if (profile.autoEqEnabled && eqSettings.showTargetOverlay) {
+                            val strengthFactor = profile.autoEqStrength / 100f
+                            if (activeAutoEqModel.parametricBands.isNotEmpty()) {
+                                val sr = telemetry.sampleRateHz.takeIf { it > 0 }?.toDouble() ?: 48_000.0
+                                val coeffs = activeAutoEqModel.parametricBands.map {
+                                    BiquadMath.designForPeq(it.copy(gainDb = it.gainDb * strengthFactor), sr)
                                 }
+                                GRAPHIC_EQ_FREQUENCIES_HZ.map { f ->
+                                    coeffs.sumOf { BiquadMath.magnitudeDb(it, f.toDouble(), sr) }
+                                        .toFloat().coerceIn(-12f, 12f)
+                                }
+                            } else {
+                                activeAutoEqModel.curve10Band.map { it * strengthFactor }
+                            }
+                        } else null
+
+                        GraphicEqCurveCanvas(
+                            bandGains = profile.bandGains,
+                            autoEqOverlay = autoEqCurveOverlay,
+                            spectrumBins = if (isDspEffectivelyActive && telemetry.isDspProcessing) telemetry.spectrumBins else emptyList(),
+                            sampleRateHz = telemetry.sampleRateHz.takeIf { it > 0 } ?: 48_000,
+                            accentColor = activeAccent,
+                            gridColor = hairlineColor,
+                            labelColor = KanaTheme.colors.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(104.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.5.dp)
+                                .background(hairlineColor)
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Full-width 10-Band Vertical Faders (NO horizontalScroll!)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            COMPACT_FREQ_LABELS.forEachIndexed { index, freqLabel ->
+                                val currentGain = profile.bandGains.getOrElse(index) { 0f }
+                                SlimVerticalBandFader(
+                                    frequency = freqLabel,
+                                    gainDb = currentGain,
+                                    enabled = isDspEffectivelyActive,
+                                    accentColor = activeAccent,
+                                    railColor = subtleTrackColor,
+                                    zeroLineColor = KanaTheme.colors.onBackground.copy(alpha = 0.28f),
+                                    onGainChange = { newGain ->
+                                        eqController?.updateGraphicBand(index, newGain)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            EqTabSection.PARAMETRIC -> {
+                val visibleBands = profile.peqBands.take(peqVisibleCount)
+                val safeSelectedIndex = EqScreenSession.selectedPeqBandIndex.coerceIn(0, (visibleBands.size - 1).coerceAtLeast(0))
+                val activeBand = visibleBands.getOrElse(safeSelectedIndex) { visibleBands.first() }
+
+                item {
+                    val chipListState = rememberLazyListState()
+                    LaunchedEffect(safeSelectedIndex) {
+                        chipListState.animateScrollToItem(safeSelectedIndex)
+                    }
+
+                    Column(
+                        modifier = cardBaseModifier
+                            .alpha(if (isDspEffectivelyActive) 1f else 0.45f)
+                            .padding(horizontal = 16.dp, vertical = 16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Parametric EQ · $peqVisibleCount Bands",
+                                    style = KanaTheme.typography.titleItem.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = KanaTheme.colors.onBackground
+                                )
+                                Text(
+                                    text = "Seret titik pada grafik · Double-tap reset 0 dB",
+                                    style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                                    color = KanaTheme.colors.onSurfaceVariant
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CompactActionChip(
+                                    label = "Flat",
+                                    accentColor = activeAccent,
+                                    hairlineColor = hairlineColor,
+                                    onClick = {
+                                        updateProfile { current ->
+                                            current.copy(peqBands = current.peqBands.map { it.copy(gainDb = 0f) })
+                                        }
+                                    }
+                                )
+                                CompactActionChip(
+                                    label = "Reset",
+                                    accentColor = KanaTheme.colors.onSurfaceVariant,
+                                    hairlineColor = hairlineColor,
+                                    onClick = {
+                                        updateProfile { it.copy(peqBands = defaultPeqBands()) }
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Interactive Logarithmic Parametric Curve Canvas (20 Hz - 20 kHz)
+                        InteractiveParametricCanvas(
+                            bands = visibleBands,
+                            selectedIndex = safeSelectedIndex,
+                            enabled = isDspEffectivelyActive,
+                            spectrumBins = if (isDspEffectivelyActive && telemetry.isDspProcessing) telemetry.spectrumBins else emptyList(),
+                            sampleRateHz = telemetry.sampleRateHz.takeIf { it > 0 } ?: 48_000,
+                            accentColor = activeAccent,
+                            gridColor = hairlineColor,
+                            labelColor = KanaTheme.colors.onSurfaceVariant,
+                            onSelectBand = { idx -> EqScreenSession.selectedPeqBandIndex = idx },
+                            onUpdateBand = { idx, newFreq, newGain ->
+                                eqController?.updatePeqBand(idx) {
+                                    it.copy(
+                                        freqHz = newFreq.coerceIn(20f, 20000f),
+                                        gainDb = newGain.coerceIn(-15f, 15f)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(188.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Auto-scrolling Band Selector Strip
+                        LazyRow(
+                            state = chipListState,
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            itemsIndexed(visibleBands, key = { _, band -> band.id }) { idx, band ->
+                                val isSelected = idx == safeSelectedIndex
+                                val freqText = if (band.freqHz >= 1000f) {
+                                    String.format(Locale.US, "%.1fk", band.freqHz / 1000f).replace(".0k", "k")
+                                } else {
+                                    "${band.freqHz.roundToInt()}"
+                                }
+                                val gainPrefix = if (band.gainDb > 0.05f) "+" else ""
+                                val chipLabel = "B${idx + 1} · $freqText · $gainPrefix${String.format(Locale.US, "%.1f", band.gainDb)}"
+                                EqPillChip(
+                                    label = chipLabel,
+                                    selected = isSelected,
+                                    accentColor = activeAccent,
+                                    isGlassEnabled = isGlassEnabled,
+                                    isLight = isLight,
+                                    onClick = { EqScreenSession.selectedPeqBandIndex = idx }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.5.dp)
+                                .background(hairlineColor)
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Filter Type Pills
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PeqFilterType.entries.forEach { type ->
+                                val isSelected = activeBand.type == type
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isSelected) activeAccent.copy(alpha = 0.16f)
+                                            else subtleTrackColor.copy(alpha = 0.45f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isSelected) activeAccent else hairlineColor,
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable(enabled = isDspEffectivelyActive) {
+                                            val idx = EqScreenSession.selectedPeqBandIndex
+                                            eqController?.updatePeqBand(idx) { it.copy(type = type) }
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = type.label,
+                                        style = KanaTheme.typography.caption.copy(
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (isSelected) activeAccent else KanaTheme.colors.onBackground
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Frequency (Log Scale mapped 0..1 -> 20..20000 Hz)
+                        val freqLogNorm = freqToLogNorm(activeBand.freqHz)
+                        SlimSliderRow(
+                            label = "Frequency",
+                            valueText = if (activeBand.freqHz >= 1000f) {
+                                "${String.format(Locale.US, "%.2f", activeBand.freqHz / 1000f)} kHz"
+                            } else {
+                                "${activeBand.freqHz.roundToInt()} Hz"
+                            },
+                            accentColor = activeAccent
+                        ) {
+                            KanaSlider(
+                                value = freqLogNorm,
+                                onValueChange = { norm ->
+                                    val idx = EqScreenSession.selectedPeqBandIndex
+                                    val newFreq = logNormToFreq(norm)
+                                    eqController?.updatePeqBand(idx) { it.copy(freqHz = newFreq) }
+                                },
+                                valueRange = 0f..1f,
+                                enabled = isDspEffectivelyActive,
+                                touchHeight = 36.dp,
+                                allowVerticalScroll = true,
+                                activeTrackColor = activeAccent,
+                                inactiveTrackColor = subtleTrackColor
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        // Gain (-15 .. +15 dB)
+                        SlimSliderRow(
+                            label = "Gain",
+                            valueText = "${if (activeBand.gainDb > 0.05f) "+" else ""}${String.format(Locale.US, "%.1f", activeBand.gainDb)} dB",
+                            accentColor = activeAccent
+                        ) {
+                            KanaCenterSlider(
+                                value = activeBand.gainDb,
+                                onValueChange = { g ->
+                                    val idx = EqScreenSession.selectedPeqBandIndex
+                                    eqController?.updatePeqBand(idx) { it.copy(gainDb = g) }
+                                },
+                                valueRange = -15f..15f,
+                                centerValue = 0f,
+                                enabled = isDspEffectivelyActive,
+                                touchHeight = 36.dp,
+                                activeTrackColor = activeAccent,
+                                inactiveTrackColor = subtleTrackColor
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        // Q-Factor (0.2 .. 10.0)
+                        SlimSliderRow(
+                            label = "Q-Factor (Bandwidth)",
+                            valueText = String.format(Locale.US, "%.2f", activeBand.qFactor),
+                            accentColor = activeAccent
+                        ) {
+                            KanaSlider(
+                                value = activeBand.qFactor,
+                                onValueChange = { q ->
+                                    val idx = EqScreenSession.selectedPeqBandIndex
+                                    eqController?.updatePeqBand(idx) { it.copy(qFactor = q) }
+                                },
+                                valueRange = 0.2f..10f,
+                                enabled = isDspEffectivelyActive,
+                                touchHeight = 36.dp,
+                                allowVerticalScroll = true,
+                                activeTrackColor = activeAccent,
+                                inactiveTrackColor = subtleTrackColor
+                            )
+                        }
+                    }
+                }
+            }
+
+            EqTabSection.FX_STAGE -> {
+                // 4D. Pre-Amp & Limiter Card (Wavelet Limiter + Poweramp Headroom + Live GR)
+                item {
+                    val maxEqPeak = (profile.bandGains.maxOrNull() ?: 0f).coerceAtLeast(0f)
+                    val effectivePeak = maxEqPeak + profile.preAmpDb
+                    val headroomStatus = when {
+                        isDspEffectivelyActive && telemetry.isDspProcessing && telemetry.outputPeakDb > -90f -> {
+                            val grPart = if (profile.limiterEnabled) {
+                                "GR ${String.format(Locale.US, "%.1f", telemetry.limiterGainReductionDb)} dB · "
+                            } else ""
+                            val hrPart = if (telemetry.autoHeadroomAttenuationDb < -0.1f) {
+                                " · HR ${String.format(Locale.US, "%.1f", telemetry.autoHeadroomAttenuationDb)} dB"
+                            } else ""
+                            "${grPart}Peak ${String.format(Locale.US, "%.1f", telemetry.outputPeakDb)} dBFS$hrPart"
+                        }
+                        profile.limiterEnabled || eqSettings.autoHeadroomLimiter -> "Limiter Protected"
+                        effectivePeak > 0.5f -> "Risk Clipping (+${"%.1f".format(effectivePeak)} dB)"
+                        else -> "Headroom Aman"
+                    }
+
+                    Column(
+                        modifier = cardBaseModifier
+                            .alpha(if (isDspEffectivelyActive) 1f else 0.45f)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Pre-Amp & Limiter",
+                                    style = KanaTheme.typography.titleItem.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = KanaTheme.colors.onBackground
+                                )
+                                Text(
+                                    text = headroomStatus,
+                                    style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                                    color = if (effectivePeak > 0.5f && !profile.limiterEnabled && !eqSettings.autoHeadroomLimiter) {
+                                        KanaTheme.colors.error
+                                    } else activeAccent
+                                )
+                            }
+
+                            Switch(
+                                checked = profile.limiterEnabled,
+                                onCheckedChange = { enabled ->
+                                    updateProfile { it.copy(limiterEnabled = enabled) }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = activeAccent,
+                                    uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+                                    uncheckedTrackColor = subtleTrackColor
+                                )
+                            )
+                        }
+
+                        SlimSliderRow(
+                            label = "Pre-Amp Gain",
+                            valueText = "${if (profile.preAmpDb > 0.05f) "+" else ""}${"%.1f".format(profile.preAmpDb)} dB",
+                            accentColor = activeAccent
+                        ) {
+                            KanaCenterSlider(
+                                value = profile.preAmpDb,
+                                onValueChange = { v -> updateProfile { it.copy(preAmpDb = v) } },
+                                valueRange = -12f..6f,
+                                centerValue = 0f,
+                                enabled = isDspEffectivelyActive,
+                                activeTrackColor = activeAccent,
+                                inactiveTrackColor = subtleTrackColor
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = profile.limiterEnabled,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(0.5.dp)
+                                        .background(hairlineColor)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                SlimSliderRow(
+                                    label = "Threshold",
+                                    valueText = "${String.format(Locale.US, "%.1f", profile.limiterThresholdDb)} dB",
+                                    accentColor = activeAccent
+                                ) {
+                                    KanaSlider(
+                                        value = profile.limiterThresholdDb,
+                                        onValueChange = { v -> updateProfile { it.copy(limiterThresholdDb = v) } },
+                                        valueRange = -12f..0f,
+                                        enabled = isDspEffectivelyActive,
+                                        touchHeight = 36.dp,
+                                        allowVerticalScroll = true,
+                                        activeTrackColor = activeAccent,
+                                        inactiveTrackColor = subtleTrackColor
+                                    )
+                                }
+
+                                SlimSliderRow(
+                                    label = "Attack / Release",
+                                    valueText = "${profile.limiterAttackMs.roundToInt()} ms · ${profile.limiterReleaseMs.roundToInt()} ms",
+                                    accentColor = activeAccent
+                                ) {
+                                    KanaSlider(
+                                        value = profile.limiterAttackMs,
+                                        onValueChange = { v ->
+                                            updateProfile {
+                                                it.copy(
+                                                    limiterAttackMs = v,
+                                                    limiterReleaseMs = (v * 6f + 40f).coerceIn(20f, 300f)
+                                                )
+                                            }
+                                        },
+                                        valueRange = 1f..50f,
+                                        enabled = isDspEffectivelyActive,
+                                        touchHeight = 36.dp,
+                                        allowVerticalScroll = true,
+                                        activeTrackColor = activeAccent,
+                                        inactiveTrackColor = subtleTrackColor
+                                    )
+                                }
+
+                                SlimSliderRow(
+                                    label = "Post-Gain",
+                                    valueText = "${if (profile.limiterPostGainDb > 0.05f) "+" else ""}${"%.1f".format(profile.limiterPostGainDb)} dB",
+                                    accentColor = activeAccent
+                                ) {
+                                    KanaCenterSlider(
+                                        value = profile.limiterPostGainDb,
+                                        onValueChange = { v -> updateProfile { it.copy(limiterPostGainDb = v) } },
+                                        valueRange = -6f..6f,
+                                        centerValue = 0f,
+                                        enabled = isDspEffectivelyActive,
+                                        activeTrackColor = activeAccent,
+                                        inactiveTrackColor = subtleTrackColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4E. Bass Tuner & Tone Card (Wavelet Bass Tuner + Poweramp Tone)
+                item {
+                    Column(
+                        modifier = cardBaseModifier
+                            .alpha(if (isDspEffectivelyActive) 1f else 0.45f)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Bass Tuner & Tone",
+                                    style = KanaTheme.typography.titleItem.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = KanaTheme.colors.onBackground
+                                )
+                                Text(
+                                    text = "Karakter sub-bass & treble ala Wavelet + Poweramp",
+                                    style = KanaTheme.typography.caption.copy(fontSize = 11.sp),
+                                    color = KanaTheme.colors.onSurfaceVariant
+                                )
+                            }
+
+                            Switch(
+                                checked = profile.bassTunerEnabled,
+                                onCheckedChange = { enabled ->
+                                    updateProfile { it.copy(bassTunerEnabled = enabled) }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = activeAccent,
+                                    uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+                                    uncheckedTrackColor = subtleTrackColor
+                                )
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = profile.bassTunerEnabled,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    BassTunerMode.entries.forEach { mode ->
+                                        val isSelected = profile.bassTunerMode == mode
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isSelected) activeAccent.copy(alpha = 0.16f)
+                                                    else subtleTrackColor.copy(alpha = 0.45f)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (isSelected) activeAccent else hairlineColor,
+                                                    RoundedCornerShape(10.dp)
+                                                )
+                                                .clickable(enabled = isDspEffectivelyActive) {
+                                                    updateProfile { it.copy(bassTunerMode = mode) }
+                                                }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "Bass: ${mode.label}",
+                                                style = KanaTheme.typography.caption.copy(
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (isSelected) activeAccent else KanaTheme.colors.onBackground
+                                            )
+                                        }
+                                    }
+                                }
+
+                                SlimSliderRow(
+                                    label = "Bass Gain",
+                                    valueText = "${if (profile.bassGainDb > 0.05f) "+" else ""}${String.format(Locale.US, "%.1f", profile.bassGainDb)} dB",
+                                    accentColor = activeAccent
+                                ) {
+                                    KanaCenterSlider(
+                                        value = profile.bassGainDb,
+                                        onValueChange = { v -> updateProfile { it.copy(bassGainDb = v) } },
+                                        valueRange = -6f..12f,
+                                        centerValue = 0f,
+                                        enabled = isDspEffectivelyActive,
+                                        activeTrackColor = activeAccent,
+                                        inactiveTrackColor = subtleTrackColor
+                                    )
+                                }
+
+                                SlimSliderRow(
+                                    label = "Cutoff Frequency",
+                                    valueText = "${profile.bassCutoffHz.roundToInt()} Hz",
+                                    accentColor = activeAccent
+                                ) {
+                                    KanaSlider(
+                                        value = profile.bassCutoffHz,
+                                        onValueChange = { v -> updateProfile { it.copy(bassCutoffHz = v) } },
+                                        valueRange = 40f..180f,
+                                        enabled = isDspEffectivelyActive,
+                                        touchHeight = 36.dp,
+                                        allowVerticalScroll = true,
+                                        activeTrackColor = activeAccent,
+                                        inactiveTrackColor = subtleTrackColor
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.5.dp)
+                                .background(hairlineColor)
+                        )
+
+                        SlimSliderRow(
+                            label = "Treble Tone",
+                            valueText = "${if (profile.trebleToneDb > 0.05f) "+" else ""}${String.format(Locale.US, "%.1f", profile.trebleToneDb)} dB",
+                            accentColor = activeAccent
+                        ) {
+                            KanaCenterSlider(
+                                value = profile.trebleToneDb,
+                                onValueChange = { v -> updateProfile { it.copy(trebleToneDb = v) } },
+                                valueRange = -6f..12f,
+                                centerValue = 0f,
+                                enabled = isDspEffectivelyActive,
+                                activeTrackColor = activeAccent,
+                                inactiveTrackColor = subtleTrackColor
+                            )
+                        }
+                    }
+                }
+
+                // 4F. Spatial, Reverberation & Channel Balance Card
+                item {
+                    Column(
+                        modifier = cardBaseModifier
+                            .alpha(if (isDspEffectivelyActive) 1f else 0.45f)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Spatial, Reverb & Balance",
+                            style = KanaTheme.typography.titleItem.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = KanaTheme.colors.onBackground
+                        )
+
+                        SlimSliderRow(
+                            label = "Virtualizer (Stereo Width)",
+                            valueText = "${profile.virtualizerPct.roundToInt()}%",
+                            accentColor = activeAccent
+                        ) {
+                            KanaSlider(
+                                value = profile.virtualizerPct,
+                                onValueChange = { v -> updateProfile { it.copy(virtualizerPct = v) } },
+                                valueRange = 0f..100f,
+                                enabled = isDspEffectivelyActive,
+                                touchHeight = 36.dp,
+                                allowVerticalScroll = true,
+                                activeTrackColor = activeAccent,
+                                inactiveTrackColor = subtleTrackColor
+                            )
+                        }
+
+                        SlimSliderRow(
+                            label = "Headphone Crossfeed",
+                            valueText = "${profile.crossfeedPct.roundToInt()}%",
+                            accentColor = activeAccent
+                        ) {
+                            KanaSlider(
+                                value = profile.crossfeedPct,
+                                onValueChange = { v -> updateProfile { it.copy(crossfeedPct = v) } },
+                                valueRange = 0f..100f,
+                                enabled = isDspEffectivelyActive,
+                                touchHeight = 36.dp,
+                                allowVerticalScroll = true,
+                                activeTrackColor = activeAccent,
+                                inactiveTrackColor = subtleTrackColor
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.5.dp)
+                                .background(hairlineColor)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Reverberation",
+                                style = KanaTheme.typography.body.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = KanaTheme.colors.onBackground
+                            )
+                            Switch(
+                                checked = profile.reverbEnabled,
+                                onCheckedChange = { enabled ->
+                                    updateProfile { it.copy(reverbEnabled = enabled) }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = activeAccent,
+                                    uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+                                    uncheckedTrackColor = subtleTrackColor
+                                )
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = profile.reverbEnabled,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ReverbRoomPreset.entries.forEach { preset ->
+                                        EqPillChip(
+                                            label = preset.label,
+                                            selected = profile.reverbPreset == preset,
+                                            accentColor = activeAccent,
+                                            isGlassEnabled = isGlassEnabled,
+                                            isLight = isLight,
+                                            onClick = { updateProfile { it.copy(reverbPreset = preset) } }
+                                        )
+                                    }
+                                }
+
+                                SlimSliderRow(
+                                    label = "Reverb Mix",
+                                    valueText = "${profile.reverbMixPct.roundToInt()}%",
+                                    accentColor = activeAccent
+                                ) {
+                                    KanaSlider(
+                                        value = profile.reverbMixPct,
+                                        onValueChange = { v -> updateProfile { it.copy(reverbMixPct = v) } },
+                                        valueRange = 0f..100f,
+                                        enabled = isDspEffectivelyActive,
+                                        touchHeight = 36.dp,
+                                        allowVerticalScroll = true,
+                                        activeTrackColor = activeAccent,
+                                        inactiveTrackColor = subtleTrackColor
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.5.dp)
+                                .background(hairlineColor)
+                        )
+
+                        val balancePct = profile.channelBalance * 100f
+                        val balanceText = when {
+                            abs(balancePct) < 1f -> "Center"
+                            balancePct < 0f -> "L ${abs(balancePct).roundToInt()}%"
+                            else -> "R ${balancePct.roundToInt()}%"
+                        }
+                        SlimSliderRow(
+                            label = "Channel Balance (L / R)",
+                            valueText = balanceText,
+                            accentColor = activeAccent
+                        ) {
+                            KanaCenterSlider(
+                                value = balancePct,
+                                onValueChange = { v ->
+                                    updateProfile { it.copy(channelBalance = (v / 100f).coerceIn(-1f, 1f)) }
+                                },
+                                valueRange = -100f..100f,
+                                centerValue = 0f,
+                                enabled = isDspEffectivelyActive,
+                                activeTrackColor = activeAccent,
+                                inactiveTrackColor = subtleTrackColor
                             )
                         }
                     }
                 }
             }
         }
+    }
 
-        // 5. Sound Enhancement Stage (Bass Boost, Virtualizer & Pre-Amp)
-        item {
+    // AutoEq Headphone Search + Import .txt BottomSheet
+    if (showAutoEqSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var searchQuery by remember { mutableStateOf("") }
+        val filteredModels = remember(searchQuery, allAutoEqModels) {
+            if (searchQuery.isBlank()) allAutoEqModels
+            else allAutoEqModels.filter {
+                it.name.contains(searchQuery, ignoreCase = true) ||
+                    it.category.contains(searchQuery, ignoreCase = true) ||
+                    it.target.contains(searchQuery, ignoreCase = true)
+            }
+        }
+
+        val autoEqImportLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri: Uri? ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            try {
+                val fileName = resolveDisplayName(context, uri) ?: "Imported AutoEq.txt"
+                val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                if (content.isNullOrBlank()) {
+                    Toast.makeText(context, "Berkas AutoEq kosong", Toast.LENGTH_SHORT).show()
+                } else {
+                    val res = eqController?.importAutoEqText(fileName, content)
+                    res?.onSuccess { imported ->
+                        Toast.makeText(context, "Berhasil impor: ${imported.name}", Toast.LENGTH_SHORT).show()
+                        showAutoEqSheet = false
+                    }?.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Format AutoEq tidak dikenali", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Gagal membaca berkas: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = { showAutoEqSheet = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = KanaTheme.colors.surface,
+            contentColor = KanaTheme.colors.onBackground
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (isEnabled) 1.0f else 0.40f)
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp)
             ) {
-                Text(
-                    text = "Panggung Suara (Sound Stage)",
-                    style = KanaTheme.typography.titleItem.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-                    color = KanaTheme.colors.onBackground,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Pilih Profil AutoEq",
+                            style = KanaTheme.typography.titleScreen.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = KanaTheme.colors.onBackground
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Bawaan & Impor .txt (Wavelet / EqualizerAPO)",
+                            style = KanaTheme.typography.caption,
+                            color = KanaTheme.colors.onSurfaceVariant
+                        )
+                    }
+                    CompactActionChip(
+                        label = "+ Impor .txt",
+                        accentColor = activeAccent,
+                        hairlineColor = hairlineColor,
+                        onClick = { autoEqImportLauncher.launch(arrayOf("text/plain", "*/*")) }
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Box(
+                // Clean Search Field
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(KanaTheme.colors.surfaceElevated)
-                        .padding(16.dp)
+                        .border(1.dp, KanaTheme.colors.outline, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        // Bass Boost
-                        SoundEnhancementItem(
-                            title = "Bass Boost (Sub-Woofer)",
-                            valueText = "${bassBoost.roundToInt()}%",
-                            value = bassBoost,
-                            valueRange = 0f..100f,
-                            iconRes = R.drawable.ic_speaker,
-                            onValueChange = { bassBoost = it }
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_search),
+                        contentDescription = null,
+                        tint = KanaTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Cari model (contoh: Moondrop, Sony, HD 600)...",
+                                style = KanaTheme.typography.body,
+                                color = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = KanaTheme.typography.body.copy(color = KanaTheme.colors.onBackground),
+                            cursorBrush = SolidColor(activeAccent),
+                            modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                }
 
-                        Box(
+                Spacer(modifier = Modifier.height(12.dp))
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredModels, key = { it.id }) { model ->
+                        val isSelected = model.id == profile.autoEqModelId
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(1.dp)
-                                .background(KanaTheme.colors.onBackground.copy(alpha = 0.06f))
-                        )
-
-                        // Virtualizer (3D Surround Soundstage)
-                        SoundEnhancementItem(
-                            title = "Surround Virtualizer (Soundstage)",
-                            valueText = "${virtualizer.roundToInt()}%",
-                            value = virtualizer,
-                            valueRange = 0f..100f,
-                            iconRes = R.drawable.ic_radio,
-                            onValueChange = { virtualizer = it }
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(KanaTheme.colors.onBackground.copy(alpha = 0.06f))
-                        )
-
-                        // Pre-Amp Headroom Gain (-6 dB to +6 dB)
-                        SoundEnhancementItem(
-                            title = "Pre-Amp Gain (Headroom Proteksi)",
-                            valueText = "${if (preAmpGain > 0) "+%.1f" else "%.1f"} dB".format(preAmpGain),
-                            value = preAmpGain,
-                            valueRange = -6f..6f,
-                            iconRes = R.drawable.ic_volume_up,
-                            onValueChange = { preAmpGain = it }
-                        )
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isSelected) activeAccent.copy(alpha = 0.14f)
+                                    else KanaTheme.colors.surfaceElevated
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isSelected) activeAccent else KanaTheme.colors.outline,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    eqController?.selectAutoEqModel(model.id)
+                                    eqController?.updateActiveProfile { it.copy(autoEqEnabled = true) }
+                                    showAutoEqSheet = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = model.name,
+                                    style = KanaTheme.typography.titleItem.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = if (isSelected) activeAccent else KanaTheme.colors.onBackground
+                                )
+                                Text(
+                                    text = "${model.category} · ${model.target}",
+                                    style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
+                                    color = KanaTheme.colors.onSurfaceVariant
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (model.isCustomImported) {
+                                    IconButton(
+                                        onClick = { eqController?.deleteCustomAutoEqModel(model.id) },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_delete),
+                                            contentDescription = "Hapus",
+                                            tint = KanaTheme.colors.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_check),
+                                        contentDescription = null,
+                                        tint = activeAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    // Save Custom Preset Dialog
+    if (showSavePresetDialog) {
+        var presetNameInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSavePresetDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = KanaTheme.colors.surfaceElevated,
+            title = {
+                Text(
+                    text = "Simpan Preset Kustom",
+                    style = KanaTheme.typography.titleScreen.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold),
+                    color = KanaTheme.colors.onBackground
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = presetNameInput,
+                    onValueChange = { presetNameInput = it },
+                    singleLine = true,
+                    label = { Text("Nama Preset") },
+                    placeholder = { Text("Misal: IEM Late Night") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = activeAccent,
+                        focusedLabelColor = activeAccent,
+                        cursorColor = activeAccent,
+                        focusedTextColor = KanaTheme.colors.onBackground,
+                        unfocusedTextColor = KanaTheme.colors.onBackground
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (eqController?.saveCustomPreset(presetNameInput) == true) {
+                            showSavePresetDialog = false
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = activeAccent)
+                ) {
+                    Text("Simpan", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePresetDialog = false }) {
+                    Text("Batal", color = KanaTheme.colors.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    // Delete Custom Preset Confirmation Dialog
+    val deletingName = presetToDelete
+    if (deletingName != null) {
+        AlertDialog(
+            onDismissRequest = { presetToDelete = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = KanaTheme.colors.surfaceElevated,
+            title = {
+                Text(
+                    text = "Hapus Preset \"$deletingName\"?",
+                    style = KanaTheme.typography.titleScreen.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    color = KanaTheme.colors.onBackground
+                )
+            },
+            text = {
+                Text(
+                    text = "Preset kustom ini akan dihapus secara permanen.",
+                    style = KanaTheme.typography.body,
+                    color = KanaTheme.colors.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        eqController?.deleteCustomPreset(deletingName)
+                        presetToDelete = null
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.error)
+                ) {
+                    Text("Hapus", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { presetToDelete = null }) {
+                    Text("Batal", color = KanaTheme.colors.onSurfaceVariant)
+                }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+
+@Composable
+private fun EqPillChip(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    isGlassEnabled: Boolean,
+    isLight: Boolean,
+    iconRes: Int? = null,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val chipShape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .clip(chipShape)
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(accentColor)
+                        .then(
+                            if (isGlassEnabled) {
+                                Modifier.border(
+                                    1.dp,
+                                    Color.White.copy(alpha = if (isLight) 0.72f else 0.42f),
+                                    chipShape
+                                )
+                            } else Modifier
+                        )
+                } else {
+                    Modifier
+                        .background(
+                            if (isGlassEnabled) {
+                                if (isLight) Color.White.copy(alpha = 0.56f) else Color(0xFF1A1E2E).copy(alpha = 0.56f)
+                            } else KanaTheme.colors.surfaceElevated
+                        )
+                        .border(
+                            if (isGlassEnabled) Glassmorphism.specularBorder(isLight = isLight, width = 0.8.dp)
+                            else BorderStroke(1.dp, KanaTheme.colors.outline),
+                            chipShape
+                        )
+                }
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = if (selected) Color.White else KanaTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        Text(
+            text = label,
+            style = KanaTheme.typography.caption.copy(
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
+            color = if (selected) Color.White else KanaTheme.colors.onBackground,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun CompactActionChip(
+    label: String,
+    accentColor: Color,
+    hairlineColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .border(1.dp, hairlineColor, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = KanaTheme.typography.caption.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = accentColor
+        )
+    }
+}
+
+@Composable
+private fun SlimSliderRow(
+    label: String,
+    valueText: String,
+    accentColor: Color,
+    sliderContent: @Composable () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = KanaTheme.typography.body.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = KanaTheme.colors.onBackground
+            )
+            Text(
+                text = valueText,
+                style = KanaTheme.typography.caption.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = accentColor
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        sliderContent()
+    }
 }
 
 /**
- * Visual kurva respon frekuensi yang menghubungkan 10 titik band gain dengan kurva lembut.
+ * Exact Biquad Frequency Response Curve Canvas + subtle Live FFT RTA overlay inside the Graphic EQ card.
  */
 @Composable
-private fun EqualizerCurveVisualizer(
-    bandGains: FloatArray,
+private fun GraphicEqCurveCanvas(
+    bandGains: List<Float>,
+    autoEqOverlay: List<Float>?,
+    spectrumBins: List<Float>,
+    sampleRateHz: Int,
     accentColor: Color,
+    gridColor: Color,
+    labelColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val width = size.width
-        val height = size.height
-        val midY = height / 2f
-
-        // Garis batas tengah (0 dB baseline)
-        drawLine(
-            color = Color.White.copy(alpha = 0.12f),
-            start = Offset(0f, midY),
-            end = Offset(width, midY),
-            strokeWidth = 1.dp.toPx()
-        )
-
-        if (bandGains.isEmpty()) return@Canvas
-
-        val stepX = width / (bandGains.size - 1).coerceAtLeast(1)
-        val points = bandGains.mapIndexed { idx, gain ->
-            val clampedGain = gain.coerceIn(-12f, 12f)
-            // -12 dB -> bottom (height), +12 dB -> top (0)
-            val normalizedY = midY - (clampedGain / 12f) * (midY * 0.85f)
-            Offset(idx * stepX, normalizedY)
+    val srD = sampleRateHz.toDouble()
+    val bandCoeffs = remember(bandGains, sampleRateHz) {
+        GRAPHIC_EQ_FREQUENCIES_HZ.mapIndexed { idx, freq ->
+            BiquadMath.design(
+                kind = BiquadKind.PEAKING,
+                freqHz = freq.toDouble(),
+                gainDb = bandGains.getOrElse(idx) { 0f }.toDouble(),
+                qFactor = 1.414,
+                sampleRateHz = srD
+            )
         }
+    }
 
-        // Buat path kurva halus
-        val curvePath = Path().apply {
-            moveTo(points[0].x, points[0].y)
-            for (i in 0 until points.size - 1) {
-                val p0 = points[i]
-                val p1 = points[i + 1]
-                val controlX = (p0.x + p1.x) / 2f
-                cubicTo(controlX, p0.y, controlX, p1.y, p1.x, p1.y)
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val width = size.width
+            val height = size.height
+            val topPad = 8.dp.toPx()
+            val bottomPad = 8.dp.toPx()
+            val usableHeight = (height - topPad - bottomPad).coerceAtLeast(1f)
+            val midY = topPad + usableHeight / 2f
+
+            // Subtle live RTA Spectrum bars behind EQ grid
+            if (spectrumBins.isNotEmpty()) {
+                val n = spectrumBins.size
+                val gap = 2.dp.toPx()
+                val barW = ((width - (n - 1) * gap) / n).coerceAtLeast(2f)
+                for (i in 0 until n) {
+                    val mag = spectrumBins[i].coerceIn(0f, 1f)
+                    val barH = (usableHeight * 0.88f * mag).coerceAtLeast(1.5.dp.toPx())
+                    val left = i * (barW + gap)
+                    drawRoundRect(
+                        color = accentColor.copy(alpha = 0.13f),
+                        topLeft = Offset(left, topPad + usableHeight - barH),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+            }
+
+            val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+            listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { frac ->
+                val y = topPad + usableHeight * frac
+                drawLine(
+                    color = if (frac == 0.5f) gridColor.copy(alpha = 0.9f) else gridColor.copy(alpha = 0.5f),
+                    start = Offset(0f, y),
+                    end = Offset(width, y),
+                    strokeWidth = if (frac == 0.5f) 1.2.dp.toPx() else 0.8.dp.toPx(),
+                    pathEffect = if (frac == 0.5f) null else dash
+                )
+            }
+
+            val colW = width / 10f
+            fun bandCenterX(idx: Int): Float = (idx + 0.5f) * colW
+            val minF = GRAPHIC_EQ_FREQUENCIES_HZ.first()
+            val maxF = GRAPHIC_EQ_FREQUENCIES_HZ.last()
+            val logSpan = ln(maxF / minF)
+
+            // Optional Wavelet AutoEq Overlay Curve
+            if (autoEqOverlay != null && autoEqOverlay.size > 1) {
+                val targetPts = autoEqOverlay.mapIndexed { idx, gain ->
+                    val clamped = gain.coerceIn(-12f, 12f)
+                    val y = midY - (clamped / 12f) * (usableHeight / 2f)
+                    Offset(bandCenterX(idx), y)
+                }
+                val targetPath = Path().apply {
+                    moveTo(0f, targetPts.first().y)
+                    lineTo(targetPts[0].x, targetPts[0].y)
+                    for (i in 0 until targetPts.size - 1) {
+                        val p0 = targetPts[i]
+                        val p1 = targetPts[i + 1]
+                        val cx = (p0.x + p1.x) / 2f
+                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                    }
+                    lineTo(width, targetPts.last().y)
+                }
+                drawPath(
+                    path = targetPath,
+                    color = labelColor.copy(alpha = 0.55f),
+                    style = Stroke(
+                        width = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
+                )
+            }
+
+            // Exact complex biquad summed response curve aligned to fader columns
+            val samples = 72
+            val startX = colW * 0.5f
+            val spanX = (width - colW).coerceAtLeast(1f)
+            val curvePath = Path()
+            for (s in 0..samples) {
+                val x = (s.toFloat() / samples) * width
+                val normBandLog = ((x - startX) / spanX)
+                val freq = minF * exp(normBandLog * logSpan)
+                var db = 0.0
+                for (c in bandCoeffs) {
+                    db += BiquadMath.magnitudeDb(c, freq.toDouble().coerceIn(15.0, srD * 0.48), srD)
+                }
+                val clamped = db.toFloat().coerceIn(-12f, 12f)
+                val y = midY - (clamped / 12f) * (usableHeight / 2f)
+                if (s == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
+            }
+
+            val fillPath = Path().apply {
+                addPath(curvePath)
+                lineTo(width, midY)
+                lineTo(0f, midY)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = 0.24f),
+                        accentColor.copy(alpha = 0.04f),
+                        accentColor.copy(alpha = 0.20f)
+                    ),
+                    startY = topPad,
+                    endY = topPad + usableHeight
+                )
+            )
+
+            drawPath(
+                path = curvePath,
+                color = accentColor,
+                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+
+            bandGains.forEachIndexed { idx, gain ->
+                val cx = bandCenterX(idx)
+                val clamped = gain.coerceIn(-12f, 12f)
+                val cy = midY - (clamped / 12f) * (usableHeight / 2f)
+                val active = abs(gain) > 0.1f
+                drawCircle(
+                    color = accentColor,
+                    radius = if (active) 3.4.dp.toPx() else 2.2.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+                if (active) {
+                    drawCircle(
+                        color = Color.White,
+                        radius = 1.4.dp.toPx(),
+                        center = Offset(cx, cy)
+                    )
+                }
             }
         }
 
-        // Isi gradien di bawah kurva
-        val fillPath = Path().apply {
-            addPath(curvePath)
-            lineTo(width, height)
-            lineTo(0f, height)
-            close()
-        }
-
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(accentColor.copy(alpha = 0.28f), Color.Transparent),
-                startY = 0f,
-                endY = height
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "+12",
+                style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+                color = labelColor.copy(alpha = 0.65f)
             )
-        )
-
-        // Gambar garis kurva utama
-        drawPath(
-            path = curvePath,
-            color = accentColor,
-            style = Stroke(width = 2.dp.toPx())
-        )
-
-        // Gambar titik-titik kontrol band
-        points.forEach { pt ->
-            drawCircle(
-                color = accentColor,
-                radius = 3.dp.toPx(),
-                center = pt
+            Text(
+                text = "0 dB",
+                style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+                color = labelColor.copy(alpha = 0.75f)
             )
-            drawCircle(
-                color = Color.White,
-                radius = 1.5.dp.toPx(),
-                center = pt
+            Text(
+                text = "-12",
+                style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+                color = labelColor.copy(alpha = 0.65f)
             )
         }
     }
 }
 
 /**
- * Slider band frekuensi vertikal interaktif yang responsif terhadap sentuhan/drag.
+ * Full-width proportional vertical band fader with bidirectional fill from 0 dB center,
+ * exact rail-padded touch mapping, haptic snap at 0 dB, and double-tap reset.
  */
 @Composable
-private fun VerticalBandSlider(
+private fun SlimVerticalBandFader(
     frequency: String,
     gainDb: Float,
     enabled: Boolean,
+    accentColor: Color,
+    railColor: Color,
+    zeroLineColor: Color,
     onGainChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var componentHeightPx by remember { mutableFloatStateOf(180f) }
+    val haptic = LocalHapticFeedback.current
+    val touchSlop = LocalViewConfiguration.current.touchSlop
+    var trackHeightPx by remember { mutableFloatStateOf(300f) }
+    var lastTapTimeMs by remember { mutableLongStateOf(0L) }
+
+    val currentGain by rememberUpdatedState(gainDb)
+    val currentOnGainChange by rememberUpdatedState(onGainChange)
 
     Column(
-        modifier = modifier.width(36.dp),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Pill nilai dB
-        val gainInt = gainDb.roundToInt()
-        val textDb = if (gainInt > 0) "+$gainInt" else "$gainInt"
+        val rounded = (gainDb * 2f).roundToInt() / 2f
+        val textDb = when {
+            abs(rounded) < 0.05f -> "0"
+            rounded > 0f -> if (rounded % 1f == 0f) "+${rounded.toInt()}" else "+$rounded"
+            else -> if (rounded % 1f == 0f) "${rounded.toInt()}" else "$rounded"
+        }
+
         Text(
             text = textDb,
             style = KanaTheme.typography.caption.copy(
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 9.5.sp,
+                fontWeight = if (abs(rounded) > 0.05f) FontWeight.Bold else FontWeight.Medium,
+                fontFeatureSettings = "tnum"
             ),
-            color = if (gainInt != 0) KanaTheme.colors.accent else KanaTheme.colors.onSurfaceVariant
+            color = if (abs(rounded) > 0.05f) accentColor else KanaTheme.colors.onSurfaceVariant,
+            maxLines = 1
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // Track Slider Vertikal Kustom
         Box(
             modifier = Modifier
-                .width(22.dp)
-                .height(130.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(KanaTheme.colors.surface)
-                .onSizeChanged { componentHeightPx = it.height.toFloat() }
+                .fillMaxWidth()
+                .height(140.dp)
+                .onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
-                    detectTapGestures { offset ->
-                        val ratio = 1f - (offset.y / componentHeightPx).coerceIn(0f, 1f)
-                        val newGain = (ratio * 24f) - 12f // -12 to +12
-                        onGainChange(newGain.coerceIn(-12f, 12f))
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val pad = 7.dp.toPx()
+                        val usableH = (trackHeightPx - pad * 2f).coerceAtLeast(1f)
+                        val startPos = down.position
+                        var moved = false
+                        var wasNearZero = abs(currentGain) < 0.5f
+
+                        fun gainFromY(y: Float): Float {
+                            val clampedY = (y - pad).coerceIn(0f, usableH)
+                            val ratio = 1f - (clampedY / usableH)
+                            return (ratio * 24f - 12f).coerceIn(-12f, 12f)
+                        }
+
+                        val pointerId = down.id
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (change.changedToUp()) {
+                                change.consume()
+                                if (!moved) {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastTapTimeMs < 300L) {
+                                        lastTapTimeMs = 0L
+                                        currentOnGainChange(0f)
+                                    } else {
+                                        lastTapTimeMs = now
+                                        val raw = gainFromY(change.position.y)
+                                        currentOnGainChange(if (abs(raw) < 0.6f) 0f else raw)
+                                    }
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                break
+                            }
+                            if (change.positionChange() != Offset.Zero) {
+                                change.consume()
+                                if (!moved && (change.position - startPos).getDistance() > touchSlop * 0.35f) {
+                                    moved = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                if (moved) {
+                                    val raw = gainFromY(change.position.y)
+                                    val nearZero = abs(raw) < 0.5f
+                                    if (nearZero && !wasNearZero) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    wasNearZero = nearZero
+                                    currentOnGainChange(if (nearZero) 0f else raw)
+                                }
+                            }
+                        }
                     }
                 }
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        val ratio = 1f - (change.position.y / componentHeightPx).coerceIn(0f, 1f)
-                        val newGain = (ratio * 24f) - 12f
-                        onGainChange(newGain.coerceIn(-12f, 12f))
-                    }
-                },
-            contentAlignment = Alignment.Center
         ) {
-            // Garis tengah 0 dB
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(Color.White.copy(alpha = 0.14f))
-            )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val pad = 7.dp.toPx()
+                val usableH = (size.height - pad * 2f).coerceAtLeast(1f)
+                val midY = pad + usableH / 2f
+                val railW = 3.5.dp.toPx()
 
-            // Posisi jempol slider vertikal
-            // gain: +12 -> ratio = 1.0 (top), -12 -> ratio = 0.0 (bottom)
-            val thumbRatio = ((gainDb + 12f) / 24f).coerceIn(0f, 1f)
+                // Base slim vertical rail
+                drawLine(
+                    color = railColor,
+                    start = Offset(cx, pad),
+                    end = Offset(cx, pad + usableH),
+                    strokeWidth = railW,
+                    cap = StrokeCap.Round
+                )
 
-            // Fill bar indikator warna
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .background(KanaTheme.colors.accent.copy(alpha = 0.20f))
-            )
+                // Center 0 dB tick
+                drawLine(
+                    color = zeroLineColor,
+                    start = Offset(cx - 6.dp.toPx(), midY),
+                    end = Offset(cx + 6.dp.toPx(), midY),
+                    strokeWidth = 1.2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
 
-            // Knob jempol
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxHeight(fraction = thumbRatio.coerceAtLeast(0.01f))
-                    .width(4.dp)
-                    .background(KanaTheme.colors.accent)
-            )
+                val thumbY = midY - (gainDb.coerceIn(-12f, 12f) / 12f) * (usableH / 2f)
 
-            // Knob bundar
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = (130 * thumbRatio - 9).coerceIn(0f, 112f).dp)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(KanaTheme.colors.accent)
-                    .border(2.dp, Color.White, CircleShape)
-            )
+                // Bidirectional fill starting from 0 dB center line
+                if (abs(thumbY - midY) > 1f) {
+                    drawLine(
+                        color = accentColor,
+                        start = Offset(cx, midY),
+                        end = Offset(cx, thumbY),
+                        strokeWidth = railW,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // Clean slim thumb dot
+                val thumbRadius = 6.dp.toPx()
+                drawCircle(
+                    color = Color.White,
+                    radius = thumbRadius + 1.5.dp.toPx(),
+                    center = Offset(cx, thumbY)
+                )
+                drawCircle(
+                    color = accentColor,
+                    radius = thumbRadius,
+                    center = Offset(cx, thumbY)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Label Frekuensi
         Text(
             text = frequency,
             style = KanaTheme.typography.caption.copy(
                 fontSize = 10.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                fontFeatureSettings = "tnum"
             ),
             color = KanaTheme.colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -616,63 +2224,368 @@ private fun VerticalBandSlider(
 }
 
 /**
- * Item pengatur efek suara (Bass Boost, Virtualizer, Pre-Amp).
+ * Interactive Logarithmic Parametric EQ Curve Canvas (20 Hz - 20 kHz, ±15 dB).
+ * Uses exact shared coordinate padding between rendering and touch hit-testing,
+ * consumes pointer events immediately to prevent LazyColumn scroll interference,
+ * and reads live state via rememberUpdatedState so drags never cancel mid-gesture.
  */
 @Composable
-private fun SoundEnhancementItem(
-    title: String,
-    valueText: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    iconRes: Int,
-    onValueChange: (Float) -> Unit
+private fun InteractiveParametricCanvas(
+    bands: List<PeqBand>,
+    selectedIndex: Int,
+    enabled: Boolean,
+    spectrumBins: List<Float>,
+    sampleRateHz: Int,
+    accentColor: Color,
+    gridColor: Color,
+    labelColor: Color,
+    onSelectBand: (Int) -> Unit,
+    onUpdateBand: (Int, Float, Float) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    val haptic = LocalHapticFeedback.current
+    val touchSlop = LocalViewConfiguration.current.touchSlop
+    val textMeasurer = rememberTextMeasurer()
+
+    var canvasWidthPx by remember { mutableFloatStateOf(800f) }
+    var canvasHeightPx by remember { mutableFloatStateOf(400f) }
+    var lastTapTimeMs by remember { mutableLongStateOf(0L) }
+    var lastTapBandIdx by remember { mutableIntStateOf(-1) }
+
+    val currentBands by rememberUpdatedState(bands)
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOnSelectBand by rememberUpdatedState(onSelectBand)
+    val currentOnUpdateBand by rememberUpdatedState(onUpdateBand)
+
+    val srD = sampleRateHz.toDouble()
+    val peqCoeffs: List<BiquadCoefficients> = remember(bands, sampleRateHz) {
+        bands.map { BiquadMath.designForPeq(it, srD) }
+    }
+
+    val activeBand = bands.getOrNull(selectedIndex)
+    val activeFreqText = activeBand?.let { b ->
+        if (b.freqHz >= 1000f) "${String.format(Locale.US, "%.2f", b.freqHz / 1000f)} kHz"
+        else "${b.freqHz.roundToInt()} Hz"
+    } ?: ""
+    val activeGainText = activeBand?.let { b ->
+        "${if (b.gainDb > 0.05f) "+" else ""}${String.format(Locale.US, "%.1f", b.gainDb)} dB"
+    } ?: ""
+
+    Box(modifier = modifier) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged {
+                    canvasWidthPx = it.width.toFloat().coerceAtLeast(1f)
+                    canvasHeightPx = it.height.toFloat().coerceAtLeast(1f)
+                }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    awaitEachGesture {
+                        val list = currentBands
+                        if (list.isEmpty()) return@awaitEachGesture
+
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+
+                        val padH = 14.dp.toPx()
+                        val padTop = 26.dp.toPx()
+                        val padBottom = 24.dp.toPx()
+                        val usableW = (canvasWidthPx - padH * 2f).coerceAtLeast(1f)
+                        val usableH = (canvasHeightPx - padTop - padBottom).coerceAtLeast(1f)
+                        val midY = padTop + usableH / 2f
+
+                        fun bandCenter(band: PeqBand): Offset {
+                            val bx = padH + freqToLogNorm(band.freqHz) * usableW
+                            val by = midY - (band.gainDb.coerceIn(-15f, 15f) / 15f) * (usableH / 2f)
+                            return Offset(bx, by)
+                        }
+
+                        val curIdx = currentSelectedIndex.coerceIn(0, list.lastIndex)
+                        val stickyRadiusSq = (24.dp.toPx()).let { it * it }
+                        val curDistSq = (down.position - bandCenter(list[curIdx])).let { it.x * it.x + it.y * it.y }
+
+                        val targetIdx = if (curDistSq <= stickyRadiusSq) {
+                            curIdx
+                        } else {
+                            var nearest = curIdx
+                            var bestDistSq = Float.MAX_VALUE
+                            list.forEachIndexed { idx, band ->
+                                val d = down.position - bandCenter(band)
+                                val distSq = d.x * d.x + d.y * d.y
+                                if (distSq < bestDistSq) {
+                                    bestDistSq = distSq
+                                    nearest = idx
+                                }
+                            }
+                            nearest
+                        }
+
+                        currentOnSelectBand(targetIdx)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                        val startPos = down.position
+                        var moved = false
+                        var wasNearZero = abs(list[targetIdx].gainDb) < 0.45f
+
+                        fun applyPos(pos: Offset) {
+                            val normX = ((pos.x - padH) / usableW).coerceIn(0f, 1f)
+                            val newFreq = logNormToFreq(normX)
+                            val normY = ((midY - pos.y) / (usableH / 2f)).coerceIn(-1f, 1f)
+                            val rawGain = normY * 15f
+                            val nearZero = abs(rawGain) < 0.45f
+                            if (nearZero && !wasNearZero) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            wasNearZero = nearZero
+                            currentOnUpdateBand(targetIdx, newFreq, if (nearZero) 0f else rawGain)
+                        }
+
+                        val pointerId = down.id
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (change.changedToUp()) {
+                                change.consume()
+                                if (!moved) {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastTapTimeMs < 300L && lastTapBandIdx == targetIdx) {
+                                        lastTapTimeMs = 0L
+                                        val bandFreq = currentBands.getOrNull(targetIdx)?.freqHz ?: 1000f
+                                        currentOnUpdateBand(targetIdx, bandFreq, 0f)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    } else {
+                                        lastTapTimeMs = now
+                                        lastTapBandIdx = targetIdx
+                                    }
+                                }
+                                break
+                            }
+                            if (change.positionChange() != Offset.Zero) {
+                                change.consume()
+                                if (!moved && (change.position - startPos).getDistance() > touchSlop * 0.35f) {
+                                    moved = true
+                                }
+                                if (moved) {
+                                    applyPos(change.position)
+                                }
+                            }
+                        }
+                    }
+                }
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = null,
-                    tint = KanaTheme.colors.accent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = title,
-                    style = KanaTheme.typography.body.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp
-                    ),
-                    color = KanaTheme.colors.onBackground
+            val w = size.width
+            val h = size.height
+            val padH = 14.dp.toPx()
+            val padTop = 26.dp.toPx()
+            val padBottom = 24.dp.toPx()
+            val usableW = (w - padH * 2f).coerceAtLeast(1f)
+            val usableH = (h - padTop - padBottom).coerceAtLeast(1f)
+            val midY = padTop + usableH / 2f
+
+            // Subtle live RTA Spectrum bars behind PEQ grid
+            if (spectrumBins.isNotEmpty()) {
+                val n = spectrumBins.size
+                val gap = 2.dp.toPx()
+                val barW = ((usableW - (n - 1) * gap) / n).coerceAtLeast(2f)
+                for (i in 0 until n) {
+                    val mag = spectrumBins[i].coerceIn(0f, 1f)
+                    val barH = (usableH * 0.85f * mag).coerceAtLeast(1.5.dp.toPx())
+                    val left = padH + i * (barW + gap)
+                    drawRoundRect(
+                        color = accentColor.copy(alpha = 0.12f),
+                        topLeft = Offset(left, padTop + usableH - barH),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+            }
+
+            val dash = PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
+            listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { frac ->
+                val y = padTop + usableH * frac
+                drawLine(
+                    color = if (frac == 0.5f) gridColor.copy(alpha = 0.9f) else gridColor.copy(alpha = 0.48f),
+                    start = Offset(padH, y),
+                    end = Offset(padH + usableW, y),
+                    strokeWidth = if (frac == 0.5f) 1.2.dp.toPx() else 0.8.dp.toPx(),
+                    pathEffect = if (frac == 0.5f) null else dash
                 )
             }
 
-            Text(
-                text = valueText,
-                style = KanaTheme.typography.caption.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                ),
-                color = KanaTheme.colors.accent
+            listOf(50f, 100f, 250f, 500f, 1000f, 2000f, 5000f, 10000f).forEach { f ->
+                val x = padH + freqToLogNorm(f) * usableW
+                drawLine(
+                    color = gridColor.copy(alpha = 0.38f),
+                    start = Offset(x, padTop),
+                    end = Offset(x, padTop + usableH),
+                    strokeWidth = 0.7.dp.toPx(),
+                    pathEffect = dash
+                )
+            }
+
+            // Exact complex biquad summed response curve
+            val sampleCount = 88
+            val curvePath = Path()
+            for (s in 0..sampleCount) {
+                val normX = s.toFloat() / sampleCount
+                val freq = logNormToFreq(normX)
+                var totalDb = 0.0
+                for (c in peqCoeffs) {
+                    totalDb += BiquadMath.magnitudeDb(c, freq.toDouble(), srD)
+                }
+                val clampedDb = totalDb.toFloat().coerceIn(-15f, 15f)
+                val x = padH + normX * usableW
+                val y = midY - (clampedDb / 15f) * (usableH / 2f)
+                if (s == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
+            }
+
+            val fillPath = Path().apply {
+                addPath(curvePath)
+                lineTo(padH + usableW, midY)
+                lineTo(padH, midY)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = 0.25f),
+                        accentColor.copy(alpha = 0.04f),
+                        accentColor.copy(alpha = 0.20f)
+                    ),
+                    startY = padTop,
+                    endY = padTop + usableH
+                )
             )
+
+            drawPath(
+                path = curvePath,
+                color = accentColor,
+                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+
+            bands.forEachIndexed { idx, band ->
+                val bx = padH + freqToLogNorm(band.freqHz) * usableW
+                val by = midY - (band.gainDb.coerceIn(-15f, 15f) / 15f) * (usableH / 2f)
+                val isSelected = idx == selectedIndex
+                if (isSelected) {
+                    drawCircle(
+                        color = accentColor.copy(alpha = 0.22f),
+                        radius = 15.dp.toPx(),
+                        center = Offset(bx, by)
+                    )
+                }
+                drawCircle(
+                    color = Color.White,
+                    radius = if (isSelected) 9.5.dp.toPx() else 6.5.dp.toPx(),
+                    center = Offset(bx, by)
+                )
+                drawCircle(
+                    color = if (isSelected) accentColor else accentColor.copy(alpha = 0.82f),
+                    radius = if (isSelected) 8.dp.toPx() else 5.2.dp.toPx(),
+                    center = Offset(bx, by)
+                )
+
+                val numText = "${idx + 1}"
+                val measured = textMeasurer.measure(
+                    text = numText,
+                    style = TextStyle(
+                        fontSize = if (isSelected) 9.sp else 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                )
+                drawText(
+                    textLayoutResult = measured,
+                    topLeft = Offset(
+                        bx - measured.size.width / 2f,
+                        by - measured.size.height / 2f
+                    )
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "+15 dB",
+                style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+                color = labelColor.copy(alpha = 0.65f)
+            )
+            if (activeBand != null) {
+                Text(
+                    text = "B${selectedIndex + 1} · $activeFreqText · $activeGainText · Q ${String.format(Locale.US, "%.2f", activeBand.qFactor)}",
+                    style = KanaTheme.typography.caption.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = accentColor
+                )
+            }
+        }
 
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = KanaTheme.colors.accent,
-                activeTrackColor = KanaTheme.colors.accent,
-                inactiveTrackColor = KanaTheme.colors.surface
-            ),
-            modifier = Modifier.fillMaxWidth()
+        Text(
+            text = "0",
+            style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+            color = labelColor.copy(alpha = 0.7f),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 2.dp, bottom = 2.dp)
         )
+        Text(
+            text = "-15",
+            style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+            color = labelColor.copy(alpha = 0.65f),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 2.dp, bottom = 24.dp)
+        )
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            listOf("20", "100", "500", "1k", "5k", "20k").forEach { tick ->
+                Text(
+                    text = tick,
+                    style = KanaTheme.typography.caption.copy(fontSize = 9.5.sp, fontFeatureSettings = "tnum"),
+                    color = labelColor.copy(alpha = 0.72f)
+                )
+            }
+        }
+    }
+}
+
+private fun freqToLogNorm(freqHz: Float): Float {
+    val minLog = ln(20f)
+    val maxLog = ln(20000f)
+    return ((ln(freqHz.coerceIn(20f, 20000f)) - minLog) / (maxLog - minLog)).coerceIn(0f, 1f)
+}
+
+private fun logNormToFreq(norm: Float): Float {
+    val minLog = ln(20f)
+    val maxLog = ln(20000f)
+    return exp(minLog + norm.coerceIn(0f, 1f) * (maxLog - minLog)).coerceIn(20f, 20000f)
+}
+
+private fun resolveDisplayName(context: android.content.Context, uri: Uri): String? {
+    return try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        } ?: uri.lastPathSegment
+    } catch (_: Exception) {
+        uri.lastPathSegment
     }
 }

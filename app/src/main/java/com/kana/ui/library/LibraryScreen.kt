@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,11 +105,14 @@ import com.kana.library.ThumbnailLoader
 import com.kana.ui.components.CoverArt
 import com.kana.ui.components.MainNavTab
 import com.kana.ui.components.SongRowItem
+import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
 import com.kana.util.TimeFormat
 import com.kana.settings.AppearanceMode
 import com.kana.settings.AppLanguage
 import com.kana.settings.AccentPreset
+import com.kana.audio.dsp.EqController
+import com.kana.settings.EqDspSettings
 import com.kana.settings.MiniPlayerStyle
 import com.kana.settings.NowPlayingCoverStyle
 import com.kana.settings.CornerStyle
@@ -199,6 +203,10 @@ fun LibraryScreen(
     onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
     replayGainPreventClipping: Boolean = true,
     onTogglePreventClipping: (Boolean) -> Unit = {},
+    eqSettings: EqDspSettings = EqDspSettings(),
+    onUpdateEqSettings: ((EqDspSettings) -> EqDspSettings) -> Unit = {},
+    onResetEqSettings: () -> Unit = {},
+    eqController: EqController? = null,
     outputState: com.kana.audio.OutputState? = null,
     onOpenOutputSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -264,7 +272,9 @@ fun LibraryScreen(
                         PullToRefreshDefaults.Indicator(
                             state = pullRefreshState,
                             isRefreshing = isRefreshing,
-                            containerColor = KanaTheme.colors.surfaceElevated,
+                            containerColor = if (isGlassEnabled) {
+                                if (isLight) Color(0xFFF2F5FB) else Color(0xFF1A1E2E)
+                            } else KanaTheme.colors.surfaceElevated,
                             color = KanaTheme.colors.accent,
                             modifier = Modifier.align(Alignment.TopCenter)
                         )
@@ -312,6 +322,7 @@ fun LibraryScreen(
                                     currentPlayingUri = currentPlayingUri,
                                     thumbnailLoader = thumbnailLoader,
                                     currentLanguage = currentLanguage,
+                                    isGlassEnabled = isGlassEnabled,
                                     onSongClick = { s ->
                                         val idx = songs.indexOf(s).coerceAtLeast(0)
                                         playSongs(songs, idx)
@@ -370,6 +381,7 @@ fun LibraryScreen(
                                                 activePlaylistId = activePlaylistId,
                                                 lastPlayedPlaylistId = lastPlayedPlaylistId,
                                                 genreSummaries = genreSummaries,
+                                                isGlassEnabled = isGlassEnabled,
                                                 onSongClick = { s ->
                                                     val idx = songs.indexOf(s).coerceAtLeast(0)
                                                     playSongs(songs, idx)
@@ -395,6 +407,7 @@ fun LibraryScreen(
                                             thumbnailLoader = thumbnailLoader,
                                             activePlaylistId = activePlaylistId,
                                             lastPlayedPlaylistId = lastPlayedPlaylistId,
+                                            isGlassEnabled = isGlassEnabled,
                                             onBackClick = { onSubViewChange(LibrarySubView.Root) },
                                             onPlaylistClick = { onSubViewChange(LibrarySubView.PlaylistDetail(it)) },
                                             onCreatePlaylist = onCreatePlaylist,
@@ -413,6 +426,7 @@ fun LibraryScreen(
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
                                             activePlaylistId = activePlaylistId,
+                                            isGlassEnabled = isGlassEnabled,
                                             onBackClick = { onSubViewChange(LibrarySubView.Playlists) },
                                             onSongClick = { s ->
                                                 val idx = plSongs.indexOf(s).coerceAtLeast(0)
@@ -434,6 +448,7 @@ fun LibraryScreen(
                                         ArtistsListView(
                                             songs = songs,
                                             albums = albums,
+                                            isGlassEnabled = isGlassEnabled,
                                             onBackClick = { onSubViewChange(LibrarySubView.Root) },
                                             onArtistClick = { onSubViewChange(LibrarySubView.ArtistDetail(it)) }
                                         )
@@ -448,6 +463,7 @@ fun LibraryScreen(
                                             albums = albums.filter { it.artist == sub.artistName },
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
+                                            isGlassEnabled = isGlassEnabled,
                                             onBackClick = { onSubViewChange(LibrarySubView.Artists) },
                                             onSongClick = { s ->
                                                 val idx = artistSongs.indexOf(s).coerceAtLeast(0)
@@ -460,7 +476,11 @@ fun LibraryScreen(
                                     }
                                     LibrarySubView.Albums -> {
                                         Column(modifier = Modifier.fillMaxSize()) {
-                                            SubViewHeader(title = stringResource(id = R.string.albums), onBackClick = { onSubViewChange(LibrarySubView.Root) })
+                                            SubViewHeader(
+                                                title = stringResource(id = R.string.albums),
+                                                onBackClick = { onSubViewChange(LibrarySubView.Root) },
+                                                isGlassEnabled = isGlassEnabled
+                                            )
                                             AlbumsView(albums = albums, thumbnailLoader = thumbnailLoader, onAlbumClick = onAlbumClick)
                                         }
                                     }
@@ -468,6 +488,7 @@ fun LibraryScreen(
                                         GenresListView(
                                             genreSummaries = genreSummaries,
                                             thumbnailLoader = thumbnailLoader,
+                                            isGlassEnabled = isGlassEnabled,
                                             onBackClick = { onSubViewChange(LibrarySubView.Root) },
                                             onGenreClick = { onSubViewChange(LibrarySubView.GenreDetail(it)) }
                                         )
@@ -496,6 +517,7 @@ fun LibraryScreen(
                                             artists = genreArtists,
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
+                                            isGlassEnabled = isGlassEnabled,
                                             onBackClick = { onSubViewChange(LibrarySubView.Genres) },
                                             onSongClick = { s ->
                                                 val idx = genreSongs.indexOf(s).coerceAtLeast(0)
@@ -518,6 +540,7 @@ fun LibraryScreen(
                                     LibrarySubView.Folders -> {
                                         FoldersListView(
                                             songs = songs,
+                                            isGlassEnabled = isGlassEnabled,
                                             onBackClick = { onSubViewChange(LibrarySubView.Root) },
                                             onFolderClick = { onSubViewChange(LibrarySubView.FolderDetail(it)) }
                                         )
@@ -531,6 +554,7 @@ fun LibraryScreen(
                                             songs = folderSongs,
                                             currentPlayingUri = currentPlayingUri,
                                             thumbnailLoader = thumbnailLoader,
+                                            isGlassEnabled = isGlassEnabled,
                                             onBackClick = { onSubViewChange(LibrarySubView.Folders) },
                                             onSongClick = { s ->
                                                 val idx = folderSongs.indexOf(s).coerceAtLeast(0)
@@ -555,6 +579,7 @@ fun LibraryScreen(
                                 albums = albums,
                                 currentPlayingUri = currentPlayingUri,
                                 thumbnailLoader = thumbnailLoader,
+                                isGlassEnabled = isGlassEnabled,
                                 onSongClick = { s ->
                                     val idx = songs.indexOf(s).coerceAtLeast(0)
                                     playSongs(songs, idx)
@@ -565,7 +590,14 @@ fun LibraryScreen(
                             )
                         }
                         MainNavTab.EQUALIZER -> {
-                            EqualizerScreen()
+                            EqualizerScreen(
+                                isGlassEnabled = isGlassEnabled,
+                                songAccent = songAccent,
+                                eqSettings = eqSettings,
+                                eqController = eqController,
+                                outputState = outputState,
+                                onOpenOutputSheet = onOpenOutputSheet
+                            )
                         }
                         MainNavTab.SETTINGS -> {
                             SettingsView(
@@ -608,6 +640,10 @@ fun LibraryScreen(
                                 onChangeReplayGainPreAmpDb = onChangeReplayGainPreAmpDb,
                                 replayGainPreventClipping = replayGainPreventClipping,
                                 onTogglePreventClipping = onTogglePreventClipping,
+                                eqSettings = eqSettings,
+                                onUpdateEqSettings = onUpdateEqSettings,
+                                onResetEqSettings = onResetEqSettings,
+                                eqController = eqController,
                                 outputState = outputState,
                                 onOpenOutputSheet = onOpenOutputSheet
                             )
@@ -632,6 +668,7 @@ private fun LibraryHomeView(
     activePlaylistId: String? = null,
     lastPlayedPlaylistId: String? = null,
     genreSummaries: List<GenreSummary> = emptyList(),
+    isGlassEnabled: Boolean = false,
     onSongClick: (Song) -> Unit,
     onRecentlyPlayedClick: (Song) -> Unit = onSongClick,
     onMostPlayedClick: (Song) -> Unit = onSongClick,
@@ -663,6 +700,8 @@ private fun LibraryHomeView(
         }
     }
 
+    val isLight = KanaTheme.colors.isLight
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
@@ -687,54 +726,75 @@ private fun LibraryHomeView(
 
         // 2. Category Rows: Playlists, Artists, Albums, Genres, Folders
         item {
+            val groupShape = RoundedCornerShape(20.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
+                    .then(
+                        if (isGlassEnabled) {
+                            Modifier
+                                .border(Glassmorphism.specularBorder(isLight), groupShape)
+                                .clip(groupShape)
+                                .background(Glassmorphism.cardFillBrush(isLight))
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 LibraryCategoryRow(
                     iconRes = R.drawable.ic_playlist,
                     title = stringResource(id = R.string.playlists),
                     badgeCount = customPlaylists.size,
                     subtitle = playlistSubtitle,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = { onOpenSubView(LibrarySubView.Playlists) }
                 )
                 LibraryCategoryRow(
                     iconRes = R.drawable.ic_person,
                     title = stringResource(id = R.string.artists),
                     badgeCount = songs.map { it.artist }.distinct().size,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = { onOpenSubView(LibrarySubView.Artists) }
                 )
                 LibraryCategoryRow(
                     iconRes = R.drawable.ic_album,
                     title = stringResource(id = R.string.albums),
                     badgeCount = albums.size,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = { onOpenSubView(LibrarySubView.Albums) }
                 )
                 LibraryCategoryRow(
                     iconRes = R.drawable.ic_genre,
                     title = stringResource(id = R.string.genres),
                     badgeCount = genreBadgeCount,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = { onOpenSubView(LibrarySubView.Genres) }
                 )
                 LibraryCategoryRow(
                     iconRes = R.drawable.ic_folder,
                     title = stringResource(id = R.string.folders),
                     badgeCount = songs.map { it.folder }.distinct().size,
+                    isGlassEnabled = isGlassEnabled,
+                    showBottomDivider = !isGlassEnabled,
                     onClick = { onOpenSubView(LibrarySubView.Folders) }
                 )
             }
         }
 
-        // Divider
+        // Divider / Spacer
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .height(0.5.dp)
-                    .background(KanaTheme.colors.outline)
-            )
+            if (isGlassEnabled) {
+                Spacer(modifier = Modifier.height(14.dp))
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .height(0.5.dp)
+                        .background(KanaTheme.colors.outline)
+                )
+            }
         }
 
         // 2.5 Quick Access: Currently Playing / Last Played Playlist
@@ -745,6 +805,7 @@ private fun LibraryHomeView(
                     isActive = activeOrLastPlayedPl.id == activePlaylistId,
                     songs = songs,
                     thumbnailLoader = thumbnailLoader,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = { onOpenSubView(LibrarySubView.PlaylistDetail(activeOrLastPlayedPl)) }
                 )
             }
@@ -847,9 +908,12 @@ private fun LibraryCategoryRow(
     title: String,
     badgeCount: Int,
     subtitle: String? = null,
+    isGlassEnabled: Boolean = false,
+    showBottomDivider: Boolean = true,
     onClick: () -> Unit
 ) {
     val isKawaii = KanaTheme.isKawaiiPop
+    val isLight = KanaTheme.colors.isLight
 
     Column(
         modifier = Modifier
@@ -859,7 +923,7 @@ private fun LibraryCategoryRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp),
+                .padding(horizontal = if (isGlassEnabled) 16.dp else 0.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isKawaii) {
@@ -943,12 +1007,21 @@ private fun LibraryCategoryRow(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(if (isKawaii) 1.dp else 0.5.dp)
-                .background(if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.15f) else KanaTheme.colors.outline)
-        )
+        if (showBottomDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isGlassEnabled) Modifier.padding(start = 56.dp, end = 16.dp) else Modifier)
+                    .height(if (isKawaii) 1.dp else 0.5.dp)
+                    .background(
+                        when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.15f)
+                            isGlassEnabled -> if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.10f)
+                            else -> KanaTheme.colors.outline
+                        }
+                    )
+            )
+        }
     }
 }
 
@@ -958,20 +1031,29 @@ private fun ActivePlaylistBannerCard(
     isActive: Boolean,
     songs: List<Song>,
     thumbnailLoader: ThumbnailLoader?,
+    isGlassEnabled: Boolean = false,
     onClick: () -> Unit
 ) {
+    val isLight = KanaTheme.colors.isLight
     val firstSong = remember(playlist.songUris, songs) {
         playlist.songUris.firstOrNull()?.let { uriStr ->
             songs.find { it.mediaUri.toString() == uriStr }
         }
     }
+    val cardShape = RoundedCornerShape(if (isGlassEnabled) 18.dp else 16.dp)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(KanaTheme.colors.surfaceElevated)
+            .then(
+                if (isGlassEnabled) Modifier.border(Glassmorphism.specularBorder(isLight), cardShape) else Modifier
+            )
+            .clip(cardShape)
+            .then(
+                if (isGlassEnabled) Modifier.background(Glassmorphism.cardFillBrush(isLight))
+                else Modifier.background(KanaTheme.colors.surfaceElevated)
+            )
             .clickable(onClick = onClick)
             .padding(12.dp)
     ) {
@@ -1058,22 +1140,38 @@ private fun SubViewHeader(
     title: String,
     onBackClick: () -> Unit,
     actionIconRes: Int? = null,
-    onActionClick: (() -> Unit)? = null
+    onActionClick: (() -> Unit)? = null,
+    isGlassEnabled: Boolean = false
 ) {
+    val isLight = KanaTheme.colors.isLight
+    val glassBtnBg = if (isLight) Color.White.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.14f)
+    val glassBtnBorder = BorderStroke(1.dp, Color.White.copy(alpha = if (isLight) 0.85f else 0.24f))
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBackClick) {
+        IconButton(
+            onClick = onBackClick,
+            modifier = if (isGlassEnabled) {
+                Modifier
+                    .size(38.dp)
+                    .border(glassBtnBorder, CircleShape)
+                    .clip(CircleShape)
+                    .background(glassBtnBg)
+            } else Modifier
+        ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_arrow_back),
                 contentDescription = "Back to Library",
                 tint = KanaTheme.colors.accent,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(if (isGlassEnabled) 20.dp else 24.dp)
             )
         }
+
+        Spacer(modifier = Modifier.width(if (isGlassEnabled) 10.dp else 0.dp))
 
         Text(
             text = title,
@@ -1085,12 +1183,21 @@ private fun SubViewHeader(
         )
 
         if (actionIconRes != null && onActionClick != null) {
-            IconButton(onClick = onActionClick) {
+            IconButton(
+                onClick = onActionClick,
+                modifier = if (isGlassEnabled) {
+                    Modifier
+                        .size(38.dp)
+                        .border(glassBtnBorder, CircleShape)
+                        .clip(CircleShape)
+                        .background(glassBtnBg)
+                } else Modifier
+            ) {
                 Icon(
                     painter = painterResource(id = actionIconRes),
                     contentDescription = null,
                     tint = KanaTheme.colors.accent,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(if (isGlassEnabled) 20.dp else 24.dp)
                 )
             }
         }
@@ -1106,6 +1213,7 @@ private fun PlaylistsView(
     thumbnailLoader: ThumbnailLoader?,
     activePlaylistId: String? = null,
     lastPlayedPlaylistId: String? = null,
+    isGlassEnabled: Boolean = false,
     onBackClick: () -> Unit,
     onPlaylistClick: (CustomPlaylist) -> Unit,
     onCreatePlaylist: (String) -> Unit,
@@ -1185,7 +1293,8 @@ private fun PlaylistsView(
                 title = stringResource(id = R.string.playlists),
                 onBackClick = onBackClick,
                 actionIconRes = R.drawable.ic_add,
-                onActionClick = { showCreateDialog = true }
+                onActionClick = { showCreateDialog = true },
+                isGlassEnabled = isGlassEnabled
             )
         }
 
@@ -1566,6 +1675,7 @@ private fun PlaylistDetailView(
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     activePlaylistId: String? = null,
+    isGlassEnabled: Boolean = false,
     onBackClick: () -> Unit,
     onSongClick: (Song) -> Unit,
     onPlayAll: (List<Song>) -> Unit,
@@ -1576,6 +1686,7 @@ private fun PlaylistDetailView(
     onSwipeToQueue: (Song) -> Unit = {}
 ) {
     val isActive = playlist.id == activePlaylistId
+    val isLight = KanaTheme.colors.isLight
     var showAddSongsDialog by remember { mutableStateOf(false) }
 
     val playlistSongs = remember(playlist.songUris, allSongs) {
@@ -1659,7 +1770,8 @@ private fun PlaylistDetailView(
                 title = playlist.name,
                 onBackClick = onBackClick,
                 actionIconRes = R.drawable.ic_add,
-                onActionClick = { showAddSongsDialog = true }
+                onActionClick = { showAddSongsDialog = true },
+                isGlassEnabled = isGlassEnabled
             )
         }
 
@@ -1717,7 +1829,12 @@ private fun PlaylistDetailView(
                 Button(
                     onClick = { onShuffleAll(playlistSongs) },
                     enabled = playlistSongs.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = KanaTheme.colors.surfaceElevated),
+                    border = if (isGlassEnabled) Glassmorphism.specularBorder(isLight) else null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.12f)
+                        } else KanaTheme.colors.surfaceElevated
+                    ),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(painter = painterResource(id = R.drawable.ic_shuffle), contentDescription = null, tint = KanaTheme.colors.accent, modifier = Modifier.size(18.dp))
@@ -1770,9 +1887,11 @@ private fun PlaylistDetailView(
 private fun ArtistsListView(
     songs: List<Song>,
     albums: List<Album>,
+    isGlassEnabled: Boolean = false,
     onBackClick: () -> Unit,
     onArtistClick: (String) -> Unit
 ) {
+    val isLight = KanaTheme.colors.isLight
     val artists = remember(songs) {
         songs.map { it.artist }.distinct().sorted()
     }
@@ -1782,7 +1901,11 @@ private fun ArtistsListView(
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
-            SubViewHeader(title = stringResource(id = R.string.artists), onBackClick = onBackClick)
+            SubViewHeader(
+                title = stringResource(id = R.string.artists),
+                onBackClick = onBackClick,
+                isGlassEnabled = isGlassEnabled
+            )
         }
 
         items(artists) { artist ->
@@ -1799,8 +1922,14 @@ private fun ArtistsListView(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
+                        .then(
+                            if (isGlassEnabled) Modifier.border(Glassmorphism.specularBorder(isLight), CircleShape) else Modifier
+                        )
                         .clip(CircleShape)
-                        .background(KanaTheme.colors.surfaceElevated),
+                        .then(
+                            if (isGlassEnabled) Modifier.background(Glassmorphism.cardFillBrush(isLight))
+                            else Modifier.background(KanaTheme.colors.surfaceElevated)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1846,6 +1975,7 @@ private fun ArtistDetailView(
     albums: List<Album>,
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
+    isGlassEnabled: Boolean = false,
     onBackClick: () -> Unit,
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit,
@@ -1857,7 +1987,11 @@ private fun ArtistDetailView(
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
-            SubViewHeader(title = artistName, onBackClick = onBackClick)
+            SubViewHeader(
+                title = artistName,
+                onBackClick = onBackClick,
+                isGlassEnabled = isGlassEnabled
+            )
         }
 
         if (albums.isNotEmpty()) {
@@ -1910,13 +2044,15 @@ private fun ArtistDetailView(
 private fun GenresListView(
     genreSummaries: List<GenreSummary>,
     thumbnailLoader: ThumbnailLoader?,
+    isGlassEnabled: Boolean = false,
     onBackClick: () -> Unit,
     onGenreClick: (String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         SubViewHeader(
             title = stringResource(id = R.string.genres),
-            onBackClick = onBackClick
+            onBackClick = onBackClick,
+            isGlassEnabled = isGlassEnabled
         )
 
         LazyVerticalGrid(
@@ -2030,6 +2166,7 @@ private fun GenreDetailView(
     artists: List<String>,
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
+    isGlassEnabled: Boolean = false,
     onBackClick: () -> Unit,
     onSongClick: (Song) -> Unit,
     onPlayAll: () -> Unit,
@@ -2039,6 +2176,7 @@ private fun GenreDetailView(
     onSongOptions: (Song) -> Unit = {},
     onSwipeToQueue: (Song) -> Unit = {}
 ) {
+    val isLight = KanaTheme.colors.isLight
     val gradientColors = remember(genreName) { GenreHelper.getGenreGradient(genreName) }
 
     LazyColumn(
@@ -2061,17 +2199,25 @@ private fun GenreDetailView(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val backBg = if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.14f)
+                        } else KanaTheme.colors.surfaceElevated
                         IconButton(
                             onClick = onBackClick,
                             modifier = Modifier
+                                .size(38.dp)
+                                .then(
+                                    if (isGlassEnabled) Modifier.border(Glassmorphism.specularBorder(isLight), CircleShape)
+                                    else Modifier
+                                )
                                 .clip(CircleShape)
-                                .background(KanaTheme.colors.surfaceElevated)
+                                .background(backBg)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_arrow_back),
                                 contentDescription = "Back",
                                 tint = KanaTheme.colors.accent,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(if (isGlassEnabled) 20.dp else 24.dp)
                             )
                         }
                     }
@@ -2103,7 +2249,7 @@ private fun GenreDetailView(
                             onClick = onPlayAll,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = KanaTheme.colors.accent,
-                                contentColor = KanaTheme.colors.background
+                                contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(percent = 50),
                             modifier = Modifier
@@ -2121,6 +2267,16 @@ private fun GenreDetailView(
 
                         OutlinedButton(
                             onClick = onShuffleAll,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isGlassEnabled) Color.White.copy(alpha = if (isLight) 0.70f else 0.25f)
+                                else KanaTheme.colors.outline
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (isGlassEnabled) {
+                                    if (isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
+                                } else Color.Transparent
+                            ),
                             shape = RoundedCornerShape(percent = 50),
                             modifier = Modifier
                                 .weight(1f)
@@ -2188,6 +2344,7 @@ private fun GenreDetailView(
                     items(artists, key = { it }) { artist ->
                         GenreArtistChip(
                             artist = artist,
+                            isGlassEnabled = isGlassEnabled,
                             onClick = { onArtistClick(artist) }
                         )
                     }
@@ -2226,12 +2383,22 @@ private fun GenreDetailView(
 @Composable
 private fun GenreArtistChip(
     artist: String,
+    isGlassEnabled: Boolean = false,
     onClick: () -> Unit
 ) {
+    val isLight = KanaTheme.colors.isLight
+    val chipShape = RoundedCornerShape(24.dp)
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(KanaTheme.colors.surfaceElevated)
+            .then(
+                if (isGlassEnabled) Modifier.border(Glassmorphism.specularBorder(isLight), chipShape)
+                else Modifier
+            )
+            .clip(chipShape)
+            .then(
+                if (isGlassEnabled) Modifier.background(Glassmorphism.cardFillBrush(isLight))
+                else Modifier.background(KanaTheme.colors.surfaceElevated)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2263,9 +2430,11 @@ private fun GenreArtistChip(
 @Composable
 private fun FoldersListView(
     songs: List<Song>,
+    isGlassEnabled: Boolean = false,
     onBackClick: () -> Unit,
     onFolderClick: (String) -> Unit
 ) {
+    val isLight = KanaTheme.colors.isLight
     var searchQuery by remember { mutableStateOf("") }
 
     // Map folders with path and songs
@@ -2290,7 +2459,11 @@ private fun FoldersListView(
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
-            SubViewHeader(title = stringResource(id = R.string.folders), onBackClick = onBackClick)
+            SubViewHeader(
+                title = stringResource(id = R.string.folders),
+                onBackClick = onBackClick,
+                isGlassEnabled = isGlassEnabled
+            )
         }
 
         if (folderSummaries.size > 4) {
@@ -2314,7 +2487,15 @@ private fun FoldersListView(
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = KanaTheme.colors.accent,
-                        unfocusedBorderColor = KanaTheme.colors.outline,
+                        unfocusedBorderColor = if (isGlassEnabled) {
+                            Color.White.copy(alpha = if (isLight) 0.72f else 0.22f)
+                        } else KanaTheme.colors.outline,
+                        focusedContainerColor = if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.08f)
+                        } else Color.Transparent,
+                        unfocusedContainerColor = if (isGlassEnabled) {
+                            if (isLight) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)
+                        } else Color.Transparent,
                         focusedTextColor = KanaTheme.colors.onBackground,
                         unfocusedTextColor = KanaTheme.colors.onBackground
                     )
@@ -2336,11 +2517,19 @@ private fun FoldersListView(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val iconShape = RoundedCornerShape(12.dp)
                 Box(
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(KanaTheme.colors.surfaceElevated),
+                        .then(
+                            if (isGlassEnabled) Modifier.border(Glassmorphism.specularBorder(isLight), iconShape)
+                            else Modifier
+                        )
+                        .clip(iconShape)
+                        .then(
+                            if (isGlassEnabled) Modifier.background(Glassmorphism.cardFillBrush(isLight))
+                            else Modifier.background(KanaTheme.colors.surfaceElevated)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -2414,6 +2603,7 @@ private fun FolderDetailView(
     songs: List<Song>,
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
+    isGlassEnabled: Boolean = false,
     onBackClick: () -> Unit,
     onSongClick: (Song) -> Unit,
     onPlayAll: () -> Unit,
@@ -2421,6 +2611,7 @@ private fun FolderDetailView(
     onSongOptions: (Song) -> Unit = {},
     onSwipeToQueue: (Song) -> Unit = {}
 ) {
+    val isLight = KanaTheme.colors.isLight
     val totalDurationMs = remember(songs) { songs.sumOf { it.durationMs } }
     val displayName = remember(folderName) { folderName.substringAfterLast('/').ifBlank { folderName } }
 
@@ -2429,17 +2620,29 @@ private fun FolderDetailView(
         contentPadding = PaddingValues(bottom = KanaTheme.spacing.bottomListScrollPadding)
     ) {
         item {
-            SubViewHeader(title = displayName, onBackClick = onBackClick)
+            SubViewHeader(
+                title = displayName,
+                onBackClick = onBackClick,
+                isGlassEnabled = isGlassEnabled
+            )
         }
 
         // Folder Path Breadcrumbs & Stats Card
         item {
+            val cardShape = RoundedCornerShape(if (isGlassEnabled) 20.dp else 16.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(KanaTheme.colors.surfaceElevated)
+                    .then(
+                        if (isGlassEnabled) Modifier.border(Glassmorphism.specularBorder(isLight), cardShape)
+                        else Modifier
+                    )
+                    .clip(cardShape)
+                    .then(
+                        if (isGlassEnabled) Modifier.background(Glassmorphism.cardFillBrush(isLight))
+                        else Modifier.background(KanaTheme.colors.surfaceElevated)
+                    )
                     .padding(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2494,6 +2697,16 @@ private fun FolderDetailView(
 
                     OutlinedButton(
                         onClick = onShuffleAll,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isGlassEnabled) Color.White.copy(alpha = if (isLight) 0.70f else 0.25f)
+                            else KanaTheme.colors.outline
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (isGlassEnabled) {
+                                if (isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
+                            } else Color.Transparent
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f).height(42.dp)
                     ) {
@@ -2676,11 +2889,13 @@ private fun SongsAndSearchView(
     albums: List<Album>,
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
+    isGlassEnabled: Boolean = false,
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit,
     onSongOptions: (Song) -> Unit = {},
     onSwipeToQueue: (Song) -> Unit = {}
 ) {
+    val isLight = KanaTheme.colors.isLight
     var searchQuery by remember { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
 
@@ -2743,18 +2958,33 @@ private fun SongsAndSearchView(
         )
 
         val isKawaii = KanaTheme.isKawaiiPop
-        val searchBoxShape = RoundedCornerShape(if (isKawaii) 18.dp else 12.dp)
+        val searchBoxShape = RoundedCornerShape(
+            when {
+                isKawaii -> 18.dp
+                isGlassEnabled -> 14.dp
+                else -> 12.dp
+            }
+        )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp)
                 .then(
-                    if (isKawaii) Modifier.border(2.dp, com.kana.ui.theme.KawaiiColors.Navy, searchBoxShape)
-                    else Modifier
+                    when {
+                        isKawaii -> Modifier.border(2.dp, com.kana.ui.theme.KawaiiColors.Navy, searchBoxShape)
+                        isGlassEnabled -> Modifier.border(Glassmorphism.specularBorder(isLight), searchBoxShape)
+                        else -> Modifier
+                    }
                 )
                 .clip(searchBoxShape)
-                .background(if (isKawaii) com.kana.ui.theme.KawaiiColors.Cream else KanaTheme.colors.surfaceElevated)
+                .then(
+                    when {
+                        isKawaii -> Modifier.background(com.kana.ui.theme.KawaiiColors.Cream)
+                        isGlassEnabled -> Modifier.background(Glassmorphism.cardFillBrush(isLight))
+                        else -> Modifier.background(KanaTheme.colors.surfaceElevated)
+                    }
+                )
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
@@ -2927,26 +3157,39 @@ private fun QuickAccessCard(
     song: Song,
     isPlaying: Boolean,
     thumbnailLoader: ThumbnailLoader?,
+    isGlassEnabled: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isKawaii = KanaTheme.isKawaiiPop
+    val isLight = KanaTheme.colors.isLight
     val cardBg = when {
         isKawaii -> com.kana.ui.theme.KawaiiColors.Cream
-        KanaTheme.colors.isLight -> Color(0xFFEFEFF2).copy(alpha = 0.92f)
+        isLight -> Color(0xFFEFEFF2).copy(alpha = 0.92f)
         else -> Color(0xFF262628).copy(alpha = 0.75f)
     }
-    val cardShape = RoundedCornerShape(if (isKawaii) 12.dp else 8.dp)
+    val cardRadius = when {
+        isKawaii -> 12.dp
+        isGlassEnabled -> 12.dp
+        else -> 8.dp
+    }
+    val cardShape = RoundedCornerShape(cardRadius)
 
     Row(
         modifier = modifier
             .height(56.dp)
             .then(
-                if (isKawaii) Modifier.border(2.dp, com.kana.ui.theme.KawaiiColors.Navy, cardShape)
-                else Modifier
+                when {
+                    isKawaii -> Modifier.border(2.dp, com.kana.ui.theme.KawaiiColors.Navy, cardShape)
+                    isGlassEnabled -> Modifier.border(Glassmorphism.specularBorder(isLight), cardShape)
+                    else -> Modifier
+                }
             )
             .clip(cardShape)
-            .background(cardBg)
+            .then(
+                if (isGlassEnabled && !isKawaii) Modifier.background(Glassmorphism.cardFillBrush(isLight))
+                else Modifier.background(cardBg)
+            )
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2954,7 +3197,7 @@ private fun QuickAccessCard(
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .clip(RoundedCornerShape(topStart = if (isKawaii) 10.dp else 8.dp, bottomStart = if (isKawaii) 10.dp else 8.dp))
+                .clip(RoundedCornerShape(topStart = if (isKawaii) 10.dp else cardRadius, bottomStart = if (isKawaii) 10.dp else cardRadius))
         ) {
             CoverArt(
                 artworkUri = song.artworkUri ?: song.mediaUri,
@@ -2993,8 +3236,8 @@ private fun QuickAccessCard(
                 .clip(CircleShape)
                 .background(
                     if (isPlaying) KanaTheme.colors.accent
-                    else if (KanaTheme.colors.isLight) Color.Black.copy(alpha = 0.08f)
-                    else Color.White.copy(alpha = 0.12f)
+                    else if (isLight) Color.Black.copy(alpha = 0.08f)
+                    else Color.White.copy(alpha = 0.14f)
                 )
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
@@ -3005,7 +3248,7 @@ private fun QuickAccessCard(
                 ),
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 tint = if (isPlaying) {
-                    if (KanaTheme.colors.isLight) Color.White else Color.Black
+                    if (isLight) Color.White else Color.Black
                 } else {
                     KanaTheme.colors.onBackground
                 },
@@ -3024,6 +3267,7 @@ private fun HomeView(
     currentPlayingUri: Uri?,
     thumbnailLoader: ThumbnailLoader?,
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
+    isGlassEnabled: Boolean = false,
     onSongClick: (Song) -> Unit,
     onAlbumClick: (Album) -> Unit
 ) {
@@ -3105,6 +3349,7 @@ private fun HomeView(
                             song = song,
                             isPlaying = isPlaying,
                             thumbnailLoader = thumbnailLoader,
+                            isGlassEnabled = isGlassEnabled,
                             onClick = { onSongClick(song) },
                             modifier = Modifier.weight(1f)
                         )

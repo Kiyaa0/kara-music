@@ -2,7 +2,9 @@ package com.kana.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +23,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,11 +40,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.kana.audio.OutputState
+import com.kana.audio.dsp.EqController
 import com.kana.R
 import com.kana.settings.AccentPreset
 import com.kana.settings.AppLanguage
 import com.kana.settings.AppearanceMode
 import com.kana.settings.CornerStyle
+import com.kana.settings.EqDspSettings
 import com.kana.settings.MiniPlayerStyle
 import com.kana.settings.NowPlayingCoverStyle
 import com.kana.settings.ReplayGainMode
@@ -50,7 +55,8 @@ import com.kana.ui.theme.KanaTheme
 enum class SettingsSubScreen {
     MAIN,
     APPEARANCE,
-    AUDIO_PLAYBACK
+    AUDIO_PLAYBACK,
+    EQUALIZER
 }
 
 /**
@@ -102,6 +108,10 @@ fun SettingsView(
     onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
     replayGainPreventClipping: Boolean = true,
     onTogglePreventClipping: (Boolean) -> Unit = {},
+    eqSettings: EqDspSettings = EqDspSettings(),
+    onUpdateEqSettings: ((EqDspSettings) -> EqDspSettings) -> Unit = {},
+    onResetEqSettings: () -> Unit = {},
+    eqController: EqController? = null,
     outputState: OutputState? = null,
     onOpenOutputSheet: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -147,17 +157,33 @@ fun SettingsView(
                                 color = KanaTheme.colors.onBackground
                             )
 
+                            val isLight = KanaTheme.colors.isLight
                             IconButton(
                                 onClick = { showTopInfoSheet = true },
                                 modifier = Modifier
                                     .size(38.dp)
+                                    .then(
+                                        if (isGlassEnabled) {
+                                            Modifier.border(
+                                                BorderStroke(
+                                                    1.dp,
+                                                    Color.White.copy(alpha = if (isLight) 0.85f else 0.25f)
+                                                ),
+                                                CircleShape
+                                            )
+                                        } else Modifier
+                                    )
                                     .clip(CircleShape)
-                                    .background(KanaTheme.colors.surfaceElevated)
+                                    .background(
+                                        if (isGlassEnabled) {
+                                            if (isLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f)
+                                        } else KanaTheme.colors.surfaceElevated
+                                    )
                             ) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_info),
                                     contentDescription = "Settings Info",
-                                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.8f),
+                                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.85f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -165,33 +191,37 @@ fun SettingsView(
                     }
 
                     item {
-                        SettingsContent(
-                            currentMode = currentMode,
-                            onModeSelected = onModeSelected,
-                            currentLanguage = currentLanguage,
-                            onLanguageSelected = onLanguageSelected,
-                            directOutputEnabled = directOutputEnabled,
-                            onToggleDirectOutput = onToggleDirectOutput,
-                            minDurationSeconds = minDurationSeconds,
-                            isFolderBlacklistEnabled = isFolderBlacklistEnabled,
-                            onOpenFilterSheet = onOpenFilterSheet,
-                            onOpenTagEditor = onOpenTagEditor,
-                            sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
-                            sleepTimerTotalMinutes = sleepTimerTotalMinutes,
-                            onSetSleepTimer = onSetSleepTimer,
-                            onAddSleepTimerMinutes = onAddSleepTimerMinutes,
-                            onCancelSleepTimer = onCancelSleepTimer,
-                            fullCoverArtEnabled = fullCoverArtEnabled,
-                            onToggleFullCoverArt = onToggleFullCoverArt,
-                            audioVisualizerEnabled = audioVisualizerEnabled,
-                            onToggleAudioVisualizer = onToggleAudioVisualizer,
-                            isGlassEnabled = isGlassEnabled,
-                            onToggleGlass = onToggleGlass,
-                            onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE },
-                            onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK },
-                            outputState = outputState,
-                            onOpenOutputSheet = onOpenOutputSheet
-                        )
+                        CompositionLocalProvider(LocalIsGlassSettings provides isGlassEnabled) {
+                            SettingsContent(
+                                currentMode = currentMode,
+                                onModeSelected = onModeSelected,
+                                currentLanguage = currentLanguage,
+                                onLanguageSelected = onLanguageSelected,
+                                directOutputEnabled = directOutputEnabled,
+                                onToggleDirectOutput = onToggleDirectOutput,
+                                minDurationSeconds = minDurationSeconds,
+                                isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                                onOpenFilterSheet = onOpenFilterSheet,
+                                onOpenTagEditor = onOpenTagEditor,
+                                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                                sleepTimerTotalMinutes = sleepTimerTotalMinutes,
+                                onSetSleepTimer = onSetSleepTimer,
+                                onAddSleepTimerMinutes = onAddSleepTimerMinutes,
+                                onCancelSleepTimer = onCancelSleepTimer,
+                                fullCoverArtEnabled = fullCoverArtEnabled,
+                                onToggleFullCoverArt = onToggleFullCoverArt,
+                                audioVisualizerEnabled = audioVisualizerEnabled,
+                                onToggleAudioVisualizer = onToggleAudioVisualizer,
+                                isGlassEnabled = isGlassEnabled,
+                                onToggleGlass = onToggleGlass,
+                                onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE },
+                                onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK },
+                                onOpenEqualizerMenu = { currentSubScreen = SettingsSubScreen.EQUALIZER },
+                                eqSettings = eqSettings,
+                                outputState = outputState,
+                                onOpenOutputSheet = onOpenOutputSheet
+                            )
+                        }
                     }
                 }
             }
@@ -236,6 +266,17 @@ fun SettingsView(
                     replayGainPreventClipping = replayGainPreventClipping,
                     onTogglePreventClipping = onTogglePreventClipping,
                     onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                    isGlassEnabled = isGlassEnabled,
+                    modifier = modifier
+                )
+            }
+            SettingsSubScreen.EQUALIZER -> {
+                EqualizerMenuView(
+                    eqSettings = eqSettings,
+                    onUpdateEqSettings = onUpdateEqSettings,
+                    onResetEqSettings = onResetEqSettings,
+                    onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                    eqController = eqController,
                     isGlassEnabled = isGlassEnabled,
                     modifier = modifier
                 )
@@ -298,6 +339,10 @@ fun SettingsSheet(
     onChangeReplayGainPreAmpDb: (Float) -> Unit = {},
     replayGainPreventClipping: Boolean = true,
     onTogglePreventClipping: (Boolean) -> Unit = {},
+    eqSettings: EqDspSettings = EqDspSettings(),
+    onUpdateEqSettings: ((EqDspSettings) -> EqDspSettings) -> Unit = {},
+    onResetEqSettings: () -> Unit = {},
+    eqController: EqController? = null,
     outputState: OutputState? = null,
     onOpenOutputSheet: (() -> Unit)? = null,
     onDismissRequest: () -> Unit
@@ -336,33 +381,37 @@ fun SettingsSheet(
                             modifier = Modifier.padding(bottom = 16.dp)
                         )
 
-                        SettingsContent(
-                            currentMode = currentMode,
-                            onModeSelected = onModeSelected,
-                            currentLanguage = currentLanguage,
-                            onLanguageSelected = onLanguageSelected,
-                            directOutputEnabled = directOutputEnabled,
-                            onToggleDirectOutput = onToggleDirectOutput,
-                            minDurationSeconds = minDurationSeconds,
-                            isFolderBlacklistEnabled = isFolderBlacklistEnabled,
-                            onOpenFilterSheet = onOpenFilterSheet,
-                            onOpenTagEditor = onOpenTagEditor,
-                            sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
-                            sleepTimerTotalMinutes = sleepTimerTotalMinutes,
-                            onSetSleepTimer = onSetSleepTimer,
-                            onAddSleepTimerMinutes = onAddSleepTimerMinutes,
-                            onCancelSleepTimer = onCancelSleepTimer,
-                            fullCoverArtEnabled = fullCoverArtEnabled,
-                            onToggleFullCoverArt = onToggleFullCoverArt,
-                            audioVisualizerEnabled = audioVisualizerEnabled,
-                            onToggleAudioVisualizer = onToggleAudioVisualizer,
-                            isGlassEnabled = isGlassEnabled,
-                            onToggleGlass = onToggleGlass,
-                            onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE },
-                            onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK },
-                            outputState = outputState,
-                            onOpenOutputSheet = onOpenOutputSheet
-                        )
+                        CompositionLocalProvider(LocalIsGlassSettings provides isGlassEnabled) {
+                            SettingsContent(
+                                currentMode = currentMode,
+                                onModeSelected = onModeSelected,
+                                currentLanguage = currentLanguage,
+                                onLanguageSelected = onLanguageSelected,
+                                directOutputEnabled = directOutputEnabled,
+                                onToggleDirectOutput = onToggleDirectOutput,
+                                minDurationSeconds = minDurationSeconds,
+                                isFolderBlacklistEnabled = isFolderBlacklistEnabled,
+                                onOpenFilterSheet = onOpenFilterSheet,
+                                onOpenTagEditor = onOpenTagEditor,
+                                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                                sleepTimerTotalMinutes = sleepTimerTotalMinutes,
+                                onSetSleepTimer = onSetSleepTimer,
+                                onAddSleepTimerMinutes = onAddSleepTimerMinutes,
+                                onCancelSleepTimer = onCancelSleepTimer,
+                                fullCoverArtEnabled = fullCoverArtEnabled,
+                                onToggleFullCoverArt = onToggleFullCoverArt,
+                                audioVisualizerEnabled = audioVisualizerEnabled,
+                                onToggleAudioVisualizer = onToggleAudioVisualizer,
+                                isGlassEnabled = isGlassEnabled,
+                                onToggleGlass = onToggleGlass,
+                                onOpenAppearanceMenu = { currentSubScreen = SettingsSubScreen.APPEARANCE },
+                                onOpenAudioPlaybackMenu = { currentSubScreen = SettingsSubScreen.AUDIO_PLAYBACK },
+                                onOpenEqualizerMenu = { currentSubScreen = SettingsSubScreen.EQUALIZER },
+                                eqSettings = eqSettings,
+                                outputState = outputState,
+                                onOpenOutputSheet = onOpenOutputSheet
+                            )
+                        }
                     }
                 }
                 SettingsSubScreen.APPEARANCE -> {
@@ -407,6 +456,19 @@ fun SettingsSheet(
                         replayGainPreventClipping = replayGainPreventClipping,
                         onTogglePreventClipping = onTogglePreventClipping,
                         onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                        isGlassEnabled = isGlassEnabled,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 32.dp)
+                    )
+                }
+                SettingsSubScreen.EQUALIZER -> {
+                    EqualizerMenuView(
+                        eqSettings = eqSettings,
+                        onUpdateEqSettings = onUpdateEqSettings,
+                        onResetEqSettings = onResetEqSettings,
+                        onBackClick = { currentSubScreen = SettingsSubScreen.MAIN },
+                        eqController = eqController,
                         isGlassEnabled = isGlassEnabled,
                         modifier = Modifier
                             .fillMaxWidth()
