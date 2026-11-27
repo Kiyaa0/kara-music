@@ -47,6 +47,7 @@ import com.kana.settings.AppearanceMode
 import com.kana.settings.CornerStyle
 import com.kana.settings.MiniPlayerStyle
 import com.kana.settings.NowPlayingCoverStyle
+import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
 
 /**
@@ -98,11 +99,11 @@ fun AppearanceMenuView(
     }
 
     // Adaptasi visual section terhadap tema aktif
-    val sectionBg = remember(isGlassEnabled, isLight, currentMode) {
+    val sectionBrush = remember(isGlassEnabled, isLight, currentMode, effectiveAccent) {
         if (isGlassEnabled) {
-            if (isLight) Color.White.copy(alpha = 0.52f) else Color(0xFF141726).copy(alpha = 0.42f)
+            Glassmorphism.cardFillBrush(isLight = isLight, accentColor = effectiveAccent)
         } else {
-            when (currentMode) {
+            val solid = when (currentMode) {
                 AppearanceMode.LIGHT -> Color.White
                 AppearanceMode.DARK -> Color(0xFF181B28)
                 AppearanceMode.AMOLED -> Color(0xFF0A0A0A)
@@ -111,15 +112,13 @@ fun AppearanceMenuView(
                 AppearanceMode.WARM_SEPIA -> Color(0xFFFFFFFF)
                 AppearanceMode.KAWAII_POP -> Color(0xFFFFFFFF)
             }
+            SolidColor(solid)
         }
     }
 
-    val sectionBorder = remember(isGlassEnabled, isLight, isAmoled) {
+    val sectionBorder = remember(isGlassEnabled, isLight, isAmoled, effectiveAccent) {
         if (isGlassEnabled) {
-            BorderStroke(
-                1.dp,
-                if (isLight) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f)
-            )
+            Glassmorphism.specularBorder(isLight = isLight, accentColor = effectiveAccent)
         } else if (isAmoled) {
             BorderStroke(1.dp, Color(0xFF1F1F1F))
         } else if (isLight) {
@@ -153,6 +152,14 @@ fun AppearanceMenuView(
                     onClick = onBackClick,
                     modifier = Modifier
                         .size(40.dp)
+                        .then(
+                            if (isGlassEnabled) {
+                                Modifier.border(
+                                    Glassmorphism.specularBorder(isLight = isLight),
+                                    CircleShape
+                                )
+                            } else Modifier
+                        )
                         .clip(CircleShape)
                         .background(
                             if (isGlassEnabled) Color.White.copy(alpha = if (isLight) 0.65f else 0.15f)
@@ -195,7 +202,7 @@ fun AppearanceMenuView(
                     .fillMaxWidth()
                     .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
                     .clip(sectionShape)
-                    .background(sectionBg)
+                    .background(sectionBrush)
                     .padding(16.dp)
             ) {
                 Text(
@@ -213,6 +220,7 @@ fun AppearanceMenuView(
                     title = stringResource(id = R.string.mode_dark),
                     subtitle = "Mode gelap standar yang sejuk & nyaman di mata",
                     isSelected = currentMode == AppearanceMode.DARK,
+                    isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFF10121C),
                     previewCardColor = Color(0xFF181B28),
                     accentColor = effectiveAccent,
@@ -225,6 +233,7 @@ fun AppearanceMenuView(
                     title = "AMOLED Pure Black",
                     subtitle = "Hitam murni pekat (0% piksel aktif) hemat baterai OLED",
                     isSelected = currentMode == AppearanceMode.AMOLED,
+                    isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFF000000),
                     previewCardColor = Color(0xFF0A0A0A),
                     accentColor = effectiveAccent,
@@ -237,6 +246,7 @@ fun AppearanceMenuView(
                     title = stringResource(id = R.string.mode_light),
                     subtitle = "Mode terang bersih & kontras jelas di bawah cahaya",
                     isSelected = currentMode == AppearanceMode.LIGHT,
+                    isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFFF7F8FC),
                     previewCardColor = Color(0xFFFFFFFF),
                     accentColor = effectiveAccent,
@@ -252,7 +262,7 @@ fun AppearanceMenuView(
                     .fillMaxWidth()
                     .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
                     .clip(sectionShape)
-                    .background(sectionBg)
+                    .background(sectionBrush)
                     .padding(16.dp)
             ) {
                 Text(
@@ -270,6 +280,7 @@ fun AppearanceMenuView(
                     title = "Midnight Navy (Deep Sapphire)",
                     subtitle = "Biru safir malam pekat yang mewah dan tenang untuk mata",
                     isSelected = currentMode == AppearanceMode.MIDNIGHT_NAVY,
+                    isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFF0B0E17),
                     previewCardColor = Color(0xFF131826),
                     accentColor = Color(0xFF38BDF8),
@@ -282,6 +293,7 @@ fun AppearanceMenuView(
                     title = "Cyberpunk Synthwave",
                     subtitle = "Palet neon gelap dengan aksen ungu royal & mint cerah",
                     isSelected = currentMode == AppearanceMode.CYBERPUNK,
+                    isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFF090514),
                     previewCardColor = Color(0xFF140D28),
                     accentColor = Color(0xFFA855F7),
@@ -294,6 +306,7 @@ fun AppearanceMenuView(
                     title = "Warm Sepia (Vintage Coffee)",
                     subtitle = "Nuansa kertas vintage krem hangat yang menenangkan pandangan",
                     isSelected = currentMode == AppearanceMode.WARM_SEPIA,
+                    isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFFFBF7F0),
                     previewCardColor = Color(0xFFFFFFFF),
                     accentColor = Color(0xFFD97706),
@@ -309,7 +322,7 @@ fun AppearanceMenuView(
                     .fillMaxWidth()
                     .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
                     .clip(sectionShape)
-                    .background(sectionBg)
+                    .background(sectionBrush)
                     .padding(16.dp)
             ) {
                 Text(
@@ -327,6 +340,7 @@ fun AppearanceMenuView(
                     title = "Tampilan Biasa",
                     subtitle = "Desain solid elegan klasik, kontras tinggi & jernih",
                     isSelected = currentMode != AppearanceMode.KAWAII_POP && !isGlassEnabled,
+                    isGlassEnabled = isGlassEnabled,
                     styleType = UiStyleType.STANDARD,
                     accentColor = effectiveAccent,
                     onClick = {
@@ -343,6 +357,7 @@ fun AppearanceMenuView(
                     title = "Tampilan Glass",
                     subtitle = "Kaca transparan dengan pantulan gradien adaptif dari lagu yang diputar",
                     isSelected = currentMode != AppearanceMode.KAWAII_POP && isGlassEnabled,
+                    isGlassEnabled = isGlassEnabled,
                     styleType = UiStyleType.GLASS,
                     accentColor = effectiveAccent,
                     onClick = {
@@ -359,6 +374,7 @@ fun AppearanceMenuView(
                     title = "Kawaii Pop (Anime Cartoon)",
                     subtitle = "Palet anime pop kartunis ceria, outline tebal, kartu equalizer, & stiker imut",
                     isSelected = currentMode == AppearanceMode.KAWAII_POP,
+                    isGlassEnabled = isGlassEnabled,
                     styleType = UiStyleType.KAWAII_POP,
                     accentColor = Color(0xFFFF4F8B),
                     onClick = {
@@ -376,7 +392,7 @@ fun AppearanceMenuView(
                     .fillMaxWidth()
                     .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
                     .clip(sectionShape)
-                    .background(sectionBg)
+                    .background(sectionBrush)
                     .padding(16.dp)
             ) {
                 Row(
@@ -531,6 +547,9 @@ fun AppearanceMenuView(
                                     )
                                 }
                             }
+                            repeat(4 - rowPresets.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -544,7 +563,7 @@ fun AppearanceMenuView(
                     .fillMaxWidth()
                     .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
                     .clip(sectionShape)
-                    .background(sectionBg)
+                    .background(sectionBrush)
                     .padding(16.dp)
             ) {
                 Text(
@@ -563,6 +582,7 @@ fun AppearanceMenuView(
                     isSelected = miniPlayerStyle == MiniPlayerStyle.BANNER,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_play,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = { onMiniPlayerStyleSelected(MiniPlayerStyle.BANNER) }
                 )
 
@@ -573,6 +593,7 @@ fun AppearanceMenuView(
                     isSelected = miniPlayerStyle == MiniPlayerStyle.CLASSIC,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_music_note,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = { onMiniPlayerStyleSelected(MiniPlayerStyle.CLASSIC) }
                 )
             }
@@ -585,7 +606,7 @@ fun AppearanceMenuView(
                     .fillMaxWidth()
                     .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
                     .clip(sectionShape)
-                    .background(sectionBg)
+                    .background(sectionBrush)
                     .padding(16.dp)
             ) {
                 Text(
@@ -604,6 +625,7 @@ fun AppearanceMenuView(
                     isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.FULL_BLEED,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_equalizer,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = {
                         onNowPlayingCoverStyleSelected(NowPlayingCoverStyle.FULL_BLEED)
                         onToggleFullCoverArt(true)
@@ -617,6 +639,7 @@ fun AppearanceMenuView(
                     isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.CARD,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_library,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = {
                         onNowPlayingCoverStyleSelected(NowPlayingCoverStyle.CARD)
                         onToggleFullCoverArt(false)
@@ -630,6 +653,7 @@ fun AppearanceMenuView(
                     isSelected = nowPlayingCoverStyle == NowPlayingCoverStyle.VINYL,
                     accentColor = effectiveAccent,
                     iconRes = R.drawable.ic_music_note,
+                    isGlassEnabled = isGlassEnabled,
                     onClick = {
                         onNowPlayingCoverStyleSelected(NowPlayingCoverStyle.VINYL)
                         onToggleFullCoverArt(false)
@@ -646,7 +670,7 @@ fun AppearanceMenuView(
                     .fillMaxWidth()
                     .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
                     .clip(sectionShape)
-                    .background(sectionBg)
+                    .background(sectionBrush)
                     .padding(16.dp)
             ) {
                 Text(
@@ -667,6 +691,7 @@ fun AppearanceMenuView(
                         isSelected = cornerStyle == style,
                         accentColor = effectiveAccent,
                         iconRes = R.drawable.ic_home,
+                        isGlassEnabled = isGlassEnabled,
                         onClick = { onCornerStyleSelected(style) }
                     )
                 }
@@ -684,15 +709,21 @@ private fun ThemeCard(
     previewBgColor: Color,
     previewCardColor: Color,
     accentColor: Color,
+    isGlassEnabled: Boolean = false,
     subtitle: String? = null,
     onClick: () -> Unit
 ) {
+    val isLight = KanaTheme.colors.isLight
     val cardShape = RoundedCornerShape(16.dp)
-    val borderColor = if (isSelected) accentColor else Color.Transparent
-    val backgroundColor = if (isSelected) {
-        accentColor.copy(alpha = 0.09f)
-    } else {
-        KanaTheme.colors.surfaceElevated
+    val borderColor = when {
+        isSelected -> accentColor
+        isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.70f else 0.14f)
+        else -> Color.Transparent
+    }
+    val backgroundColor = when {
+        isSelected -> accentColor.copy(alpha = if (isGlassEnabled) 0.16f else 0.09f)
+        isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.44f else 0.07f)
+        else -> KanaTheme.colors.surfaceElevated
     }
 
     Row(
@@ -701,7 +732,7 @@ private fun ThemeCard(
             .clip(cardShape)
             .background(backgroundColor)
             .border(
-                width = if (isSelected) 1.5.dp else 0.dp,
+                width = if (isSelected) 1.5.dp else if (isGlassEnabled) 0.8.dp else 0.dp,
                 color = borderColor,
                 shape = cardShape
             )
@@ -776,14 +807,20 @@ private fun UiStyleCard(
     isSelected: Boolean,
     styleType: UiStyleType,
     accentColor: Color,
+    isGlassEnabled: Boolean = false,
     subtitle: String? = null,
     onClick: () -> Unit
 ) {
-    val borderColor = if (isSelected) accentColor else Color.Transparent
-    val backgroundColor = if (isSelected) {
-        accentColor.copy(alpha = 0.09f)
-    } else {
-        KanaTheme.colors.surfaceElevated
+    val isLight = KanaTheme.colors.isLight
+    val borderColor = when {
+        isSelected -> accentColor
+        isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.70f else 0.14f)
+        else -> Color.Transparent
+    }
+    val backgroundColor = when {
+        isSelected -> accentColor.copy(alpha = if (isGlassEnabled) 0.16f else 0.09f)
+        isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.44f else 0.07f)
+        else -> KanaTheme.colors.surfaceElevated
     }
 
     val isGlass = styleType == UiStyleType.GLASS
@@ -795,7 +832,7 @@ private fun UiStyleCard(
             .clip(RoundedCornerShape(16.dp))
             .background(backgroundColor)
             .border(
-                width = if (isSelected) 1.5.dp else 0.dp,
+                width = if (isSelected) 1.5.dp else if (isGlassEnabled) 0.8.dp else 0.dp,
                 color = borderColor,
                 shape = RoundedCornerShape(16.dp)
             )
@@ -904,14 +941,20 @@ private fun CustomOptionCard(
     isSelected: Boolean,
     accentColor: Color,
     iconRes: Int,
+    isGlassEnabled: Boolean = false,
     subtitle: String? = null,
     onClick: () -> Unit
 ) {
-    val borderColor = if (isSelected) accentColor else Color.Transparent
-    val backgroundColor = if (isSelected) {
-        accentColor.copy(alpha = 0.09f)
-    } else {
-        KanaTheme.colors.surfaceElevated
+    val isLight = KanaTheme.colors.isLight
+    val borderColor = when {
+        isSelected -> accentColor
+        isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.70f else 0.14f)
+        else -> Color.Transparent
+    }
+    val backgroundColor = when {
+        isSelected -> accentColor.copy(alpha = if (isGlassEnabled) 0.16f else 0.09f)
+        isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.44f else 0.07f)
+        else -> KanaTheme.colors.surfaceElevated
     }
 
     Row(
@@ -920,7 +963,7 @@ private fun CustomOptionCard(
             .clip(RoundedCornerShape(16.dp))
             .background(backgroundColor)
             .border(
-                width = if (isSelected) 1.5.dp else 0.dp,
+                width = if (isSelected) 1.5.dp else if (isGlassEnabled) 0.8.dp else 0.dp,
                 color = borderColor,
                 shape = RoundedCornerShape(16.dp)
             )

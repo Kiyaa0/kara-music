@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.settings.ReplayGainMode
+import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
 import kotlin.math.roundToInt
 
@@ -84,12 +85,24 @@ fun AudioPlaybackMenuView(
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val isLight = KanaTheme.colors.isLight
                 IconButton(
                     onClick = onBackClick,
                     modifier = Modifier
                         .size(40.dp)
+                        .then(
+                            if (isGlassEnabled) {
+                                Modifier.border(
+                                    Glassmorphism.specularBorder(isLight = isLight),
+                                    CircleShape
+                                )
+                            } else Modifier
+                        )
                         .clip(CircleShape)
-                        .background(KanaTheme.colors.surfaceElevated)
+                        .background(
+                            if (isGlassEnabled) Color.White.copy(alpha = if (isLight) 0.65f else 0.15f)
+                            else KanaTheme.colors.surfaceElevated
+                        )
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_arrow_back),
@@ -272,12 +285,14 @@ fun AudioPlaybackMenuView(
                                 ReplayGainModeChip(
                                     title = "Per Lagu",
                                     selected = replayGainMode == ReplayGainMode.TRACK,
+                                    isGlass = isGlassEnabled,
                                     onClick = { onSelectReplayGainMode(ReplayGainMode.TRACK) },
                                     modifier = Modifier.weight(1f)
                                 )
                                 ReplayGainModeChip(
                                     title = "Per Album",
                                     selected = replayGainMode == ReplayGainMode.ALBUM,
+                                    isGlass = isGlassEnabled,
                                     onClick = { onSelectReplayGainMode(ReplayGainMode.ALBUM) },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -358,17 +373,30 @@ private fun ReplayGainModeChip(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
+    isGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (selected) KanaTheme.colors.accent.copy(alpha = 0.16f) else KanaTheme.colors.surfaceElevated
-    val borderCol = if (selected) KanaTheme.colors.accent else Color.Transparent
+    val isLight = KanaTheme.colors.isLight
+    val bg = when {
+        selected -> KanaTheme.colors.accent.copy(alpha = if (isGlass) 0.22f else 0.16f)
+        isGlass -> Color.White.copy(alpha = if (isLight) 0.56f else 0.10f)
+        else -> KanaTheme.colors.surfaceElevated
+    }
     val textCol = if (selected) KanaTheme.colors.accent else KanaTheme.colors.onBackground
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .border(1.5.dp, borderCol, RoundedCornerShape(12.dp))
+            .then(
+                if (selected) {
+                    Modifier.border(1.5.dp, KanaTheme.colors.accent, RoundedCornerShape(12.dp))
+                } else if (isGlass) {
+                    Modifier.border(Glassmorphism.specularBorder(isLight = isLight), RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 12.dp),
         contentAlignment = Alignment.Center

@@ -1,5 +1,6 @@
 package com.kana.ui.lyrics
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
@@ -7,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -70,6 +73,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -135,6 +139,7 @@ fun LyricsScreen(
     onPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onClose: () -> Unit,
+    isGlassEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
@@ -296,6 +301,23 @@ fun LyricsScreen(
     )
 
     val isKawaii = KanaTheme.isKawaiiPop
+    val isThemeLight = KanaTheme.colors.isLight
+    val isLightGlass = isGlassEnabled && isThemeLight
+
+    // Ensure system status bar icons stay legible against LyricsScreen canvas
+    val view = LocalView.current
+    DisposableEffect(view, isKawaii, isLightGlass, isThemeLight) {
+        val window = (view.context as? Activity)?.window
+        val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (insetsController != null && !view.isInEditMode) {
+            insetsController.isAppearanceLightStatusBars = isKawaii || isLightGlass
+        }
+        onDispose {
+            if (insetsController != null && !view.isInEditMode) {
+                insetsController.isAppearanceLightStatusBars = isThemeLight
+            }
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize()
@@ -325,11 +347,72 @@ fun LyricsScreen(
                 }
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
                 .clip(currentCornerShape)
-                .background(if (isKawaii) com.kana.ui.theme.KawaiiColors.Cream else Color(0xFF0F0F0F))
+                .background(
+                    when {
+                        isKawaii -> com.kana.ui.theme.KawaiiColors.Cream
+                        isLightGlass -> Color(0xFFF6F8FC)
+                        else -> Color(0xFF0F0F0F)
+                    }
+                )
                 .nestedScroll(nestedScrollConnection)
         ) {
             if (isKawaii) {
                 com.kana.ui.theme.KawaiiBackground(modifier = Modifier.fillMaxSize()) {}
+            } else if (isLightGlass) {
+                // Authentic iPhone Light Frosted Glass canvas
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFFFAFBFD), Color(0xFFEFF2F8))
+                            )
+                        )
+                )
+                val bmp = coverBitmap
+                if (bmp != null && !bmp.isRecycled) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.35f
+                                scaleY = 1.35f
+                                alpha = 0.65f
+                            }
+                            .then(
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                    Modifier.blur(56.dp)
+                                } else Modifier
+                            )
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    dynamicDominantColor.copy(alpha = 0.14f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFFF8FAFE).copy(alpha = 0.64f),
+                                    Color(0xFFF1F4FA).copy(alpha = 0.82f)
+                                )
+                            )
+                        )
+                )
             } else {
                 // Background blurred album art & gradient layer
                 val bmp = coverBitmap
@@ -340,10 +423,10 @@ fun LyricsScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = 0.28f }
+                            .graphicsLayer { alpha = if (isGlassEnabled) 0.42f else 0.28f }
                             .then(
                                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                    Modifier.blur(ADAPTIVE_BLUR_DP)
+                                    Modifier.blur(if (isGlassEnabled) 52.dp else ADAPTIVE_BLUR_DP)
                                 } else Modifier
                             )
                     )
@@ -369,6 +452,8 @@ fun LyricsScreen(
                     artist = playerUiState.currentItemArtist ?: "",
                     lyricsSource = (lyricsState as? LyricsUiState.Success)?.lyrics?.source ?: LyricsSource.NONE,
                     onClose = performDismiss,
+                    isGlassEnabled = isGlassEnabled,
+                    isLightGlass = isLightGlass,
                     modifier = Modifier
                         .fillMaxWidth()
                         .pointerInput(Unit) {
@@ -438,7 +523,8 @@ fun LyricsScreen(
                         onResetOffset = {
                             val currentOffset = (lyricsState as? LyricsUiState.Success)?.lyrics?.timeOffsetMs ?: 0L
                             lyricsRepository.adjustOffset(-currentOffset)
-                        }
+                        },
+                        isLightGlass = isLightGlass
                     )
                 }
 
@@ -473,13 +559,22 @@ fun LyricsScreen(
                 ) {
                     when (val state = lyricsState) {
                         is LyricsUiState.Loading -> {
+                            val loadingColor = when {
+                                isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.85f)
+                                isLightGlass -> Color(0xFF101320).copy(alpha = 0.80f)
+                                else -> Color.White.copy(alpha = 0.8f)
+                            }
                             Column(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.Center,
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 CircularProgressIndicator(
-                                    color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else Color.White,
+                                    color = when {
+                                        isKawaii -> com.kana.ui.theme.KawaiiColors.Pink
+                                        isLightGlass -> KanaTheme.colors.accent
+                                        else -> Color.White
+                                    },
                                     strokeWidth = 3.dp,
                                     modifier = Modifier.size(42.dp)
                                 )
@@ -487,7 +582,7 @@ fun LyricsScreen(
                                 Text(
                                     text = "Mencari lirik...",
                                     style = KanaTheme.typography.body,
-                                    color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.8f)
+                                    color = loadingColor
                                 )
                             }
                         }
@@ -501,6 +596,7 @@ fun LyricsScreen(
                                     timeOffsetMs = data.timeOffsetMs,
                                     showRomaji = showRomaji,
                                     showTranslation = showTranslation,
+                                    isLightGlass = isLightGlass,
                                     onSeekTo = onSeekTo
                                 )
                             } else {
@@ -509,6 +605,7 @@ fun LyricsScreen(
                                     translatedPlain = if (showTranslation) data.translatedPlainLyrics else null,
                                     showRomaji = showRomaji,
                                     showTranslation = showTranslation,
+                                    isLightGlass = isLightGlass,
                                     onSearchSynced = { showSearchDialog = true },
                                     onPickLrc = { lrcPickerLauncher.launch("*/*") }
                                 )
@@ -517,6 +614,7 @@ fun LyricsScreen(
 
                         is LyricsUiState.NoSong -> {
                             NoSongView(
+                                isLightGlass = isLightGlass,
                                 onClose = performDismiss
                             )
                         }
@@ -524,6 +622,7 @@ fun LyricsScreen(
                         is LyricsUiState.Error, is LyricsUiState.Idle -> {
                             NoLyricsView(
                                 errorMessage = (lyricsState as? LyricsUiState.Error)?.message,
+                                isLightGlass = isLightGlass,
                                 onSearchManually = { showSearchDialog = true },
                                 onPickLrc = { lrcPickerLauncher.launch("*/*") },
                                 onRetry = {
@@ -549,6 +648,8 @@ fun LyricsScreen(
                         showRomaji = showRomaji,
                         showTranslation = showTranslation,
                         isTranslating = isTranslating,
+                        isGlassEnabled = isGlassEnabled,
+                        isLightGlass = isLightGlass,
                         onToggleRomaji = {
                             val willShow = !showRomaji
                             showRomaji = willShow
@@ -599,6 +700,7 @@ fun LyricsScreen(
                 onNext = onNext,
                 onPrevious = onPrevious,
                 onSeekTo = onSeekTo,
+                isLightGlass = isLightGlass,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -606,21 +708,22 @@ fun LyricsScreen(
                     .hazeBlur(
                         input = HazeInput.Sources(lyricsHazeState),
                         style = Glassmorphism.iosFrostedGlass(
-                            isLight = isKawaii,
-                            blurRadius = 36.dp,
-                            noiseFactor = 0.12f
+                            isLight = isKawaii || isLightGlass,
+                            accentColor = dynamicDominantColor,
+                            blurRadius = if (isGlassEnabled) 40.dp else 36.dp,
+                            noiseFactor = if (isGlassEnabled) 0.07f else 0.12f
                         )
                     )
                     .background(
-                        if (isKawaii) {
-                            Brush.verticalGradient(
+                        when {
+                            isKawaii -> Brush.verticalGradient(
                                 listOf(
                                     com.kana.ui.theme.KawaiiColors.Cream.copy(alpha = 0.82f),
                                     com.kana.ui.theme.KawaiiColors.Cream.copy(alpha = 0.68f)
                                 )
                             )
-                        } else {
-                            Brush.verticalGradient(
+                            isLightGlass -> Glassmorphism.cardFillBrush(isLight = true, accentColor = dynamicDominantColor)
+                            else -> Brush.verticalGradient(
                                 listOf(
                                     Color.White.copy(alpha = 0.12f),
                                     Color.Transparent
@@ -629,24 +732,19 @@ fun LyricsScreen(
                         }
                     )
                     .border(
-                        BorderStroke(
-                            if (isKawaii) 2.dp else 1.dp,
-                            if (isKawaii) {
+                        when {
+                            isKawaii -> BorderStroke(
+                                2.dp,
                                 Brush.verticalGradient(
                                     listOf(
                                         com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.75f),
                                         com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.45f)
                                     )
                                 )
-                            } else {
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.45f),
-                                        Color.White.copy(alpha = 0.08f)
-                                    )
-                                )
-                            }
-                        ),
+                            )
+                            isLightGlass -> Glassmorphism.specularBorder(isLight = true, accentColor = dynamicDominantColor)
+                            else -> Glassmorphism.specularBorder(isLight = false)
+                        },
                         RoundedCornerShape(24.dp)
                     )
                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -703,12 +801,22 @@ private fun LyricsHeader(
     onPickLrc: () -> Unit,
     onShareCard: () -> Unit = {},
     onToggleFloating: () -> Unit = {},
+    isGlassEnabled: Boolean = false,
+    isLightGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
     val isKawaii = KanaTheme.isKawaiiPop
-    val headerContentColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
-    val headerButtonBg = if (isKawaii) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.12f)
+    val headerContentColor = when {
+        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+        isLightGlass -> Color(0xFF101320)
+        else -> Color.White
+    }
+    val headerButtonBg = when {
+        isKawaii -> Color.White.copy(alpha = 0.72f)
+        isLightGlass -> Color.White.copy(alpha = 0.72f)
+        else -> Color.White.copy(alpha = 0.14f)
+    }
 
     Row(
         modifier = modifier
@@ -721,11 +829,15 @@ private fun LyricsHeader(
             onClick = onClose,
             modifier = Modifier
                 .size(40.dp)
+                .then(
+                    when {
+                        isKawaii -> Modifier.border(1.5.dp, com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.5f), CircleShape)
+                        isGlassEnabled -> Modifier.border(Glassmorphism.specularBorder(isLight = isLightGlass), CircleShape)
+                        else -> Modifier
+                    }
+                )
                 .clip(CircleShape)
                 .background(headerButtonBg)
-                .then(
-                    if (isKawaii) Modifier.border(1.5.dp, com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.5f), CircleShape) else Modifier
-                )
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
@@ -812,11 +924,15 @@ private fun LyricsHeader(
                 onClick = { showMoreMenu = true },
                 modifier = Modifier
                     .size(40.dp)
+                    .then(
+                        when {
+                            isKawaii -> Modifier.border(1.5.dp, com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.5f), CircleShape)
+                            isGlassEnabled -> Modifier.border(Glassmorphism.specularBorder(isLight = isLightGlass), CircleShape)
+                            else -> Modifier
+                        }
+                    )
                     .clip(CircleShape)
                     .background(headerButtonBg)
-                    .then(
-                        if (isKawaii) Modifier.border(1.5.dp, com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.5f), CircleShape) else Modifier
-                    )
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_more_vert),
@@ -826,18 +942,21 @@ private fun LyricsHeader(
                 )
             }
 
+            val menuBg = if (isLightGlass) Color(0xFFF6F8FC) else Color(0xFF20222C)
+            val menuTextColor = if (isLightGlass) Color(0xFF101320) else Color.White
+            val menuBorderColor = if (isLightGlass) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
             DropdownMenu(
                 expanded = showMoreMenu,
                 onDismissRequest = { showMoreMenu = false },
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF20222C))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                    .background(menuBg)
+                    .border(1.dp, menuBorderColor, RoundedCornerShape(16.dp))
             ) {
                 DropdownMenuItem(
-                    text = { Text("Cari Lirik Online", color = Color.White, fontSize = 13.5.sp) },
+                    text = { Text("Cari Lirik Online", color = menuTextColor, fontSize = 13.5.sp) },
                     leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_search), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_search), null, tint = menuTextColor.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
                     },
                     onClick = {
                         showMoreMenu = false
@@ -845,9 +964,9 @@ private fun LyricsHeader(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Pilih File .LRC Lokal", color = Color.White, fontSize = 13.5.sp) },
+                    text = { Text("Pilih File .LRC Lokal", color = menuTextColor, fontSize = 13.5.sp) },
                     leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_folder), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_folder), null, tint = menuTextColor.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
                     },
                     onClick = {
                         showMoreMenu = false
@@ -855,9 +974,9 @@ private fun LyricsHeader(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Kalibrasi Waktu (Offset ±s)", color = Color.White, fontSize = 13.5.sp) },
+                    text = { Text("Kalibrasi Waktu (Offset ±s)", color = menuTextColor, fontSize = 13.5.sp) },
                     leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_sync), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_sync), null, tint = menuTextColor.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
                     },
                     onClick = {
                         showMoreMenu = false
@@ -865,9 +984,9 @@ private fun LyricsHeader(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Bagikan Kartu Lirik", color = Color.White, fontSize = 13.5.sp) },
+                    text = { Text("Bagikan Kartu Lirik", color = menuTextColor, fontSize = 13.5.sp) },
                     leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_share), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_share), null, tint = menuTextColor.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
                     },
                     onClick = {
                         showMoreMenu = false
@@ -875,9 +994,9 @@ private fun LyricsHeader(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Lirik Mengambang", color = Color.White, fontSize = 13.5.sp) },
+                    text = { Text("Lirik Mengambang", color = menuTextColor, fontSize = 13.5.sp) },
                     leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_fullscreen), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_fullscreen), null, tint = menuTextColor.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
                     },
                     onClick = {
                         showMoreMenu = false
@@ -899,11 +1018,25 @@ private fun LyricsFloatingLanguagePills(
     showRomaji: Boolean,
     showTranslation: Boolean,
     isTranslating: Boolean,
+    isGlassEnabled: Boolean = false,
+    isLightGlass: Boolean = false,
     onToggleRomaji: () -> Unit,
     onToggleTranslation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isKawaii = KanaTheme.isKawaiiPop
+    val inactiveBg = when {
+        isKawaii -> Color.White.copy(alpha = 0.85f)
+        isLightGlass -> Color.White.copy(alpha = 0.72f)
+        else -> Color.White.copy(alpha = 0.14f)
+    }
+    val inactiveTextColor = when {
+        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+        isLightGlass -> Color(0xFF101320)
+        else -> Color.White.copy(alpha = 0.88f)
+    }
+    val activeTextColor = if (isKawaii || isLightGlass) Color.White else Color.Black
+
     Row(
         modifier = modifier
             .padding(horizontal = 20.dp, vertical = 6.dp),
@@ -918,16 +1051,19 @@ private fun LyricsFloatingLanguagePills(
                     .background(
                         if (showRomaji) {
                             if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else KanaTheme.colors.accent
-                        } else {
-                            if (isKawaii) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f)
-                        }
+                        } else inactiveBg
                     )
                     .border(
                         1.dp,
                         if (showRomaji) {
                             if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else KanaTheme.colors.accent
                         } else {
-                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.22f)
+                            when {
+                                isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.35f)
+                                isLightGlass -> Color.White.copy(alpha = 0.88f)
+                                isGlassEnabled -> Color.White.copy(alpha = 0.28f)
+                                else -> Color.White.copy(alpha = 0.22f)
+                            }
                         },
                         RoundedCornerShape(100.dp)
                     )
@@ -942,22 +1078,14 @@ private fun LyricsFloatingLanguagePills(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "あ",
-                        color = if (showRomaji) {
-                            if (isKawaii) Color.White else Color.Black
-                        } else {
-                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
-                        },
+                        color = if (showRomaji) activeTextColor else inactiveTextColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = "Romaji",
-                        color = if (showRomaji) {
-                            if (isKawaii) Color.White else Color.Black
-                        } else {
-                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White.copy(alpha = 0.85f)
-                        },
+                        color = if (showRomaji) activeTextColor else inactiveTextColor,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.5.sp
                     )
@@ -973,16 +1101,19 @@ private fun LyricsFloatingLanguagePills(
                 .background(
                     if (showTranslation) {
                         if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else KanaTheme.colors.accent
-                    } else {
-                        if (isKawaii) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f)
-                    }
+                    } else inactiveBg
                 )
                 .border(
                     1.dp,
                     if (showTranslation) {
                         if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else KanaTheme.colors.accent
                     } else {
-                        if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.22f)
+                        when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.35f)
+                            isLightGlass -> Color.White.copy(alpha = 0.88f)
+                            isGlassEnabled -> Color.White.copy(alpha = 0.28f)
+                            else -> Color.White.copy(alpha = 0.22f)
+                        }
                     },
                     RoundedCornerShape(100.dp)
                 )
@@ -997,11 +1128,7 @@ private fun LyricsFloatingLanguagePills(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isTranslating) {
                     CircularProgressIndicator(
-                        color = if (showTranslation) {
-                            if (isKawaii) Color.White else Color.Black
-                        } else {
-                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
-                        },
+                        color = if (showTranslation) activeTextColor else inactiveTextColor,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(11.dp)
                     )
@@ -1009,11 +1136,7 @@ private fun LyricsFloatingLanguagePills(
                 } else {
                     Text(
                         text = "译",
-                        color = if (showTranslation) {
-                            if (isKawaii) Color.White else Color.Black
-                        } else {
-                            if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
-                        },
+                        color = if (showTranslation) activeTextColor else inactiveTextColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
@@ -1021,11 +1144,7 @@ private fun LyricsFloatingLanguagePills(
                 }
                 Text(
                     text = "Arti ID",
-                    color = if (showTranslation) {
-                        if (isKawaii) Color.White else Color.Black
-                    } else {
-                        if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White.copy(alpha = 0.85f)
-                    },
+                    color = if (showTranslation) activeTextColor else inactiveTextColor,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 11.5.sp
                 )
@@ -1061,18 +1180,33 @@ private fun containsCjkOrJapanese(text: String): Boolean {
 private fun OffsetCalibrationBar(
     currentOffsetMs: Long,
     onAdjustOffset: (Long) -> Unit,
-    onResetOffset: () -> Unit
+    onResetOffset: () -> Unit,
+    isLightGlass: Boolean = false
 ) {
     val isKawaii = KanaTheme.isKawaiiPop
-    val contentColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
+    val contentColor = when {
+        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+        isLightGlass -> Color(0xFF101320)
+        else -> Color.White
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (isKawaii) Color.White.copy(alpha = 0.80f) else Color.Black.copy(alpha = 0.55f))
+            .background(
+                when {
+                    isKawaii -> Color.White.copy(alpha = 0.80f)
+                    isLightGlass -> Color.White.copy(alpha = 0.72f)
+                    else -> Color.Black.copy(alpha = 0.55f)
+                }
+            )
             .then(
-                if (isKawaii) Modifier.border(1.5.dp, com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.45f), RoundedCornerShape(16.dp)) else Modifier
+                when {
+                    isKawaii -> Modifier.border(1.5.dp, com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                    isLightGlass -> Modifier.border(Glassmorphism.specularBorder(isLight = true), RoundedCornerShape(16.dp))
+                    else -> Modifier
+                }
             )
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1117,6 +1251,7 @@ private fun SyncedLyricsList(
     timeOffsetMs: Long,
     showRomaji: Boolean = false,
     showTranslation: Boolean = false,
+    isLightGlass: Boolean = false,
     onSeekTo: (Long) -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -1231,10 +1366,15 @@ private fun SyncedLyricsList(
                 val isActive = index == activeIndex
 
                 val isKawaii = KanaTheme.isKawaiiPop
+                val baseLyricsColor = when {
+                    isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+                    isLightGlass -> Color(0xFF101320)
+                    else -> Color.White
+                }
 
                 // Smooth color transition
                 val textColor by animateColorAsState(
-                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.90f),
+                    targetValue = if (isActive) baseLyricsColor else baseLyricsColor.copy(alpha = 0.90f),
                     animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
                     label = "LyricsTextColor"
                 )
@@ -1255,7 +1395,7 @@ private fun SyncedLyricsList(
 
                 // Smooth GPU opacity transition
                 val lineAlpha by animateFloatAsState(
-                    targetValue = if (isActive) 1f else if (isKawaii) 0.50f else 0.35f,
+                    targetValue = if (isActive) 1f else if (isKawaii || isLightGlass) 0.45f else 0.35f,
                     animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
                     label = "LyricsLineAlpha"
                 )
@@ -1305,7 +1445,7 @@ private fun SyncedLyricsList(
                             if (romaji.isNotBlank() && romaji != item.text) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 val romajiColor by animateColorAsState(
-                                    targetValue = if (isActive) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.70f),
+                                    targetValue = if (isActive) baseLyricsColor.copy(alpha = 0.90f) else baseLyricsColor.copy(alpha = 0.70f),
                                     animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
                                     label = "RomajiColor"
                                 )
@@ -1327,7 +1467,7 @@ private fun SyncedLyricsList(
                         if (showTranslation && !item.translation.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             val translationColor by animateColorAsState(
-                                targetValue = if (isActive) KanaTheme.colors.accent else Color.White.copy(alpha = 0.75f),
+                                targetValue = if (isActive) KanaTheme.colors.accent else baseLyricsColor.copy(alpha = 0.75f),
                                 animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
                                 label = "TranslationColor"
                             )
@@ -1396,10 +1536,16 @@ private fun PlainLyricsView(
     translatedPlain: String? = null,
     showRomaji: Boolean = false,
     showTranslation: Boolean = false,
+    isLightGlass: Boolean = false,
     onSearchSynced: () -> Unit,
     onPickLrc: () -> Unit
 ) {
     val isKawaii = KanaTheme.isKawaiiPop
+    val contentColor = when {
+        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+        isLightGlass -> Color(0xFF101320)
+        else -> Color.White
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1415,14 +1561,14 @@ private fun PlainLyricsView(
             Text(
                 text = "Lirik Teks (Tanpa Sinkronisasi)",
                 style = KanaTheme.typography.caption,
-                color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.65f)
+                color = contentColor.copy(alpha = 0.70f)
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onPickLrc) {
                     Text(
                         text = "Pilih .LRC",
-                        color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White.copy(alpha = 0.85f),
+                        color = contentColor.copy(alpha = 0.85f),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp
                     )
@@ -1448,7 +1594,6 @@ private fun PlainLyricsView(
             val lines = plainLyrics.lines()
             val translatedLines = translatedPlain?.lines() ?: emptyList()
             itemsIndexed(lines) { index, line ->
-                val isKawaii = KanaTheme.isKawaiiPop
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1457,7 +1602,7 @@ private fun PlainLyricsView(
                 ) {
                     Text(
                         text = line.ifBlank { " " },
-                        color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White.copy(alpha = 0.92f),
+                        color = if (isKawaii || isLightGlass) contentColor else Color.White.copy(alpha = 0.92f),
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         style = androidx.compose.ui.text.TextStyle.Default,
@@ -1470,7 +1615,7 @@ private fun PlainLyricsView(
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = romaji,
-                                color = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.60f),
+                                color = contentColor.copy(alpha = 0.65f),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal,
                                 style = androidx.compose.ui.text.TextStyle.Default,
@@ -1502,10 +1647,15 @@ private fun PlainLyricsView(
 
 @Composable
 private fun NoSongView(
+    isLightGlass: Boolean = false,
     onClose: () -> Unit
 ) {
     val isKawaii = KanaTheme.isKawaiiPop
-    val contentColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
+    val contentColor = when {
+        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+        isLightGlass -> Color(0xFF101320)
+        else -> Color.White
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1517,7 +1667,7 @@ private fun NoSongView(
             modifier = Modifier
                 .size(76.dp)
                 .clip(CircleShape)
-                .background(if (isKawaii) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f)),
+                .background(if (isKawaii || isLightGlass) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1553,7 +1703,7 @@ private fun NoSongView(
             shape = RoundedCornerShape(24.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else KanaTheme.colors.accent,
-                contentColor = if (isKawaii) Color.White else Color.Black
+                contentColor = if (isKawaii || isLightGlass) Color.White else Color.Black
             )
         ) {
             Icon(
@@ -1570,12 +1720,17 @@ private fun NoSongView(
 @Composable
 private fun NoLyricsView(
     errorMessage: String?,
+    isLightGlass: Boolean = false,
     onSearchManually: () -> Unit,
     onPickLrc: () -> Unit,
     onRetry: () -> Unit
 ) {
     val isKawaii = KanaTheme.isKawaiiPop
-    val contentColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
+    val contentColor = when {
+        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+        isLightGlass -> Color(0xFF101320)
+        else -> Color.White
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1587,7 +1742,7 @@ private fun NoLyricsView(
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(if (isKawaii) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.10f)),
+                .background(if (isKawaii || isLightGlass) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.10f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1628,7 +1783,7 @@ private fun NoLyricsView(
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else KanaTheme.colors.accent,
-                        contentColor = if (isKawaii) Color.White else Color.Black
+                        contentColor = if (isKawaii || isLightGlass) Color.White else Color.Black
                     )
                 ) {
                     Icon(
@@ -1644,7 +1799,7 @@ private fun NoLyricsView(
                     onClick = onRetry,
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isKawaii) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.15f),
+                        containerColor = if (isKawaii || isLightGlass) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.15f),
                         contentColor = contentColor
                     )
                 ) {
@@ -1657,7 +1812,7 @@ private fun NoLyricsView(
                 onClick = onPickLrc,
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isKawaii) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.10f),
+                    containerColor = if (isKawaii || isLightGlass) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.10f),
                     contentColor = contentColor
                 )
             ) {
@@ -1681,10 +1836,15 @@ private fun LyricsBottomTransport(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    isLightGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isKawaii = KanaTheme.isKawaiiPop
-    val contentColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy else Color.White
+    val contentColor = when {
+        isKawaii -> com.kana.ui.theme.KawaiiColors.Navy
+        isLightGlass -> Color(0xFF101320)
+        else -> Color.White
+    }
     Column(
         modifier = modifier
     ) {
@@ -1700,8 +1860,16 @@ private fun LyricsBottomTransport(
         KanaSlider(
             value = activePos.toFloat(),
             valueRange = 0f..duration.toFloat(),
-            activeTrackColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else Color.White,
-            inactiveTrackColor = if (isKawaii) com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.25f),
+            activeTrackColor = when {
+                isKawaii -> com.kana.ui.theme.KawaiiColors.Pink
+                isLightGlass -> KanaTheme.colors.accent
+                else -> Color.White
+            },
+            inactiveTrackColor = when {
+                isKawaii -> com.kana.ui.theme.KawaiiColors.Navy.copy(alpha = 0.20f)
+                isLightGlass -> Color(0xFF101320).copy(alpha = 0.16f)
+                else -> Color.White.copy(alpha = 0.25f)
+            },
             onValueChange = {
                 isScrubbing = true
                 scrubPos = it
@@ -1761,7 +1929,13 @@ private fun LyricsBottomTransport(
                 modifier = Modifier
                     .size(60.dp)
                     .clip(CircleShape)
-                    .background(if (isKawaii) com.kana.ui.theme.KawaiiColors.Pink else Color.White)
+                    .background(
+                        when {
+                            isKawaii -> com.kana.ui.theme.KawaiiColors.Pink
+                            isLightGlass -> Color(0xFF101320)
+                            else -> Color.White
+                        }
+                    )
                     .then(
                         if (isKawaii) Modifier.border(2.dp, com.kana.ui.theme.KawaiiColors.Navy, CircleShape) else Modifier
                     )
@@ -1771,7 +1945,7 @@ private fun LyricsBottomTransport(
                         id = if (playerUiState.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
                     ),
                     contentDescription = if (playerUiState.isPlaying) "Pause" else "Play",
-                    tint = if (isKawaii) Color.White else Color.Black,
+                    tint = if (isKawaii || isLightGlass) Color.White else Color.Black,
                     modifier = Modifier.size(32.dp)
                 )
             }

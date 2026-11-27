@@ -1,6 +1,5 @@
 package com.kana.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
+import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
 
 val LocalIsGlassSettings = compositionLocalOf { false }
@@ -73,28 +73,27 @@ fun SettingsGroup(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isLight = KanaTheme.colors.isLight
-    val containerBg = if (isGlass) {
-        if (isLight) Color.White.copy(alpha = 0.88f) else Color(0xFF141722).copy(alpha = 0.85f)
-    } else {
-        KanaTheme.colors.surfaceElevated
-    }
-    val containerBorder = if (isGlass) {
-        BorderStroke(
-            0.5.dp,
-            if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.09f)
-        )
-    } else null
+    val groupShape = RoundedCornerShape(18.dp)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (containerBorder != null) {
-                    Modifier.border(containerBorder, RoundedCornerShape(16.dp))
+                if (isGlass) {
+                    Modifier.border(
+                        Glassmorphism.specularBorder(isLight = isLight),
+                        groupShape
+                    )
                 } else Modifier
             )
-            .clip(RoundedCornerShape(16.dp))
-            .background(containerBg)
+            .clip(groupShape)
+            .then(
+                if (isGlass) {
+                    Modifier.background(Glassmorphism.cardFillBrush(isLight = isLight))
+                } else {
+                    Modifier.background(KanaTheme.colors.surfaceElevated)
+                }
+            )
     ) {
         content()
     }
@@ -200,6 +199,8 @@ fun SettingsSwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null
 ) {
+    val isGlass = LocalIsGlassSettings.current
+    val isLight = KanaTheme.colors.isLight
     SettingsRow(
         title = title,
         subtitle = subtitle,
@@ -212,8 +213,10 @@ fun SettingsSwitchRow(
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
                     checkedTrackColor = KanaTheme.colors.accent,
-                    uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                    uncheckedTrackColor = KanaTheme.colors.surface
+                    uncheckedThumbColor = if (isGlass && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+                    uncheckedTrackColor = if (isGlass) {
+                        if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.16f)
+                    } else KanaTheme.colors.surface
                 )
             )
         }
