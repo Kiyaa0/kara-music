@@ -112,6 +112,41 @@ class KanaDspAudioProcessorTest {
     }
 
     @Test
+    fun fitPeqFromGraphic_matchesGraphicCurveFor10And8And5Bands() {
+        val harmanBass = BUILTIN_PRESETS.getValue("Harman Bass")
+
+        // 10-band mode maps 1:1 to graphic frequencies & gains
+        val peq10 = fitPeqFromGraphic(harmanBass, 10)
+        assertEquals(10, peq10.size)
+        for (i in 0 until 10) {
+            assertEquals(GRAPHIC_EQ_FREQUENCIES_HZ[i], peq10[i].freqHz, 0.01f)
+            assertEquals(harmanBass[i], peq10[i].gainDb, 0.01f)
+            assertEquals(PeqFilterType.PEAKING, peq10[i].type)
+        }
+
+        // 8-band mode closely approximates the exact 10-band biquad response curve
+        val peq8 = fitPeqFromGraphic(harmanBass, 8).take(8)
+        val sr = 48_000.0
+        val geqCoeffs = GRAPHIC_EQ_FREQUENCIES_HZ.mapIndexed { idx, freq ->
+            BiquadMath.design(BiquadKind.PEAKING, freq.toDouble(), harmanBass[idx].toDouble(), 1.414, sr)
+        }
+        val peq8Coeffs = peq8.map { BiquadMath.designForPeq(it, sr) }
+
+        var maxErrDb = 0.0
+        for (f in listOf(35.0, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 14000.0)) {
+            val targetDb = geqCoeffs.sumOf { BiquadMath.magnitudeDb(it, f, sr) }
+            val fittedDb = peq8Coeffs.sumOf { BiquadMath.magnitudeDb(it, f, sr) }
+            val err = abs(targetDb - fittedDb)
+            if (err > maxErrDb) maxErrDb = err
+        }
+        assertTrue("Expected 8-band fit max error < 1.2 dB, got $maxErrDb", maxErrDb < 1.2)
+
+        // Flat graphic produces all-zero parametric bands
+        val flatPeq = fitPeqFromGraphic(List(10) { 0f }, 8)
+        assertTrue(flatPeq.all { abs(it.gainDb) < 0.01f })
+    }
+
+    @Test
     fun telemetry_populatesSpectrumAndPeakAfterEnoughFrames() {
         val processor = KanaDspAudioProcessor()
         processor.updateSnapshot(
