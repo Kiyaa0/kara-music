@@ -50,7 +50,9 @@ import com.kana.settings.EqDspSettings
 import com.kana.settings.MiniPlayerStyle
 import com.kana.settings.NowPlayingCoverStyle
 import com.kana.settings.ReplayGainMode
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 
 enum class SettingsSubScreen {
     MAIN,
@@ -158,32 +160,44 @@ fun SettingsView(
                             )
 
                             val isLight = KanaTheme.colors.isLight
+                            val isKawaii = KanaTheme.isKawaiiPop
                             IconButton(
                                 onClick = { showTopInfoSheet = true },
                                 modifier = Modifier
+                                    .then(if (isKawaii) Modifier.padding(end = 2.dp, bottom = 2.dp) else Modifier)
                                     .size(38.dp)
                                     .then(
-                                        if (isGlassEnabled) {
-                                            Modifier.border(
-                                                BorderStroke(
-                                                    1.dp,
-                                                    Color.White.copy(alpha = if (isLight) 0.85f else 0.25f)
-                                                ),
-                                                CircleShape
+                                        when {
+                                            isKawaii -> Modifier.stickerOutline(
+                                                shape = CircleShape,
+                                                fill = BerryPopTokens.Paper,
+                                                strokeWidth = 2.dp,
+                                                shadowOffset = 2.dp,
+                                                outlineColor = BerryPopTokens.Ink,
+                                                shadowColor = BerryPopTokens.Ink
                                             )
-                                        } else Modifier
-                                    )
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isGlassEnabled) {
-                                            if (isLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f)
-                                        } else KanaTheme.colors.surfaceElevated
+                                            isGlassEnabled -> Modifier
+                                                .border(
+                                                    BorderStroke(
+                                                        1.dp,
+                                                        Color.White.copy(alpha = if (isLight) 0.85f else 0.25f)
+                                                    ),
+                                                    CircleShape
+                                                )
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f)
+                                                )
+                                            else -> Modifier
+                                                .clip(CircleShape)
+                                                .background(KanaTheme.colors.surfaceElevated)
+                                        }
                                     )
                             ) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_info),
                                     contentDescription = "Settings Info",
-                                    tint = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.85f),
+                                    tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.85f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -358,7 +372,7 @@ fun SettingsSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = KanaTheme.colors.background,
+        containerColor = if (KanaTheme.isKawaiiPop) BerryPopTokens.Paper else KanaTheme.colors.background,
         contentColor = KanaTheme.colors.onBackground
     ) {
         AnimatedContent(

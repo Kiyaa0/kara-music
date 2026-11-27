@@ -43,8 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
 import com.kana.settings.ReplayGainMode
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 import kotlin.math.roundToInt
 
 @Composable
@@ -67,6 +69,25 @@ fun AudioPlaybackMenuView(
     isGlassEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
+    val berrySwitchColors = if (isKawaii) {
+        SwitchDefaults.colors(
+            checkedThumbColor = BerryPopTokens.Paper,
+            checkedTrackColor = BerryPopTokens.Accent,
+            checkedBorderColor = BerryPopTokens.Ink,
+            uncheckedThumbColor = BerryPopTokens.InkSoft,
+            uncheckedTrackColor = BerryPopTokens.Blush,
+            uncheckedBorderColor = BerryPopTokens.Ink
+        )
+    } else {
+        SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = KanaTheme.colors.accent,
+            uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
+            uncheckedTrackColor = KanaTheme.colors.surface
+        )
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -89,25 +110,35 @@ fun AudioPlaybackMenuView(
                 IconButton(
                     onClick = onBackClick,
                     modifier = Modifier
+                        .then(if (isKawaii) Modifier.padding(end = 2.dp, bottom = 2.dp) else Modifier)
                         .size(40.dp)
                         .then(
-                            if (isGlassEnabled) {
-                                Modifier.border(
-                                    Glassmorphism.specularBorder(isLight = isLight),
-                                    CircleShape
+                            when {
+                                isKawaii -> Modifier.stickerOutline(
+                                    shape = CircleShape,
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = 2.dp,
+                                    shadowOffset = 2.dp,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
                                 )
-                            } else Modifier
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            if (isGlassEnabled) Color.White.copy(alpha = if (isLight) 0.65f else 0.15f)
-                            else KanaTheme.colors.surfaceElevated
+                                isGlassEnabled -> Modifier
+                                    .border(
+                                        Glassmorphism.specularBorder(isLight = isLight),
+                                        CircleShape
+                                    )
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (isLight) 0.65f else 0.15f))
+                                else -> Modifier
+                                    .clip(CircleShape)
+                                    .background(KanaTheme.colors.surfaceElevated)
+                            }
                         )
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_arrow_back),
                         contentDescription = "Back",
-                        tint = KanaTheme.colors.onBackground,
+                        tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.onBackground,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -143,12 +174,7 @@ fun AudioPlaybackMenuView(
                         Switch(
                             checked = crossfadeEnabled,
                             onCheckedChange = onToggleCrossfade,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = KanaTheme.colors.accent,
-                                uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                                uncheckedTrackColor = KanaTheme.colors.surface
-                            )
+                            colors = berrySwitchColors
                         )
                     }
                 )
@@ -209,12 +235,7 @@ fun AudioPlaybackMenuView(
                         Switch(
                             checked = gaplessEnabled,
                             onCheckedChange = onToggleGapless,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = KanaTheme.colors.accent,
-                                uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                                uncheckedTrackColor = KanaTheme.colors.surface
-                            )
+                            colors = berrySwitchColors
                         )
                     }
                 )
@@ -239,12 +260,7 @@ fun AudioPlaybackMenuView(
                         Switch(
                             checked = replayGainEnabled,
                             onCheckedChange = onToggleReplayGain,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = KanaTheme.colors.accent,
-                                uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                                uncheckedTrackColor = KanaTheme.colors.surface
-                            )
+                            colors = berrySwitchColors
                         )
                     }
                 )
@@ -352,12 +368,7 @@ fun AudioPlaybackMenuView(
                                 Switch(
                                     checked = replayGainPreventClipping,
                                     onCheckedChange = onTogglePreventClipping,
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = KanaTheme.colors.accent,
-                                        uncheckedThumbColor = KanaTheme.colors.onSurfaceVariant,
-                                        uncheckedTrackColor = KanaTheme.colors.surface
-                                    )
+                                    colors = berrySwitchColors
                                 )
                             }
                         )
@@ -377,24 +388,48 @@ private fun ReplayGainModeChip(
     modifier: Modifier = Modifier
 ) {
     val isLight = KanaTheme.colors.isLight
+    val isKawaii = KanaTheme.isKawaiiPop
+    val chipShape = RoundedCornerShape(12.dp)
     val bg = when {
+        isKawaii && selected -> BerryPopTokens.Accent
+        isKawaii -> BerryPopTokens.Blush
         selected -> KanaTheme.colors.accent.copy(alpha = if (isGlass) 0.22f else 0.16f)
         isGlass -> Color.White.copy(alpha = if (isLight) 0.56f else 0.10f)
         else -> KanaTheme.colors.surfaceElevated
     }
-    val textCol = if (selected) KanaTheme.colors.accent else KanaTheme.colors.onBackground
+    val textCol = when {
+        isKawaii && selected -> BerryPopTokens.Paper
+        isKawaii -> BerryPopTokens.Ink
+        selected -> KanaTheme.colors.accent
+        else -> KanaTheme.colors.onBackground
+    }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
+            .then(if (isKawaii) Modifier.padding(bottom = 3.dp, end = 2.dp) else Modifier)
             .then(
-                if (selected) {
-                    Modifier.border(1.5.dp, KanaTheme.colors.accent, RoundedCornerShape(12.dp))
-                } else if (isGlass) {
-                    Modifier.border(Glassmorphism.specularBorder(isLight = isLight), RoundedCornerShape(12.dp))
+                if (isKawaii) {
+                    Modifier.stickerOutline(
+                        shape = chipShape,
+                        fill = bg,
+                        strokeWidth = BerryPopTokens.PillStrokeWidth,
+                        shadowOffset = if (selected) 2.dp else 3.dp,
+                        outlineColor = BerryPopTokens.Ink,
+                        shadowColor = BerryPopTokens.Ink
+                    )
                 } else {
                     Modifier
+                        .clip(chipShape)
+                        .background(bg)
+                        .then(
+                            if (selected) {
+                                Modifier.border(1.5.dp, KanaTheme.colors.accent, chipShape)
+                            } else if (isGlass) {
+                                Modifier.border(Glassmorphism.specularBorder(isLight = isLight), chipShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                 }
             )
             .clickable(onClick = onClick)

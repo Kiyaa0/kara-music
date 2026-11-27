@@ -32,8 +32,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kana.R
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 
 val LocalIsGlassSettings = compositionLocalOf { false }
 
@@ -47,14 +49,15 @@ fun SettingsSectionHeader(
     modifier: Modifier = Modifier,
     topPadding: Dp = 24.dp
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
     Text(
         text = text,
         style = KanaTheme.typography.caption.copy(
             fontFamily = KanaTheme.typography.body.fontFamily,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = if (isKawaii) FontWeight.Bold else FontWeight.Medium
         ),
-        color = KanaTheme.colors.onSurfaceVariant,
+        color = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.onSurfaceVariant,
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = 8.dp)
@@ -73,25 +76,34 @@ fun SettingsGroup(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isLight = KanaTheme.colors.isLight
-    val groupShape = RoundedCornerShape(18.dp)
+    val isKawaii = KanaTheme.isKawaiiPop
+    val groupShape = RoundedCornerShape(if (isKawaii) 20.dp else 18.dp)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (isGlass) {
-                    Modifier.border(
-                        Glassmorphism.specularBorder(isLight = isLight),
-                        groupShape
-                    )
-                } else Modifier
-            )
-            .clip(groupShape)
-            .then(
-                if (isGlass) {
-                    Modifier.background(Glassmorphism.cardFillBrush(isLight = isLight))
-                } else {
-                    Modifier.background(KanaTheme.colors.surfaceElevated)
+                when {
+                    isKawaii -> Modifier
+                        .padding(bottom = BerryPopTokens.ShadowOffset)
+                        .stickerOutline(
+                            shape = groupShape,
+                            fill = BerryPopTokens.Paper,
+                            strokeWidth = BerryPopTokens.StrokeWidth,
+                            shadowOffset = BerryPopTokens.ShadowOffset,
+                            outlineColor = BerryPopTokens.Ink,
+                            shadowColor = BerryPopTokens.Ink
+                        )
+                    isGlass -> Modifier
+                        .border(
+                            Glassmorphism.specularBorder(isLight = isLight),
+                            groupShape
+                        )
+                        .clip(groupShape)
+                        .background(Glassmorphism.cardFillBrush(isLight = isLight))
+                    else -> Modifier
+                        .clip(groupShape)
+                        .background(KanaTheme.colors.surfaceElevated)
                 }
             )
     ) {
@@ -201,6 +213,7 @@ fun SettingsSwitchRow(
 ) {
     val isGlass = LocalIsGlassSettings.current
     val isLight = KanaTheme.colors.isLight
+    val isKawaii = KanaTheme.isKawaiiPop
     SettingsRow(
         title = title,
         subtitle = subtitle,
@@ -210,14 +223,25 @@ fun SettingsSwitchRow(
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = KanaTheme.colors.accent,
-                    uncheckedThumbColor = if (isGlass && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
-                    uncheckedTrackColor = if (isGlass) {
-                        if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.16f)
-                    } else KanaTheme.colors.surface
-                )
+                colors = if (isKawaii) {
+                    SwitchDefaults.colors(
+                        checkedThumbColor = BerryPopTokens.Paper,
+                        checkedTrackColor = BerryPopTokens.Accent,
+                        checkedBorderColor = BerryPopTokens.Ink,
+                        uncheckedThumbColor = BerryPopTokens.InkSoft,
+                        uncheckedTrackColor = BerryPopTokens.Blush,
+                        uncheckedBorderColor = BerryPopTokens.Ink
+                    )
+                } else {
+                    SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = KanaTheme.colors.accent,
+                        uncheckedThumbColor = if (isGlass && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+                        uncheckedTrackColor = if (isGlass) {
+                            if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.16f)
+                        } else KanaTheme.colors.surface
+                    )
+                }
             )
         }
     )
@@ -232,13 +256,18 @@ fun SettingsDivider(
     startIndent: Dp = 16.dp
 ) {
     val isLight = KanaTheme.colors.isLight
-    val dividerColor = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f)
+    val isKawaii = KanaTheme.isKawaiiPop
+    val dividerColor = when {
+        isKawaii -> BerryPopTokens.Ink.copy(alpha = 0.14f)
+        isLight -> Color.Black.copy(alpha = 0.12f)
+        else -> Color.White.copy(alpha = 0.12f)
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = startIndent)
-            .height(0.5.dp)
+            .padding(start = startIndent, end = if (isKawaii) 16.dp else 0.dp)
+            .height(if (isKawaii) 1.dp else 0.5.dp)
             .background(dividerColor)
     )
 }
@@ -300,18 +329,44 @@ fun OptionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isKawaii = KanaTheme.isKawaiiPop
     val pillShape = RoundedCornerShape(percent = 50)
-    val backgroundColor = if (isSelected) KanaTheme.colors.accent else KanaTheme.colors.surfaceElevated
-    val textColor = if (isSelected) Color.White else KanaTheme.colors.onBackground
+    val backgroundColor = when {
+        isKawaii && isSelected -> BerryPopTokens.Accent
+        isKawaii -> BerryPopTokens.Blush
+        isSelected -> KanaTheme.colors.accent
+        else -> KanaTheme.colors.surfaceElevated
+    }
+    val textColor = when {
+        isKawaii && isSelected -> BerryPopTokens.Paper
+        isKawaii -> BerryPopTokens.Ink
+        isSelected -> Color.White
+        else -> KanaTheme.colors.onBackground
+    }
 
     Box(
         modifier = modifier
+            .then(if (isKawaii) Modifier.padding(bottom = 3.dp, end = 2.dp) else Modifier)
             .height(44.dp)
-            .clip(pillShape)
-            .background(backgroundColor)
             .then(
-                if (!isSelected) Modifier.border(1.dp, KanaTheme.colors.outline, pillShape)
-                else Modifier
+                if (isKawaii) {
+                    Modifier.stickerOutline(
+                        shape = pillShape,
+                        fill = backgroundColor,
+                        strokeWidth = BerryPopTokens.PillStrokeWidth,
+                        shadowOffset = if (isSelected) 2.dp else 3.dp,
+                        outlineColor = BerryPopTokens.Ink,
+                        shadowColor = BerryPopTokens.Ink
+                    )
+                } else {
+                    Modifier
+                        .clip(pillShape)
+                        .background(backgroundColor)
+                        .then(
+                            if (!isSelected) Modifier.border(1.dp, KanaTheme.colors.outline, pillShape)
+                            else Modifier
+                        )
+                }
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center

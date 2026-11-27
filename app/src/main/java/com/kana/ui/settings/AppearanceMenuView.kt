@@ -50,6 +50,7 @@ import com.kana.settings.NowPlayingCoverStyle
 import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 
 /**
  * Menu Personalisasi & Tampilan Lengkap:
@@ -78,7 +79,8 @@ fun AppearanceMenuView(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLight = currentMode == AppearanceMode.LIGHT || currentMode == AppearanceMode.WARM_SEPIA
+    val isKawaii = currentMode == AppearanceMode.KAWAII_POP
+    val isLight = currentMode == AppearanceMode.LIGHT || currentMode == AppearanceMode.WARM_SEPIA || isKawaii
     val isAmoled = currentMode == AppearanceMode.AMOLED
 
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -111,7 +113,7 @@ fun AppearanceMenuView(
                 AppearanceMode.MIDNIGHT_NAVY -> Color(0xFF131826)
                 AppearanceMode.CYBERPUNK -> Color(0xFF140D28)
                 AppearanceMode.WARM_SEPIA -> Color(0xFFFFFFFF)
-                AppearanceMode.KAWAII_POP -> Color(0xFFFFFFFF)
+                AppearanceMode.KAWAII_POP -> BerryPopTokens.Paper
             }
             SolidColor(solid)
         }
@@ -130,6 +132,27 @@ fun AppearanceMenuView(
     }
 
     val sectionShape = RoundedCornerShape(20.dp)
+    val sectionModifier = if (isKawaii) {
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = BerryPopTokens.ShadowOffset)
+            .stickerOutline(
+                shape = sectionShape,
+                fill = BerryPopTokens.Paper,
+                strokeWidth = BerryPopTokens.StrokeWidth,
+                shadowOffset = BerryPopTokens.ShadowOffset,
+                outlineColor = BerryPopTokens.Ink,
+                shadowColor = BerryPopTokens.Ink
+            )
+            .padding(16.dp)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
+            .clip(sectionShape)
+            .background(sectionBrush)
+            .padding(16.dp)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -152,25 +175,35 @@ fun AppearanceMenuView(
                 IconButton(
                     onClick = onBackClick,
                     modifier = Modifier
+                        .then(if (isKawaii) Modifier.padding(end = 2.dp, bottom = 2.dp) else Modifier)
                         .size(40.dp)
                         .then(
-                            if (isGlassEnabled) {
-                                Modifier.border(
-                                    Glassmorphism.specularBorder(isLight = isLight),
-                                    CircleShape
+                            when {
+                                isKawaii -> Modifier.stickerOutline(
+                                    shape = CircleShape,
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = 2.dp,
+                                    shadowOffset = 2.dp,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
                                 )
-                            } else Modifier
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            if (isGlassEnabled) Color.White.copy(alpha = if (isLight) 0.65f else 0.15f)
-                            else KanaTheme.colors.surfaceElevated
+                                isGlassEnabled -> Modifier
+                                    .border(
+                                        Glassmorphism.specularBorder(isLight = isLight),
+                                        CircleShape
+                                    )
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (isLight) 0.65f else 0.15f))
+                                else -> Modifier
+                                    .clip(CircleShape)
+                                    .background(KanaTheme.colors.surfaceElevated)
+                            }
                         )
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_arrow_back),
                         contentDescription = "Kembali ke Pengaturan",
-                        tint = KanaTheme.colors.onBackground,
+                        tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.onBackground,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -198,14 +231,7 @@ fun AppearanceMenuView(
 
         // Section 1: TEMA UTAMA (DARK, AMOLED, LIGHT)
         item(key = "core_theme_mode", contentType = "section") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
-                    .clip(sectionShape)
-                    .background(sectionBrush)
-                    .padding(16.dp)
-            ) {
+            Column(modifier = sectionModifier) {
                 Text(
                     text = "TEMA UTAMA",
                     style = KanaTheme.typography.caption.copy(
@@ -255,14 +281,7 @@ fun AppearanceMenuView(
 
         // Section 2: TEMA TAMBAHAN (MIDNIGHT NAVY, CYBERPUNK, WARM SEPIA)
         item(key = "additional_theme_mode", contentType = "section") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
-                    .clip(sectionShape)
-                    .background(sectionBrush)
-                    .padding(16.dp)
-            ) {
+            Column(modifier = sectionModifier) {
                 Text(
                     text = "TEMA LAINYA",
                     style = KanaTheme.typography.caption.copy(
@@ -312,14 +331,7 @@ fun AppearanceMenuView(
 
         // Section 2: GAYA TAMPILAN ANTARMUKA (BIASA, GLASS, KAWAII POP)
         item(key = "interface_style", contentType = "section") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
-                    .clip(sectionShape)
-                    .background(sectionBrush)
-                    .padding(16.dp)
-            ) {
+            Column(modifier = sectionModifier) {
                 Text(
                     text = "GAYA TAMPILAN ANTARMUKA",
                     style = KanaTheme.typography.caption.copy(
@@ -379,14 +391,7 @@ fun AppearanceMenuView(
 
         // Section 3: WARNA AKSEN APLIKASI (ACCENT COLOR SWATCHES)
         item(key = "accent_colors", contentType = "section") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
-                    .clip(sectionShape)
-                    .background(sectionBrush)
-                    .padding(16.dp)
-            ) {
+            Column(modifier = sectionModifier) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -459,11 +464,13 @@ fun AppearanceMenuView(
                                             }
                                         )
                                         .border(
-                                            width = if (isSelected) 2.5.dp else 1.dp,
-                                            color = if (isSelected) {
-                                                Color.White
-                                            } else {
-                                                if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.15f)
+                                            width = if (isSelected) 2.5.dp else if (isKawaii) 1.5.dp else 1.dp,
+                                            color = when {
+                                                isKawaii && isSelected -> BerryPopTokens.Ink
+                                                isKawaii -> BerryPopTokens.Ink.copy(alpha = 0.45f)
+                                                isSelected -> Color.White
+                                                isLight -> Color.Black.copy(alpha = 0.12f)
+                                                else -> Color.White.copy(alpha = 0.15f)
                                             },
                                             shape = RoundedCornerShape(10.dp)
                                         )
@@ -550,14 +557,7 @@ fun AppearanceMenuView(
 
         // Section 4: GAYA MINI PLAYER (BANNER VS CLASSIC)
         item(key = "mini_player_style", contentType = "section") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
-                    .clip(sectionShape)
-                    .background(sectionBrush)
-                    .padding(16.dp)
-            ) {
+            Column(modifier = sectionModifier) {
                 Text(
                     text = "GAYA MINI PLAYER DOCK",
                     style = KanaTheme.typography.caption.copy(
@@ -593,14 +593,7 @@ fun AppearanceMenuView(
 
         // Section 5: GAYA COVER ART NOW PLAYING
         item(key = "cover_style", contentType = "section") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
-                    .clip(sectionShape)
-                    .background(sectionBrush)
-                    .padding(16.dp)
-            ) {
+            Column(modifier = sectionModifier) {
                 Text(
                     text = "GAYA COVER NOW PLAYING",
                     style = KanaTheme.typography.caption.copy(
@@ -657,14 +650,7 @@ fun AppearanceMenuView(
 
         // Section 6: KELENGKUNGAN SUDUT DOCK (CORNER RADIUS)
         item(key = "corner_style", contentType = "section") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (sectionBorder != null) Modifier.border(sectionBorder, sectionShape) else Modifier)
-                    .clip(sectionShape)
-                    .background(sectionBrush)
-                    .padding(16.dp)
-            ) {
+            Column(modifier = sectionModifier) {
                 Text(
                     text = "KELENGKUNGAN SUDUT DOCK",
                     style = KanaTheme.typography.caption.copy(
@@ -706,13 +692,18 @@ private fun ThemeCard(
     onClick: () -> Unit
 ) {
     val isLight = KanaTheme.colors.isLight
+    val isKawaii = KanaTheme.isKawaiiPop
     val cardShape = RoundedCornerShape(16.dp)
     val borderColor = when {
+        isKawaii && isSelected -> BerryPopTokens.Ink
+        isKawaii -> BerryPopTokens.Ink.copy(alpha = 0.25f)
         isSelected -> accentColor
         isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.70f else 0.14f)
         else -> Color.Transparent
     }
     val backgroundColor = when {
+        isKawaii && isSelected -> BerryPopTokens.Blush
+        isKawaii -> BerryPopTokens.Paper
         isSelected -> accentColor.copy(alpha = if (isGlassEnabled) 0.16f else 0.09f)
         isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.44f else 0.07f)
         else -> KanaTheme.colors.surfaceElevated
@@ -724,7 +715,13 @@ private fun ThemeCard(
             .clip(cardShape)
             .background(backgroundColor)
             .border(
-                width = if (isSelected) 1.5.dp else if (isGlassEnabled) 0.8.dp else 0.dp,
+                width = when {
+                    isKawaii && isSelected -> 2.dp
+                    isKawaii -> 1.5.dp
+                    isSelected -> 1.5.dp
+                    isGlassEnabled -> 0.8.dp
+                    else -> 0.dp
+                },
                 color = borderColor,
                 shape = cardShape
             )
@@ -737,7 +734,11 @@ private fun ThemeCard(
                 .size(44.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(previewBgColor)
-                .border(1.dp, KanaTheme.colors.outline, RoundedCornerShape(10.dp)),
+                .border(
+                    width = if (isKawaii) 1.5.dp else 1.dp,
+                    color = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.outline,
+                    shape = RoundedCornerShape(10.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -780,8 +781,8 @@ private fun ThemeCard(
             selected = isSelected,
             onClick = null,
             colors = RadioButtonDefaults.colors(
-                selectedColor = accentColor,
-                unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
+                selectedColor = if (isKawaii) BerryPopTokens.Accent else accentColor,
+                unselectedColor = if (isKawaii) BerryPopTokens.InkSoft.copy(alpha = 0.65f) else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
             )
         )
     }
@@ -804,12 +805,17 @@ private fun UiStyleCard(
     onClick: () -> Unit
 ) {
     val isLight = KanaTheme.colors.isLight
+    val isKawaiiTheme = KanaTheme.isKawaiiPop
     val borderColor = when {
+        isKawaiiTheme && isSelected -> BerryPopTokens.Ink
+        isKawaiiTheme -> BerryPopTokens.Ink.copy(alpha = 0.25f)
         isSelected -> accentColor
         isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.70f else 0.14f)
         else -> Color.Transparent
     }
     val backgroundColor = when {
+        isKawaiiTheme && isSelected -> BerryPopTokens.Blush
+        isKawaiiTheme -> BerryPopTokens.Paper
         isSelected -> accentColor.copy(alpha = if (isGlassEnabled) 0.16f else 0.09f)
         isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.44f else 0.07f)
         else -> KanaTheme.colors.surfaceElevated
@@ -817,16 +823,23 @@ private fun UiStyleCard(
 
     val isGlass = styleType == UiStyleType.GLASS
     val isKawaii = styleType == UiStyleType.KAWAII_POP
+    val cardShape = RoundedCornerShape(16.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cardShape)
             .background(backgroundColor)
             .border(
-                width = if (isSelected) 1.5.dp else if (isGlassEnabled) 0.8.dp else 0.dp,
+                width = when {
+                    isKawaiiTheme && isSelected -> 2.dp
+                    isKawaiiTheme -> 1.5.dp
+                    isSelected -> 1.5.dp
+                    isGlassEnabled -> 0.8.dp
+                    else -> 0.dp
+                },
                 color = borderColor,
-                shape = RoundedCornerShape(16.dp)
+                shape = cardShape
             )
             .clickable(onClick = onClick)
             .padding(14.dp),
@@ -857,8 +870,8 @@ private fun UiStyleCard(
                     }
                 )
                 .border(
-                    width = if (isKawaii) 2.dp else 1.dp,
-                    color = if (isKawaii) BerryPopTokens.Ink else Color.Transparent,
+                    width = if (isKawaii || isKawaiiTheme) 1.8.dp else 1.dp,
+                    color = if (isKawaii || isKawaiiTheme) BerryPopTokens.Ink else Color.Transparent,
                     shape = RoundedCornerShape(12.dp)
                 )
                 .then(
@@ -890,7 +903,7 @@ private fun UiStyleCard(
                 tint = when {
                     isKawaii -> BerryPopTokens.Ink
                     isGlass -> Color.White
-                    else -> KanaTheme.colors.onSurfaceVariant
+                    else -> if (isKawaiiTheme) BerryPopTokens.Paper else KanaTheme.colors.onSurfaceVariant
                 },
                 modifier = Modifier.size(20.dp)
             )
@@ -920,8 +933,8 @@ private fun UiStyleCard(
             selected = isSelected,
             onClick = null,
             colors = RadioButtonDefaults.colors(
-                selectedColor = accentColor,
-                unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
+                selectedColor = if (isKawaiiTheme) BerryPopTokens.Accent else accentColor,
+                unselectedColor = if (isKawaiiTheme) BerryPopTokens.InkSoft.copy(alpha = 0.65f) else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
             )
         )
     }
@@ -938,12 +951,18 @@ private fun CustomOptionCard(
     onClick: () -> Unit
 ) {
     val isLight = KanaTheme.colors.isLight
+    val isKawaii = KanaTheme.isKawaiiPop
+    val cardShape = RoundedCornerShape(16.dp)
     val borderColor = when {
+        isKawaii && isSelected -> BerryPopTokens.Ink
+        isKawaii -> BerryPopTokens.Ink.copy(alpha = 0.25f)
         isSelected -> accentColor
         isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.70f else 0.14f)
         else -> Color.Transparent
     }
     val backgroundColor = when {
+        isKawaii && isSelected -> BerryPopTokens.Blush
+        isKawaii -> BerryPopTokens.Paper
         isSelected -> accentColor.copy(alpha = if (isGlassEnabled) 0.16f else 0.09f)
         isGlassEnabled -> Color.White.copy(alpha = if (isLight) 0.44f else 0.07f)
         else -> KanaTheme.colors.surfaceElevated
@@ -952,12 +971,18 @@ private fun CustomOptionCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cardShape)
             .background(backgroundColor)
             .border(
-                width = if (isSelected) 1.5.dp else if (isGlassEnabled) 0.8.dp else 0.dp,
+                width = when {
+                    isKawaii && isSelected -> 2.dp
+                    isKawaii -> 1.5.dp
+                    isSelected -> 1.5.dp
+                    isGlassEnabled -> 0.8.dp
+                    else -> 0.dp
+                },
                 color = borderColor,
-                shape = RoundedCornerShape(16.dp)
+                shape = cardShape
             )
             .clickable(onClick = onClick)
             .padding(14.dp),
@@ -967,13 +992,28 @@ private fun CustomOptionCard(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(accentColor.copy(alpha = if (isSelected) 0.22f else 0.10f)),
+                .background(
+                    when {
+                        isKawaii && isSelected -> BerryPopTokens.Accent
+                        isKawaii -> BerryPopTokens.Blush
+                        else -> accentColor.copy(alpha = if (isSelected) 0.22f else 0.10f)
+                    }
+                )
+                .then(
+                    if (isKawaii) Modifier.border(1.5.dp, BerryPopTokens.Ink, RoundedCornerShape(12.dp))
+                    else Modifier
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
-                tint = if (isSelected) accentColor else KanaTheme.colors.onSurfaceVariant,
+                tint = when {
+                    isKawaii && isSelected -> BerryPopTokens.Paper
+                    isKawaii -> BerryPopTokens.Ink
+                    isSelected -> accentColor
+                    else -> KanaTheme.colors.onSurfaceVariant
+                },
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -1002,8 +1042,8 @@ private fun CustomOptionCard(
             selected = isSelected,
             onClick = null,
             colors = RadioButtonDefaults.colors(
-                selectedColor = accentColor,
-                unselectedColor = KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
+                selectedColor = if (isKawaii) BerryPopTokens.Accent else accentColor,
+                unselectedColor = if (isKawaii) BerryPopTokens.InkSoft.copy(alpha = 0.65f) else KanaTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
             )
         )
     }

@@ -51,8 +51,10 @@ import com.kana.audio.dsp.EqController
 import com.kana.settings.EqDspSettings
 import com.kana.settings.EqEngineMode
 import com.kana.settings.EqProcessingPrecision
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.Glassmorphism
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.stickerOutline
 
 @Composable
 fun EqualizerMenuView(
@@ -143,6 +145,7 @@ fun EqualizerMenuView(
             // Header
             item {
                 val isLight = KanaTheme.colors.isLight
+                val isKawaii = KanaTheme.isKawaiiPop
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -152,25 +155,35 @@ fun EqualizerMenuView(
                     IconButton(
                         onClick = onBackClick,
                         modifier = Modifier
+                            .then(if (isKawaii) Modifier.padding(end = 2.dp, bottom = 2.dp) else Modifier)
                             .size(40.dp)
                             .then(
-                                if (isGlassEnabled) {
-                                    Modifier.border(
-                                        Glassmorphism.specularBorder(isLight = isLight),
-                                        CircleShape
+                                when {
+                                    isKawaii -> Modifier.stickerOutline(
+                                        shape = CircleShape,
+                                        fill = BerryPopTokens.Paper,
+                                        strokeWidth = 2.dp,
+                                        shadowOffset = 2.dp,
+                                        outlineColor = BerryPopTokens.Ink,
+                                        shadowColor = BerryPopTokens.Ink
                                     )
-                                } else Modifier
-                            )
-                            .clip(CircleShape)
-                            .background(
-                                if (isGlassEnabled) Color.White.copy(alpha = if (isLight) 0.65f else 0.15f)
-                                else KanaTheme.colors.surfaceElevated
+                                    isGlassEnabled -> Modifier
+                                        .border(
+                                            Glassmorphism.specularBorder(isLight = isLight),
+                                            CircleShape
+                                        )
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = if (isLight) 0.65f else 0.15f))
+                                    else -> Modifier
+                                        .clip(CircleShape)
+                                        .background(KanaTheme.colors.surfaceElevated)
+                                }
                             )
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_arrow_back),
                             contentDescription = "Back",
-                            tint = KanaTheme.colors.onBackground,
+                            tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.onBackground,
                             modifier = Modifier.size(20.dp)
                         )
                     }

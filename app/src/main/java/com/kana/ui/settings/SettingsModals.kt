@@ -292,8 +292,8 @@ fun AppearanceModalSheet(
         Spacer(modifier = Modifier.height(12.dp))
 
         UiStyleSelectionCard(
-            title = "Kawaii Pop (Anime Cartoon)",
-            subtitle = "Palet anime pop kartunis ceria, outline tebal, kartu equalizer, & stiker imut",
+            title = "Berry Pop",
+            subtitle = "Palet berry pastel ceria, outline tinta tegas, bayangan stiker, & vinyl",
             isSelected = currentMode == AppearanceMode.KAWAII_POP,
             isGlass = false,
             isKawaii = true,
