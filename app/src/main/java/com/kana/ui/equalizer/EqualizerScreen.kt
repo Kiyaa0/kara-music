@@ -191,8 +191,7 @@ fun EqualizerScreen(
 
     val isBitPerfectForcedBypass =
         eqUiState.bitPerfectBypassActive || ((outputState is OutputState.BitPerfectActive) && eqSettings.autoBypassBitPerfect)
-    val isBypassedByAb = eqUiState.abBypassed
-    val isDspEffectivelyActive = profile.isEnabled && !isBitPerfectForcedBypass && !isBypassedByAb
+    val isDspEffectivelyActive = profile.isEnabled && !isBitPerfectForcedBypass
 
     val cardShape = RoundedCornerShape(22.dp)
     val cardBaseModifier = Modifier
@@ -227,6 +226,27 @@ fun EqualizerScreen(
     val allAutoEqModels = eqUiState.allAutoEqModels
     val activeAutoEqModel = allAutoEqModels.find { it.id == profile.autoEqModelId } ?: BUILTIN_AUTO_EQ_MODELS.first()
     val allPresets = eqUiState.allPresets
+
+    val autoEqOverlayColor = if (abs(activeAccent.red - 0.96f) < 0.22f && activeAccent.green > 0.45f && activeAccent.blue < 0.35f) {
+        Color(0xFF22D3EE)
+    } else {
+        Color(0xFFF59E0B)
+    }
+    val autoEqCurveOverlay = if (profile.autoEqEnabled && eqSettings.showTargetOverlay) {
+        val strengthFactor = profile.autoEqStrength / 100f
+        if (activeAutoEqModel.parametricBands.isNotEmpty()) {
+            val sr = telemetry.sampleRateHz.takeIf { it > 0 }?.toDouble() ?: 48_000.0
+            val coeffs = activeAutoEqModel.parametricBands.map {
+                BiquadMath.designForPeq(it.copy(gainDb = it.gainDb * strengthFactor), sr)
+            }
+            GRAPHIC_EQ_FREQUENCIES_HZ.map { f ->
+                coeffs.sumOf { BiquadMath.magnitudeDb(it, f.toDouble(), sr) }
+                    .toFloat().coerceIn(-12f, 12f)
+            }
+        } else {
+            activeAutoEqModel.curve10Band.map { it * strengthFactor }
+        }
+    } else null
 
     val peqVisibleCount = eqSettings.parametricBandsCount.coerceIn(5, 10)
     LaunchedEffect(peqVisibleCount) {
@@ -274,7 +294,6 @@ fun EqualizerScreen(
                     val rateTag = if (telemetry.sampleRateHz > 0) " · ${telemetry.sampleRateHz / 1000}k" else ""
                     val statusText = when {
                         isBitPerfectForcedBypass -> "Bit-Perfect Active · DSP Auto-Bypassed"
-                        isBypassedByAb -> "A/B Bypass · Original Sound"
                         !profile.isEnabled -> "DSP Off · Flat Output"
                         else -> {
                             val precisionTag =
@@ -319,48 +338,16 @@ fun EqualizerScreen(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // A/B Instant Bypass Compare Pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (isBypassedByAb) activeAccent.copy(alpha = 0.18f)
-                                else subtleTrackColor.copy(alpha = 0.55f)
-                            )
-                            .border(
-                                1.dp,
-                                if (isBypassedByAb) activeAccent else hairlineColor,
-                                RoundedCornerShape(50)
-                            )
-                            .clickable { eqController?.toggleAbBypass() }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isBypassedByAb) "A/B OFF" else "A/B",
-                            style = KanaTheme.typography.caption.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = if (isBypassedByAb) activeAccent else KanaTheme.colors.onBackground
-                        )
-                    }
-
-                    Switch(
-                        checked = profile.isEnabled,
-                        onCheckedChange = { enabled -> eqController?.setMasterEnabled(enabled) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = activeAccent,
-                            uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
-                            uncheckedTrackColor = subtleTrackColor
-                        )
+                Switch(
+                    checked = profile.isEnabled,
+                    onCheckedChange = { enabled -> eqController?.setMasterEnabled(enabled) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = activeAccent,
+                        uncheckedThumbColor = if (isGlassEnabled && !isLight) Color.White.copy(alpha = 0.78f) else KanaTheme.colors.onSurfaceVariant,
+                        uncheckedTrackColor = subtleTrackColor
                     )
-                }
+                )
             }
         }
 
@@ -464,60 +451,77 @@ fun EqualizerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(
+                            Row(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable(enabled = isDspEffectivelyActive) {
                                         showAutoEqSheet = true
                                     }
-                                    .padding(vertical = 2.dp)
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "AutoEq",
-                                        style = KanaTheme.typography.titleItem.copy(
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = KanaTheme.colors.onBackground
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = activeAutoEqModel.category,
-                                        style = KanaTheme.typography.caption.copy(
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = activeAccent
-                                    )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "AutoEq",
+                                            style = KanaTheme.typography.titleItem.copy(
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = KanaTheme.colors.onBackground
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = activeAutoEqModel.category,
+                                            style = KanaTheme.typography.caption.copy(
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = activeAccent
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "${activeAutoEqModel.name} · ${activeAutoEqModel.target}",
+                                            style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
+                                            color = KanaTheme.colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_chevron_right),
+                                            contentDescription = null,
+                                            tint = KanaTheme.colors.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "${activeAutoEqModel.name} · ${activeAutoEqModel.target}",
-                                        style = KanaTheme.typography.caption.copy(fontSize = 12.sp),
-                                        color = KanaTheme.colors.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_chevron_right),
-                                        contentDescription = null,
-                                        tint = KanaTheme.colors.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+
+                                Spacer(modifier = Modifier.width(10.dp))
+
+                                val previewScale = if (profile.autoEqEnabled) profile.autoEqStrength / 100f else 1f
+                                AutoEqMiniCurvePreview(
+                                    curveGains = activeAutoEqModel.curve10Band.map { it * previewScale },
+                                    isActive = profile.autoEqEnabled,
+                                    accentColor = activeAccent,
+                                    gridColor = hairlineColor,
+                                    mutedColor = KanaTheme.colors.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .width(64.dp)
+                                        .height(30.dp)
+                                )
                             }
 
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
 
                             Switch(
                                 checked = profile.autoEqEnabled,
                                 onCheckedChange = { enabled ->
-                                    updateProfile { it.copy(autoEqEnabled = enabled) }
+                                    eqController?.setAutoEqEnabled(enabled)
                                 },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
@@ -568,7 +572,7 @@ fun EqualizerScreen(
                                 }
                                 KanaSlider(
                                     value = profile.autoEqStrength,
-                                    onValueChange = { v -> updateProfile { it.copy(autoEqStrength = v) } },
+                                    onValueChange = { v -> eqController?.setAutoEqStrength(v) },
                                     valueRange = 0f..100f,
                                     enabled = isDspEffectivelyActive,
                                     touchHeight = 36.dp,
@@ -667,26 +671,11 @@ fun EqualizerScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Exact Biquad Frequency Response Curve + Live RTA Spectrum Overlay
-                        val autoEqCurveOverlay = if (profile.autoEqEnabled && eqSettings.showTargetOverlay) {
-                            val strengthFactor = profile.autoEqStrength / 100f
-                            if (activeAutoEqModel.parametricBands.isNotEmpty()) {
-                                val sr = telemetry.sampleRateHz.takeIf { it > 0 }?.toDouble() ?: 48_000.0
-                                val coeffs = activeAutoEqModel.parametricBands.map {
-                                    BiquadMath.designForPeq(it.copy(gainDb = it.gainDb * strengthFactor), sr)
-                                }
-                                GRAPHIC_EQ_FREQUENCIES_HZ.map { f ->
-                                    coeffs.sumOf { BiquadMath.magnitudeDb(it, f.toDouble(), sr) }
-                                        .toFloat().coerceIn(-12f, 12f)
-                                }
-                            } else {
-                                activeAutoEqModel.curve10Band.map { it * strengthFactor }
-                            }
-                        } else null
-
+                        // Monotone Graphic Response Curve + AutoEq Target Overlay + Live RTA Spectrum
                         GraphicEqCurveCanvas(
                             bandGains = profile.bandGains,
                             autoEqOverlay = autoEqCurveOverlay,
+                            autoEqOverlayColor = autoEqOverlayColor,
                             spectrumBins = if (isDspEffectivelyActive && telemetry.isDspProcessing) telemetry.spectrumBins else emptyList(),
                             sampleRateHz = telemetry.sampleRateHz.takeIf { it > 0 } ?: 48_000,
                             accentColor = activeAccent,
@@ -811,6 +800,8 @@ fun EqualizerScreen(
                             bands = visibleBands,
                             selectedIndex = safeSelectedIndex,
                             enabled = isDspEffectivelyActive,
+                            autoEqOverlay = autoEqCurveOverlay,
+                            autoEqOverlayColor = autoEqOverlayColor,
                             spectrumBins = if (isDspEffectivelyActive && telemetry.isDspProcessing) telemetry.spectrumBins else emptyList(),
                             sampleRateHz = telemetry.sampleRateHz.takeIf { it > 0 } ?: 48_000,
                             accentColor = activeAccent,
@@ -1588,8 +1579,7 @@ fun EqualizerScreen(
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable {
-                                    eqController?.selectAutoEqModel(model.id)
-                                    eqController?.updateActiveProfile { it.copy(autoEqEnabled = true) }
+                                    eqController?.selectAutoEqModel(model.id, autoEnable = true)
                                     showAutoEqSheet = false
                                 }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1875,9 +1865,74 @@ private fun SlimSliderRow(
  * keeping equal-gain segments straight and peaks smoothly rounded upward.
  */
 @Composable
+private fun AutoEqMiniCurvePreview(
+    curveGains: List<Float>,
+    isActive: Boolean,
+    accentColor: Color,
+    gridColor: Color,
+    mutedColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val lineColor = if (isActive) accentColor else mutedColor.copy(alpha = 0.55f)
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val padV = 4.dp.toPx()
+        val usableH = (h - padV * 2f).coerceAtLeast(1f)
+        val midY = padV + usableH / 2f
+
+        drawLine(
+            color = gridColor.copy(alpha = 0.7f),
+            start = Offset(0f, midY),
+            end = Offset(w, midY),
+            strokeWidth = 0.8.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f)
+        )
+
+        if (curveGains.isEmpty()) return@Canvas
+        val colW = w / curveGains.size.coerceAtLeast(1)
+        val pts = curveGains.mapIndexed { idx, gain ->
+            val clamped = gain.coerceIn(-8f, 8f)
+            val y = midY - (clamped / 8f) * (usableH / 2f)
+            Offset((idx + 0.5f) * colW, y)
+        }
+        val path = buildMonotoneEqPath(pts, w)
+        val fill = Path().apply {
+            addPath(path)
+            lineTo(w, midY)
+            lineTo(0f, midY)
+            close()
+        }
+        drawPath(
+            path = fill,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    lineColor.copy(alpha = if (isActive) 0.28f else 0.12f),
+                    lineColor.copy(alpha = 0.02f),
+                    lineColor.copy(alpha = if (isActive) 0.22f else 0.10f)
+                ),
+                startY = padV,
+                endY = padV + usableH
+            )
+        )
+        drawPath(
+            path = path,
+            color = lineColor,
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+/**
+ * Smooth Monotone Graphic EQ Response Curve Canvas + subtle Live FFT RTA overlay.
+ * Passes directly through every band's fader dB point without inter-band sagging,
+ * keeping equal-gain segments straight and peaks smoothly rounded upward.
+ */
+@Composable
 private fun GraphicEqCurveCanvas(
     bandGains: List<Float>,
     autoEqOverlay: List<Float>?,
+    autoEqOverlayColor: Color,
     spectrumBins: List<Float>,
     @Suppress("UNUSED_PARAMETER") sampleRateHz: Int,
     accentColor: Color,
@@ -1939,10 +1994,11 @@ private fun GraphicEqCurveCanvas(
                 val targetPath = buildMonotoneEqPath(targetPts, width)
                 drawPath(
                     path = targetPath,
-                    color = labelColor.copy(alpha = 0.55f),
+                    color = autoEqOverlayColor.copy(alpha = 0.88f),
                     style = Stroke(
-                        width = 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                        width = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f)
                     )
                 )
             }
@@ -2019,6 +2075,49 @@ private fun GraphicEqCurveCanvas(
                 style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
                 color = labelColor.copy(alpha = 0.65f)
             )
+        }
+
+        if (autoEqOverlay != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(10.dp)
+                            .height(2.dp)
+                            .background(accentColor, RoundedCornerShape(1.dp))
+                    )
+                    Text(
+                        text = "EQ",
+                        style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
+                        color = accentColor
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(autoEqOverlayColor)
+                    )
+                    Text(
+                        text = "AutoEq",
+                        style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
+                        color = autoEqOverlayColor
+                    )
+                }
+            }
         }
     }
 }
@@ -2212,6 +2311,8 @@ private fun InteractiveParametricCanvas(
     bands: List<PeqBand>,
     selectedIndex: Int,
     enabled: Boolean,
+    autoEqOverlay: List<Float>?,
+    autoEqOverlayColor: Color,
     spectrumBins: List<Float>,
     sampleRateHz: Int,
     accentColor: Color,
@@ -2439,6 +2540,25 @@ private fun InteractiveParametricCanvas(
                 )
             }
 
+            // Optional AutoEq target curve overlay in logarithmic 20 Hz - 20 kHz space
+            if (autoEqOverlay != null && autoEqOverlay.size == GRAPHIC_EQ_FREQUENCIES_HZ.size) {
+                val targetPts = GRAPHIC_EQ_FREQUENCIES_HZ.mapIndexed { idx, f ->
+                    val bx = padH + freqToLogNorm(f) * usableW
+                    val by = midY - (autoEqOverlay[idx].coerceIn(-15f, 15f) / 15f) * (usableH / 2f)
+                    Offset(bx, by)
+                }
+                val targetPath = buildMonotoneEqPath(targetPts, padH + usableW, startX = padH)
+                drawPath(
+                    path = targetPath,
+                    color = autoEqOverlayColor.copy(alpha = 0.85f),
+                    style = Stroke(
+                        width = 1.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f)
+                    )
+                )
+            }
+
             // Exact complex biquad summed response curve
             val curvePath = Path()
             sampleNorms.forEachIndexed { i, normX ->
@@ -2596,11 +2716,34 @@ private fun InteractiveParametricCanvas(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "+15 dB",
-                style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
-                color = labelColor.copy(alpha = 0.65f)
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "+15 dB",
+                    style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+                    color = labelColor.copy(alpha = 0.65f)
+                )
+                if (autoEqOverlay != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(autoEqOverlayColor)
+                        )
+                        Text(
+                            text = "AutoEq",
+                            style = KanaTheme.typography.caption.copy(fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
+                            color = autoEqOverlayColor
+                        )
+                    }
+                }
+            }
             if (activeBand != null) {
                 Text(
                     text = "B${selectedIndex + 1} · $activeFreqText · $activeGainText · Q ${String.format(Locale.US, "%.2f", activeBand.qFactor)}",
@@ -2616,11 +2759,11 @@ private fun InteractiveParametricCanvas(
     }
 }
 
-private fun buildMonotoneEqPath(points: List<Offset>, width: Float): Path {
+private fun buildMonotoneEqPath(points: List<Offset>, width: Float, startX: Float = 0f): Path {
     val path = Path()
     if (points.isEmpty()) return path
     if (points.size == 1) {
-        path.moveTo(0f, points[0].y)
+        path.moveTo(startX, points[0].y)
         path.lineTo(width, points[0].y)
         return path
     }
@@ -2666,7 +2809,7 @@ private fun buildMonotoneEqPath(points: List<Offset>, width: Float): Path {
         }
     }
 
-    path.moveTo(0f, points[0].y)
+    path.moveTo(startX, points[0].y)
     path.lineTo(points[0].x, points[0].y)
     for (i in 0 until n - 1) {
         val h = dx[i] / 3f
