@@ -266,6 +266,7 @@ object EqBackupSerializer {
                     })
                 }
             })
+            put("peqCustomEdited", p.peqCustomEdited)
             put("preAmpDb", p.preAmpDb.toDouble())
             put("limiterEnabled", p.limiterEnabled)
             put("limiterThresholdDb", p.limiterThresholdDb.toDouble())
@@ -303,8 +304,8 @@ object EqBackupSerializer {
                     id = b.optInt("id", idx + 1),
                     type = type,
                     freqHz = b.optDouble("freqHz", 1000.0).toFloat().coerceIn(20f, 20000f),
-                    gainDb = b.optDouble("gainDb", 0.0).toFloat().coerceIn(-12f, 12f),
-                    qFactor = b.optDouble("qFactor", 1.0).toFloat().coerceIn(0.3f, 10f)
+                    gainDb = b.optDouble("gainDb", 0.0).toFloat().coerceIn(-15f, 15f),
+                    qFactor = b.optDouble("qFactor", 1.0).toFloat().coerceIn(0.2f, 10f)
                 )
             }
             if (parsed.size < defaultList.size) {
@@ -323,6 +324,7 @@ object EqBackupSerializer {
             autoEqModelId = obj.optString("autoEqModelId", defaults.autoEqModelId),
             autoEqStrength = obj.optDouble("autoEqStrength", defaults.autoEqStrength.toDouble()).toFloat().coerceIn(0f, 100f),
             peqBands = peqBands,
+            peqCustomEdited = obj.optBoolean("peqCustomEdited", defaults.peqCustomEdited),
             preAmpDb = obj.optDouble("preAmpDb", defaults.preAmpDb.toDouble()).toFloat().coerceIn(-12f, 12f),
             limiterEnabled = obj.optBoolean("limiterEnabled", defaults.limiterEnabled),
             limiterThresholdDb = obj.optDouble("limiterThresholdDb", defaults.limiterThresholdDb.toDouble()).toFloat().coerceIn(-12f, 0f),

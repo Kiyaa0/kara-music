@@ -1,6 +1,11 @@
 package com.kana.audio.dsp
 
 import com.kana.settings.EqEngineMode
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 enum class EqTabSection(val label: String) {
     GRAPHIC("Graphic"),
@@ -54,6 +59,7 @@ data class EqDeviceProfileState(
     val autoEqModelId: String = "harman_ie_2019",
     val autoEqStrength: Float = 85f,
     val peqBands: List<PeqBand> = defaultPeqBands(),
+    val peqCustomEdited: Boolean = false,
     val preAmpDb: Float = 0f,
     val limiterEnabled: Boolean = true,
     val limiterThresholdDb: Float = -0.8f,
@@ -188,3 +194,126 @@ fun defaultPeqBands(): List<PeqBand> = listOf(
     PeqBand(9, PeqFilterType.PEAKING, 16000f, 0.0f, 1.10f),
     PeqBand(10, PeqFilterType.PEAKING, 18500f, 0.0f, 1.00f)
 )
+
+/**
+ * Generates [PeqBand]s (10 total, with the first [targetBandCount] active) whose summed
+ * biquad frequency response matches the 10-band Graphic EQ [bandGains].
+ */
+fun fitPeqFromGraphic(
+    bandGains: List<Float>,
+    targetBandCount: Int,
+    sampleRateHz: Double = 48_000.0
+): List<PeqBand> {
+    val count = targetBandCount.coerceIn(5, 10)
+    val safeGains = List(10) { idx -> bandGains.getOrElse(idx) { 0f }.coerceIn(-12f, 12f) }
+    val allFlat = safeGains.all { abs(it) < 0.05f }
+
+    if (count == 10) {
+        return List(10) { idx ->
+            PeqBand(
+                id = idx + 1,
+                type = PeqFilterType.PEAKING,
+                freqHz = GRAPHIC_EQ_FREQUENCIES_HZ[idx],
+                gainDb = if (allFlat) 0f else safeGains[idx],
+                qFactor = 1.414f
+            )
+        }
+    }
+
+    val minLog = ln(GRAPHIC_EQ_FREQUENCIES_HZ.first().toDouble())
+    val maxLog = ln(GRAPHIC_EQ_FREQUENCIES_HZ.last().toDouble())
+    val centers = List(count) { i ->
+        val f = exp(minLog + i.toDouble() * (maxLog - minLog) / (count - 1).toDouble())
+        if (f >= 100.0) f.roundToInt().toFloat() else ((f * 10.0).roundToInt() / 10f)
+    }
+    val q = (((1.25 * (count / 10.0).pow(0.8)) * 100.0).roundToInt() / 100f).coerceIn(0.65f, 1.414f)
+
+    val fittedGains = FloatArray(count) { 0f }
+    if (!allFlat) {
+        val sr = sampleRateHz.coerceAtLeast(44_100.0)
+        val probeCount = 40
+        val probes = DoubleArray(probeCount) { k ->
+            20.0 * (20_000.0 / 20.0).pow(k.toDouble() / (probeCount - 1))
+        }
+        val graphicCoeffs = GRAPHIC_EQ_FREQUENCIES_HZ.mapIndexed { idx, freq ->
+            BiquadMath.design(
+                kind = BiquadKind.PEAKING,
+                freqHz = freq.toDouble(),
+                gainDb = safeGains[idx].toDouble(),
+                qFactor = 1.414,
+                sampleRateHz = sr
+            )
+        }
+        val target = DoubleArray(probeCount) { k ->
+            val f = probes[k]
+            var sum = 0.0
+            for (c in graphicCoeffs) {
+                sum += BiquadMath.magnitudeDb(c, f, sr)
+            }
+            sum
+        }
+        val basis = Array(count) { i ->
+            val unitC = BiquadMath.design(
+                kind = BiquadKind.PEAKING,
+                freqHz = centers[i].toDouble(),
+                gainDb = 1.0,
+                qFactor = q.toDouble(),
+                sampleRateHz = sr
+            )
+            DoubleArray(probeCount) { k -> BiquadMath.magnitudeDb(unitC, probes[k], sr) }
+        }
+        val basisDenom = DoubleArray(count) { i ->
+            var d = 0.0
+            for (k in 0 until probeCount) d += basis[i][k] * basis[i][k]
+            d.coerceAtLeast(1e-6)
+        }
+        val bandResponses = Array(count) { DoubleArray(probeCount) }
+
+        repeat(10) {
+            for (i in 0 until count) {
+                var num = 0.0
+                for (k in 0 until probeCount) {
+                    var others = 0.0
+                    for (m in 0 until count) {
+                        if (m != i) others += bandResponses[m][k]
+                    }
+                    num += (target[k] - others) * basis[i][k]
+                }
+                val newGain = ((num / basisDenom[i]).toFloat().coerceIn(-15f, 15f) * 10f).roundToInt() / 10f
+                if (abs(newGain - fittedGains[i]) > 0.01f) {
+                    fittedGains[i] = newGain
+                    val c = BiquadMath.design(
+                        kind = BiquadKind.PEAKING,
+                        freqHz = centers[i].toDouble(),
+                        gainDb = newGain.toDouble(),
+                        qFactor = q.toDouble(),
+                        sampleRateHz = sr
+                    )
+                    for (k in 0 until probeCount) {
+                        bandResponses[i][k] = BiquadMath.magnitudeDb(c, probes[k], sr)
+                    }
+                }
+            }
+        }
+    }
+
+    return List(10) { idx ->
+        if (idx < count) {
+            PeqBand(
+                id = idx + 1,
+                type = PeqFilterType.PEAKING,
+                freqHz = centers[idx],
+                gainDb = fittedGains[idx],
+                qFactor = q
+            )
+        } else {
+            PeqBand(
+                id = idx + 1,
+                type = PeqFilterType.PEAKING,
+                freqHz = (17_000f + (idx - count) * 1_000f).coerceAtMost(20_000f),
+                gainDb = 0f,
+                qFactor = 1.0f
+            )
+        }
+    }
+}

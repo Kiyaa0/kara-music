@@ -109,14 +109,27 @@ class EqController(
                 eqSettings to outState
             }.collect { (eqSettings, outState) ->
                 val bpBypass = isBitPerfectBypass(outState, eqSettings)
+                val targetCount = eqSettings.parametricBandsCount.coerceIn(5, 10)
                 _uiState.update { current ->
                     val targetDevice = if (eqSettings.perDeviceProfile) {
                         current.detectedRoute
                     } else {
                         current.selectedDevice
                     }
+                    val updatedProfiles = current.profiles.toMutableMap()
+                    var changed = false
+                    updatedProfiles.forEach { (route, prof) ->
+                        if (!prof.peqCustomEdited && prof.bandGains.any { kotlin.math.abs(it) > 0.05f }) {
+                            val synced = fitPeqFromGraphic(prof.bandGains, targetCount)
+                            if (prof.peqBands != synced) {
+                                updatedProfiles[route] = prof.copy(peqBands = synced)
+                                changed = true
+                            }
+                        }
+                    }
                     current.copy(
                         selectedDevice = targetDevice,
+                        profiles = if (changed) updatedProfiles else current.profiles,
                         bitPerfectBypassActive = bpBypass
                     )
                 }
@@ -154,15 +167,29 @@ class EqController(
     }
 
     fun setActiveEqMode(mode: EqEngineMode) {
-        updateActiveProfile { it.copy(activeEqMode = mode) }
+        val targetCount = settingsRepository.eqDspSettings.value.parametricBandsCount.coerceIn(5, 10)
+        updateActiveProfile { profile ->
+            if (mode == EqEngineMode.PARAMETRIC_8 && !profile.peqCustomEdited) {
+                profile.copy(
+                    activeEqMode = mode,
+                    peqBands = fitPeqFromGraphic(profile.bandGains, targetCount)
+                )
+            } else {
+                profile.copy(activeEqMode = mode)
+            }
+        }
     }
 
     fun selectPreset(presetName: String) {
         val gains = _uiState.value.allPresets[presetName] ?: return
+        val targetCount = settingsRepository.eqDspSettings.value.parametricBandsCount.coerceIn(5, 10)
+        val gainList = gains.toList()
         updateActiveProfile {
             it.copy(
                 selectedPreset = presetName,
-                bandGains = gains.toList(),
+                bandGains = gainList,
+                peqBands = fitPeqFromGraphic(gainList, targetCount),
+                peqCustomEdited = false,
                 activeEqMode = EqEngineMode.GRAPHIC_10
             )
         }
@@ -171,12 +198,15 @@ class EqController(
     fun updateGraphicBand(index: Int, gainDb: Float) {
         if (index !in 0 until 10) return
         val snapped = ((gainDb.coerceIn(-12f, 12f)) * 10f).toInt() / 10f
+        val targetCount = settingsRepository.eqDspSettings.value.parametricBandsCount.coerceIn(5, 10)
         updateActiveProfile { profile ->
             val updated = profile.bandGains.toMutableList()
             while (updated.size < 10) updated.add(0f)
             updated[index] = snapped
             profile.copy(
                 bandGains = updated,
+                peqBands = fitPeqFromGraphic(updated, targetCount),
+                peqCustomEdited = false,
                 selectedPreset = "Custom",
                 activeEqMode = EqEngineMode.GRAPHIC_10
             )
@@ -184,10 +214,24 @@ class EqController(
     }
 
     fun resetFlat() {
+        val targetCount = settingsRepository.eqDspSettings.value.parametricBandsCount.coerceIn(5, 10)
+        val flatGains = List(10) { 0f }
         updateActiveProfile {
             it.copy(
                 selectedPreset = "Flat",
-                bandGains = List(10) { 0f }
+                bandGains = flatGains,
+                peqBands = fitPeqFromGraphic(flatGains, targetCount),
+                peqCustomEdited = false
+            )
+        }
+    }
+
+    fun syncParametricFromGraphic() {
+        val targetCount = settingsRepository.eqDspSettings.value.parametricBandsCount.coerceIn(5, 10)
+        updateActiveProfile { profile ->
+            profile.copy(
+                peqBands = fitPeqFromGraphic(profile.bandGains, targetCount),
+                peqCustomEdited = false
             )
         }
     }
@@ -236,6 +280,7 @@ class EqController(
             updated[bandIndex] = transform(updated[bandIndex])
             profile.copy(
                 peqBands = updated,
+                peqCustomEdited = true,
                 activeEqMode = EqEngineMode.PARAMETRIC_8
             )
         }
