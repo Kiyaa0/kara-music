@@ -67,7 +67,10 @@ import com.kana.library.Song
 import com.kana.library.ThumbnailLoader
 import com.kana.ui.components.CoverArt
 import com.kana.ui.components.SongRowItem
+import com.kana.ui.theme.BerryPopTokens
 import com.kana.ui.theme.KanaTheme
+import com.kana.ui.theme.KawaiiBackground
+import com.kana.ui.theme.stickerOutline
 import com.kana.util.TimeFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,6 +96,7 @@ fun AlbumDetailScreen(
     BackHandler(onBack = onBackClick)
 
     val isLight = KanaTheme.colors.isLight
+    val isKawaii = KanaTheme.isKawaiiPop
     val albumCoverUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri
     var coverBitmap by remember(albumCoverUri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     val context = LocalContext.current
@@ -144,9 +148,11 @@ fun AlbumDetailScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(KanaTheme.colors.background)
+            .then(if (isKawaii) Modifier else Modifier.background(KanaTheme.colors.background))
     ) {
-        if (isGlassEnabled) {
+        if (isKawaii) {
+            KawaiiBackground(showDots = true, modifier = Modifier.fillMaxSize()) {}
+        } else if (isGlassEnabled) {
             // 1. Base Gradient
             val baseTop = if (isLight) Color(0xFFF7F8FD) else Color(0xFF10121D)
             val baseBottom = if (isLight) Color(0xFFE9EDF5) else Color(0xFF06070B)
@@ -280,31 +286,73 @@ fun AlbumDetailScreen(
                         IconButton(
                             onClick = onBackClick,
                             modifier = Modifier
+                                .then(if (isKawaii) Modifier.padding(end = 2.dp, bottom = 2.dp) else Modifier)
                                 .then(
-                                    if (backBtnBorder != null) Modifier.border(backBtnBorder, CircleShape) else Modifier
+                                    when {
+                                        isKawaii -> Modifier
+                                            .size(40.dp)
+                                            .stickerOutline(
+                                                shape = CircleShape,
+                                                fill = BerryPopTokens.Paper,
+                                                strokeWidth = 2.dp,
+                                                shadowOffset = 2.dp,
+                                                outlineColor = BerryPopTokens.Ink,
+                                                shadowColor = BerryPopTokens.Ink
+                                            )
+                                        backBtnBorder != null -> Modifier
+                                            .border(backBtnBorder, CircleShape)
+                                            .clip(CircleShape)
+                                            .background(backBtnBg)
+                                        else -> Modifier
+                                            .clip(CircleShape)
+                                            .background(backBtnBg)
+                                    }
                                 )
-                                .clip(CircleShape)
-                                .background(backBtnBg)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_arrow_back),
                                 contentDescription = "Back",
-                                tint = KanaTheme.colors.accent,
-                                modifier = Modifier.size(24.dp)
+                                tint = if (isKawaii) BerryPopTokens.Ink else KanaTheme.colors.accent,
+                                modifier = Modifier.size(if (isKawaii) 20.dp else 24.dp)
                             )
                         }
                     }
 
                     Spacer(modifier = Modifier.height(KanaTheme.spacing.s16))
 
-                    CoverArt(
-                        artworkUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri,
-                        thumbnailLoader = thumbnailLoader,
-                        cornerRadius = 20.dp,
-                        shadowElevation = 16.dp,
-                        sizeDp = 280,
-                        modifier = Modifier.size(220.dp)
-                    )
+                    if (isKawaii) {
+                        Box(
+                            modifier = Modifier
+                                .size(220.dp)
+                                .padding(bottom = BerryPopTokens.ShadowOffset, end = BerryPopTokens.ShadowOffset)
+                                .stickerOutline(
+                                    shape = RoundedCornerShape(BerryPopTokens.RadiusCover),
+                                    fill = BerryPopTokens.Paper,
+                                    strokeWidth = BerryPopTokens.StrokeWidth,
+                                    shadowOffset = BerryPopTokens.ShadowOffset,
+                                    outlineColor = BerryPopTokens.Ink,
+                                    shadowColor = BerryPopTokens.Ink
+                                )
+                        ) {
+                            CoverArt(
+                                artworkUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri,
+                                thumbnailLoader = thumbnailLoader,
+                                cornerRadius = 0.dp,
+                                shadowElevation = 0.dp,
+                                sizeDp = 280,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else {
+                        CoverArt(
+                            artworkUri = album.artworkUri ?: album.songs.firstOrNull()?.mediaUri,
+                            thumbnailLoader = thumbnailLoader,
+                            cornerRadius = 20.dp,
+                            shadowElevation = 16.dp,
+                            sizeDp = 280,
+                            modifier = Modifier.size(220.dp)
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(KanaTheme.spacing.s24))
 
@@ -368,94 +416,204 @@ fun AlbumDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(KanaTheme.spacing.s8),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
-                            onClick = onPlayAll,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = KanaTheme.colors.accent,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(percent = 50),
-                            modifier = Modifier
-                                .weight(1.15f)
-                                .height(46.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_play),
-                                contentDescription = "Play Album",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Play",
-                                style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
-                                color = Color.White
-                            )
-                        }
+                        if (isKawaii) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .padding(bottom = 3.dp, end = 2.dp)
+                                    .height(46.dp)
+                                    .stickerOutline(
+                                        shape = CircleShape,
+                                        fill = BerryPopTokens.Accent,
+                                        strokeWidth = BerryPopTokens.PillStrokeWidth,
+                                        shadowOffset = 3.dp,
+                                        outlineColor = BerryPopTokens.Ink,
+                                        shadowColor = BerryPopTokens.Ink
+                                    )
+                                    .clickable(onClick = onPlayAll),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_play),
+                                        contentDescription = "Play Album",
+                                        tint = BerryPopTokens.Paper,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Play",
+                                        style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                                        color = BerryPopTokens.Paper
+                                    )
+                                }
+                            }
 
-                        val shuffleBg = if (isGlassEnabled) {
-                            if (isLight) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.10f)
-                        } else Color.Transparent
-                        val shuffleBorder = BorderStroke(
-                            1.dp,
-                            if (isGlassEnabled) {
-                                if (isLight) Color.White.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.25f)
-                            } else KanaTheme.colors.outline
-                        )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .padding(bottom = 3.dp, end = 2.dp)
+                                    .height(46.dp)
+                                    .stickerOutline(
+                                        shape = CircleShape,
+                                        fill = BerryPopTokens.Blush,
+                                        strokeWidth = BerryPopTokens.PillStrokeWidth,
+                                        shadowOffset = 3.dp,
+                                        outlineColor = BerryPopTokens.Ink,
+                                        shadowColor = BerryPopTokens.Ink
+                                    )
+                                    .clickable(onClick = onShuffleAll),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_shuffle),
+                                        contentDescription = "Shuffle Album",
+                                        tint = BerryPopTokens.Ink,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Shuffle",
+                                        style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                                        color = BerryPopTokens.Ink
+                                    )
+                                }
+                            }
 
-                        OutlinedButton(
-                            onClick = onShuffleAll,
-                            border = shuffleBorder,
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = shuffleBg
-                            ),
-                            shape = RoundedCornerShape(percent = 50),
-                            modifier = Modifier
-                                .weight(1.15f)
-                                .height(46.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_shuffle),
-                                contentDescription = "Shuffle Album",
-                                tint = KanaTheme.colors.accent,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Shuffle",
-                                style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
-                                color = KanaTheme.colors.onBackground
-                            )
-                        }
+                            IconButton(
+                                onClick = { toggleFavorite() },
+                                modifier = Modifier
+                                    .padding(bottom = 3.dp, end = 2.dp)
+                                    .size(46.dp)
+                                    .stickerOutline(
+                                        shape = CircleShape,
+                                        fill = if (isFavorited) BerryPopTokens.Blush else BerryPopTokens.Paper,
+                                        strokeWidth = BerryPopTokens.PillStrokeWidth,
+                                        shadowOffset = 3.dp,
+                                        outlineColor = BerryPopTokens.Ink,
+                                        shadowColor = BerryPopTokens.Ink
+                                    )
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                                    contentDescription = if (isFavorited) "Favorited" else "Favorite",
+                                    tint = if (isFavorited) Color(0xFFE8334A) else BerryPopTokens.Ink,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
 
-                        // Favorite Button - Tanpa border lingkaran, dipertegas di semua tema
-                        IconButton(
-                            onClick = { toggleFavorite() },
-                            modifier = Modifier.size(46.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
-                                contentDescription = if (isFavorited) "Favorited" else "Favorite",
-                                tint = if (isFavorited) Color(0xFFEF4444) else KanaTheme.colors.onBackground,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                            IconButton(
+                                onClick = { showPlaylistPicker = true },
+                                modifier = Modifier
+                                    .padding(bottom = 3.dp, end = 2.dp)
+                                    .size(46.dp)
+                                    .stickerOutline(
+                                        shape = CircleShape,
+                                        fill = BerryPopTokens.Paper,
+                                        strokeWidth = BerryPopTokens.PillStrokeWidth,
+                                        shadowOffset = 3.dp,
+                                        outlineColor = BerryPopTokens.Ink,
+                                        shadowColor = BerryPopTokens.Ink
+                                    )
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_playlist_add),
+                                    contentDescription = "Add to Playlist",
+                                    tint = BerryPopTokens.Ink,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = onPlayAll,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = KanaTheme.colors.accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(percent = 50),
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .height(46.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_play),
+                                    contentDescription = "Play Album",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Play",
+                                    style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
+                                    color = Color.White
+                                )
+                            }
 
-                        // Add All to Playlist Button
-                        IconButton(
-                            onClick = { showPlaylistPicker = true },
-                            modifier = Modifier
-                                .size(46.dp)
-                                .border(shuffleBorder, CircleShape)
-                                .clip(CircleShape)
-                                .background(shuffleBg)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_playlist_add),
-                                contentDescription = "Add to Playlist",
-                                tint = KanaTheme.colors.accent,
-                                modifier = Modifier.size(21.dp)
+                            val shuffleBg = if (isGlassEnabled) {
+                                if (isLight) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.10f)
+                            } else Color.Transparent
+                            val shuffleBorder = BorderStroke(
+                                1.dp,
+                                if (isGlassEnabled) {
+                                    if (isLight) Color.White.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.25f)
+                                } else KanaTheme.colors.outline
                             )
+
+                            OutlinedButton(
+                                onClick = onShuffleAll,
+                                border = shuffleBorder,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = shuffleBg
+                                ),
+                                shape = RoundedCornerShape(percent = 50),
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .height(46.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_shuffle),
+                                    contentDescription = "Shuffle Album",
+                                    tint = KanaTheme.colors.accent,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Shuffle",
+                                    style = KanaTheme.typography.titleItem.copy(fontSize = 14.sp),
+                                    color = KanaTheme.colors.onBackground
+                                )
+                            }
+
+                            // Favorite Button - Tanpa border lingkaran, dipertegas di semua tema
+                            IconButton(
+                                onClick = { toggleFavorite() },
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = if (isFavorited) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                                    contentDescription = if (isFavorited) "Favorited" else "Favorite",
+                                    tint = if (isFavorited) Color(0xFFEF4444) else KanaTheme.colors.onBackground,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+
+                            // Add All to Playlist Button
+                            IconButton(
+                                onClick = { showPlaylistPicker = true },
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .border(shuffleBorder, CircleShape)
+                                    .clip(CircleShape)
+                                    .background(shuffleBg)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_playlist_add),
+                                    contentDescription = "Add to Playlist",
+                                    tint = KanaTheme.colors.accent,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
                         }
                     }
 
@@ -464,11 +622,13 @@ fun AlbumDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(0.5.dp)
+                            .height(if (isKawaii) 1.5.dp else 0.5.dp)
                             .background(
-                                if (isGlassEnabled) {
-                                    if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
-                                } else KanaTheme.colors.outline
+                                when {
+                                    isKawaii -> BerryPopTokens.Ink.copy(alpha = 0.22f)
+                                    isGlassEnabled -> if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+                                    else -> KanaTheme.colors.outline
+                                }
                             )
                     )
                 }
@@ -498,7 +658,7 @@ fun AlbumDetailScreen(
             ModalBottomSheet(
                 onDismissRequest = { showPlaylistPicker = false },
                 sheetState = sheetState,
-                containerColor = KanaTheme.colors.surface,
+                containerColor = if (isKawaii) BerryPopTokens.Paper else KanaTheme.colors.surface,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             ) {
                 Column(
