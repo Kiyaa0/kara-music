@@ -172,7 +172,7 @@ fun SettingsContent(
         currentMode == AppearanceMode.MIDNIGHT_NAVY -> "Midnight Navy"
         currentMode == AppearanceMode.CYBERPUNK -> "Cyberpunk"
         currentMode == AppearanceMode.WARM_SEPIA -> "Warm Sepia"
-        currentMode == AppearanceMode.KAWAII_POP -> "Kawaii Pop"
+        currentMode == AppearanceMode.KAWAII_POP -> "Pop"
         else -> stringResource(id = R.string.mode_adaptive)
     }
 
@@ -187,7 +187,6 @@ fun SettingsContent(
         SettingsGroup(isGlass = isGlassEnabled) {
             SettingsSwitchRow(
                 title = stringResource(id = R.string.direct_output),
-                subtitle = "Bypass Android audio flinger untuk latensi rendah & kemurnian audio",
                 checked = directOutputEnabled,
                 onCheckedChange = onToggleDirectOutput
             )
@@ -196,7 +195,6 @@ fun SettingsContent(
 
             SettingsSwitchRow(
                 title = stringResource(id = R.string.bit_perfect_engine),
-                subtitle = "Keluaran murni 1:1 tanpa resample",
                 checked = bitPerfectToggle,
                 onCheckedChange = { bitPerfectToggle = it }
             )
@@ -220,7 +218,6 @@ fun SettingsContent(
 
             SettingsRow(
                 title = "Transisi & Normalisasi Audio",
-                subtitle = "Crossfade, gapless playback, dan ReplayGain",
                 showChevron = true,
                 onClick = onOpenAudioPlaybackMenu
             )
@@ -229,7 +226,6 @@ fun SettingsContent(
 
             SettingsRow(
                 title = stringResource(id = R.string.eq_settings_title),
-                subtitle = stringResource(id = R.string.eq_settings_subtitle),
                 value = when (eqSettings.defaultMode) {
                     EqEngineMode.GRAPHIC_10 -> "10-Band"
                     EqEngineMode.PARAMETRIC_8 -> "${eqSettings.parametricBandsCount}B PEQ"
@@ -255,7 +251,6 @@ fun SettingsContent(
 
             SettingsSwitchRow(
                 title = "Visualisasi Audio",
-                subtitle = "Tampilkan spektrum gelombang di Now Playing",
                 checked = audioVisualizerEnabled,
                 onCheckedChange = onToggleAudioVisualizer
             )
@@ -277,7 +272,7 @@ fun SettingsContent(
 
             SettingsRow(
                 title = "Editor Tag & Cover Art",
-                subtitle = "Ubah metadata judul, artis, album, dan gambar sampul",
+                subtitle = "Ubah judul, artis, album, dan gambar sampul",
                 showChevron = true,
                 onClick = onOpenTagEditor
             )
@@ -290,7 +285,6 @@ fun SettingsContent(
         SettingsGroup(isGlass = isGlassEnabled) {
             SettingsRow(
                 title = "Notifikasi Pemutar",
-                subtitle = "Kontrol pemutaran di panel notifikasi & layar kunci",
                 value = if (hasNotificationPermission) "Aktif" else "Nonaktif",
                 showChevron = true,
                 onClick = {
@@ -331,7 +325,7 @@ fun SettingsContent(
 
             SettingsRow(
                 title = "Bersihkan Cache",
-                subtitle = "Hapus cache lirik, gambar sampul, dan file sementara",
+                subtitle = "Hapus cache file semetara lirik, gambar sampul",
                 value = AppDiagnosticHelper.formatBytes(cacheSizeBytes),
                 showChevron = true,
                 onClick = { showClearCacheDialog = true }
@@ -341,7 +335,6 @@ fun SettingsContent(
 
             SettingsRow(
                 title = "Log & Laporan Bug",
-                subtitle = "Salin log sistem dan informasi perangkat untuk pengembang",
                 showChevron = true,
                 onClick = { showBugLogSheet = true }
             )
@@ -350,7 +343,6 @@ fun SettingsContent(
 
             SettingsRow(
                 title = stringResource(id = R.string.developer),
-                subtitle = "Diagnostik audio engine dan status sistem",
                 showChevron = true,
                 onClick = { showDeveloperSheet = true }
             )

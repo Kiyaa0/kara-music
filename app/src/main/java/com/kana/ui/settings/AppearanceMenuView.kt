@@ -218,7 +218,6 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = stringResource(id = R.string.mode_dark),
-                    subtitle = "Mode gelap standar yang sejuk & nyaman di mata",
                     isSelected = currentMode == AppearanceMode.DARK,
                     isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFF10121C),
@@ -230,8 +229,7 @@ fun AppearanceMenuView(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 ThemeCard(
-                    title = "AMOLED Pure Black",
-                    subtitle = "Hitam murni pekat (0% piksel aktif) hemat baterai OLED",
+                    title = "AMOLED Black",
                     isSelected = currentMode == AppearanceMode.AMOLED,
                     isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFF000000),
@@ -244,7 +242,6 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = stringResource(id = R.string.mode_light),
-                    subtitle = "Mode terang bersih & kontras jelas di bawah cahaya",
                     isSelected = currentMode == AppearanceMode.LIGHT,
                     isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFFF7F8FC),
@@ -266,7 +263,7 @@ fun AppearanceMenuView(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "TEMA TAMBAHAN",
+                    text = "TEMA LAINYA",
                     style = KanaTheme.typography.caption.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
@@ -278,7 +275,6 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = "Midnight Navy (Deep Sapphire)",
-                    subtitle = "Biru safir malam pekat yang mewah dan tenang untuk mata",
                     isSelected = currentMode == AppearanceMode.MIDNIGHT_NAVY,
                     isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFF0B0E17),
@@ -291,7 +287,6 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = "Cyberpunk Synthwave",
-                    subtitle = "Palet neon gelap dengan aksen ungu royal & mint cerah",
                     isSelected = currentMode == AppearanceMode.CYBERPUNK,
                     isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFF090514),
@@ -304,7 +299,6 @@ fun AppearanceMenuView(
 
                 ThemeCard(
                     title = "Warm Sepia (Vintage Coffee)",
-                    subtitle = "Nuansa kertas vintage krem hangat yang menenangkan pandangan",
                     isSelected = currentMode == AppearanceMode.WARM_SEPIA,
                     isGlassEnabled = isGlassEnabled,
                     previewBgColor = Color(0xFFFBF7F0),
@@ -355,7 +349,6 @@ fun AppearanceMenuView(
 
                 UiStyleCard(
                     title = "Tampilan Glass",
-                    subtitle = "Kaca transparan dengan pantulan gradien adaptif dari lagu yang diputar",
                     isSelected = currentMode != AppearanceMode.KAWAII_POP && isGlassEnabled,
                     isGlassEnabled = isGlassEnabled,
                     styleType = UiStyleType.GLASS,
@@ -371,8 +364,7 @@ fun AppearanceMenuView(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 UiStyleCard(
-                    title = "Kawaii Pop (Anime Cartoon)",
-                    subtitle = "Palet anime pop kartunis ceria, outline tebal, kartu equalizer, & stiker imut",
+                    title = "Berry Pop",
                     isSelected = currentMode == AppearanceMode.KAWAII_POP,
                     isGlassEnabled = isGlassEnabled,
                     styleType = UiStyleType.KAWAII_POP,
@@ -403,7 +395,7 @@ fun AppearanceMenuView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "WARNA AKSEN APLIKASI",
+                        text = "WARNA AKSEN",
                         style = KanaTheme.typography.caption.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,

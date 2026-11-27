@@ -57,7 +57,7 @@
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="desc_language">Pilih bahasa aplikasi</string>
     <string name="audio_playback">Audio &amp; Pemutaran</string>
-    <string name="bit_perfect_engine">Mesin Audio Bit-perfect</string>
+    <string name="bit_perfect_engine">Audio Bit-perfect</string>
     <string name="bit_perfect_desc">Lewati mixer sistem Android untuk resolusi bit dan sample rate yang presisi</string>
     <string name="general">Umum</string>
     <string name="settings_editor">Editor Pengaturan</string>
