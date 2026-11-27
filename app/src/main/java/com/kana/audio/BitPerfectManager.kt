@@ -42,6 +42,8 @@ class BitPerfectManager(
     private val _bpLogs = MutableStateFlow<List<String>>(emptyList())
     val bpLogs: StateFlow<List<String>> = _bpLogs.asStateFlow()
 
+    fun isBitPerfectActive(): Boolean = outputStateHolder.outputState.value is OutputState.BitPerfectActive
+
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private var currentTrackInfo: TrackAudioInfo? = null
 

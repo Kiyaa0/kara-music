@@ -1,5 +1,6 @@
 package com.kana.playback
 
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.media3.common.C
@@ -9,7 +10,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
@@ -22,11 +26,13 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.kana.KanaApp
 import com.kana.R
 import com.kana.audio.FileFormatProbe
+import com.kana.audio.OutputState
 import com.kana.library.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -57,14 +63,47 @@ class PlaybackService : MediaLibraryService() {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        val appContainer = (application as? KanaApp)?.container
+        val eqController = appContainer?.eqController
+
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParameters: Boolean
+            ): AudioSink {
+                val builder = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                if (eqController != null) {
+                    builder.setAudioProcessors(arrayOf(eqController.audioProcessor))
+                }
+                return builder.build()
+            }
+        }
+
+        val player = ExoPlayer.Builder(this, renderersFactory)
             .setAudioAttributes(AudioConfig.audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setLoadControl(loadControl)
             .build().apply {
-                volume = 0.95f // Attenuate master audio output by 5% for IEM / sensitive earphones
+                val isBp = appContainer?.outputStateHolder?.outputState?.value is OutputState.BitPerfectActive
+                volume = if (isBp) 1.0f else (appContainer?.playerController?.effectiveTargetVolume() ?: 0.95f)
             }
+
+        if (eqController != null) {
+            serviceScope.launch {
+                eqController.bitPerfectBypassFlow.drop(1).collect { bpBypass ->
+                    Log.d("Kana", "[BP] DSP bypass changed -> $bpBypass")
+                    val isBp = appContainer.outputStateHolder.outputState.value is OutputState.BitPerfectActive
+                    player.volume = if (isBp) 1.0f else appContainer.playerController.effectiveTargetVolume()
+                    if (player.playbackState != Player.STATE_IDLE && player.currentMediaItem != null) {
+                        player.seekTo(player.currentPosition.coerceAtLeast(0L))
+                    }
+                }
+            }
+        }
 
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {

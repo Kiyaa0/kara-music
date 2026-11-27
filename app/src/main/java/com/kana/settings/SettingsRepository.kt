@@ -315,6 +315,56 @@ class SettingsRepository(context: Context) {
         _audioVisualizerEnabled.value = enabled
     }
 
+    private val _eqDspSettings = MutableStateFlow(readInitialEqDspSettings())
+    val eqDspSettings: StateFlow<EqDspSettings> = _eqDspSettings.asStateFlow()
+
+    private fun readInitialEqDspSettings(): EqDspSettings {
+        val mode = try {
+            val saved = prefs.getString(KEY_EQ_DEFAULT_MODE, null)
+            if (saved != null) EqEngineMode.valueOf(saved) else EqEngineMode.GRAPHIC_10
+        } catch (_: IllegalArgumentException) {
+            EqEngineMode.GRAPHIC_10
+        }
+        val precision = try {
+            val saved = prefs.getString(KEY_EQ_PRECISION, null)
+            if (saved != null) EqProcessingPrecision.valueOf(saved) else EqProcessingPrecision.FLOAT_32
+        } catch (_: IllegalArgumentException) {
+            EqProcessingPrecision.FLOAT_32
+        }
+        return EqDspSettings(
+            defaultMode = mode,
+            precision = precision,
+            autoBypassBitPerfect = prefs.getBoolean(KEY_EQ_AUTO_BYPASS_BP, true),
+            perDeviceProfile = prefs.getBoolean(KEY_EQ_PER_DEVICE_PROFILE, true),
+            autoHeadroomLimiter = prefs.getBoolean(KEY_EQ_AUTO_HEADROOM, true),
+            dvcEnabled = prefs.getBoolean(KEY_EQ_DVC_ENABLED, false),
+            smoothPresetTransition = prefs.getBoolean(KEY_EQ_SMOOTH_TRANSITION, true),
+            parametricBandsCount = prefs.getInt(KEY_EQ_PARAMETRIC_BANDS, 8).coerceIn(5, 10),
+            showTargetOverlay = prefs.getBoolean(KEY_EQ_TARGET_OVERLAY, true)
+        )
+    }
+
+    fun updateEqDspSettings(transform: (EqDspSettings) -> EqDspSettings) {
+        val updated = transform(_eqDspSettings.value)
+        prefs.edit()
+            .putString(KEY_EQ_DEFAULT_MODE, updated.defaultMode.name)
+            .putString(KEY_EQ_PRECISION, updated.precision.name)
+            .putBoolean(KEY_EQ_AUTO_BYPASS_BP, updated.autoBypassBitPerfect)
+            .putBoolean(KEY_EQ_PER_DEVICE_PROFILE, updated.perDeviceProfile)
+            .putBoolean(KEY_EQ_AUTO_HEADROOM, updated.autoHeadroomLimiter)
+            .putBoolean(KEY_EQ_DVC_ENABLED, updated.dvcEnabled)
+            .putBoolean(KEY_EQ_SMOOTH_TRANSITION, updated.smoothPresetTransition)
+            .putInt(KEY_EQ_PARAMETRIC_BANDS, updated.parametricBandsCount)
+            .putBoolean(KEY_EQ_TARGET_OVERLAY, updated.showTargetOverlay)
+            .apply()
+        _eqDspSettings.value = updated
+    }
+
+    fun resetEqDspSettings() {
+        val defaults = EqDspSettings()
+        updateEqDspSettings { defaults }
+    }
+
     companion object {
         private const val PREFS_NAME = "kana_settings"
         private const val KEY_APPEARANCE_MODE = "appearance_mode"
@@ -338,6 +388,15 @@ class SettingsRepository(context: Context) {
         private const val KEY_REPLAY_GAIN_MODE = "replay_gain_mode"
         private const val KEY_REPLAY_GAIN_PRE_AMP_DB = "replay_gain_pre_amp_db"
         private const val KEY_REPLAY_GAIN_PREVENT_CLIPPING = "replay_gain_prevent_clipping"
+        private const val KEY_EQ_DEFAULT_MODE = "eq_default_mode"
+        private const val KEY_EQ_PRECISION = "eq_precision"
+        private const val KEY_EQ_AUTO_BYPASS_BP = "eq_auto_bypass_bp"
+        private const val KEY_EQ_PER_DEVICE_PROFILE = "eq_per_device_profile"
+        private const val KEY_EQ_AUTO_HEADROOM = "eq_auto_headroom"
+        private const val KEY_EQ_DVC_ENABLED = "eq_dvc_enabled"
+        private const val KEY_EQ_SMOOTH_TRANSITION = "eq_smooth_transition"
+        private const val KEY_EQ_PARAMETRIC_BANDS = "eq_parametric_bands"
+        private const val KEY_EQ_TARGET_OVERLAY = "eq_target_overlay"
 
         val DEFAULT_BLACKLISTED_FOLDERS = setOf(
             "WhatsApp Audio",

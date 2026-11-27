@@ -4,6 +4,7 @@ import android.content.Context
 import com.kana.audio.BitPerfectManager
 import com.kana.audio.OutputStateHolder
 import com.kana.audio.UsbDacMonitor
+import com.kana.audio.dsp.EqController
 import com.kana.library.MediaStoreRepository
 import com.kana.library.PlayHistoryRepository
 import com.kana.library.PlaylistRepository
@@ -18,6 +19,7 @@ interface AppContainer {
     val outputStateHolder: OutputStateHolder
     val usbDacMonitor: UsbDacMonitor
     val bitPerfectManager: BitPerfectManager
+    val eqController: EqController
     val playerController: PlayerController
     val mediaStoreRepository: MediaStoreRepository
     val thumbnailLoader: ThumbnailLoader
@@ -41,6 +43,10 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
 
     override val bitPerfectManager: BitPerfectManager by lazy {
         BitPerfectManager(context, usbDacMonitor, outputStateHolder)
+    }
+
+    override val eqController: EqController by lazy {
+        EqController(context, settingsRepository, outputStateHolder)
     }
 
     override val playerController: PlayerController by lazy {
