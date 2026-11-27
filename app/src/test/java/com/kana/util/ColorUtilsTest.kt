@@ -53,4 +53,36 @@ class ColorUtilsTest {
         val contrast = ColorUtils.calculateContrastRatio(textLum, bgLum)
         assertTrue("Contrast $contrast should be >= 4.5", contrast >= 4.5)
     }
+
+    @Test
+    fun extractFullBleedPalette_nullBitmapDarkFallsBackToThemeColors() {
+        val bg = androidx.compose.ui.graphics.Color(0xFF10121A)
+        val accent = androidx.compose.ui.graphics.Color(0xFF5B8DEF)
+        val palette = ColorUtils.extractFullBleedPalette(
+            bitmap = null,
+            isLight = false,
+            themeBackground = bg,
+            fallbackAccent = accent
+        )
+        assertEquals(bg, palette.edgeColor)
+        assertEquals(accent, palette.ambientColor)
+        assertEquals(bg, palette.deepColor)
+        assertEquals(false, palette.isTopBright)
+    }
+
+    @Test
+    fun extractFullBleedPalette_nullBitmapLightSetsTopBright() {
+        val bg = androidx.compose.ui.graphics.Color(0xFFF6F8FC)
+        val accent = androidx.compose.ui.graphics.Color(0xFF2E5BCC)
+        val palette = ColorUtils.extractFullBleedPalette(
+            bitmap = null,
+            isLight = true,
+            themeBackground = bg,
+            fallbackAccent = accent
+        )
+        assertEquals(bg, palette.edgeColor)
+        assertEquals(accent, palette.ambientColor)
+        assertEquals(bg, palette.deepColor)
+        assertEquals(true, palette.isTopBright)
+    }
 }

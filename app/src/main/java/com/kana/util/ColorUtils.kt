@@ -164,4 +164,142 @@ object ColorUtils {
         bitmap: Bitmap?,
         defaultColor: Color
     ): Color = extractAccentColor(bitmap, isLight = false, defaultColor = defaultColor)
+
+    /**
+     * Palet warna adaptif untuk mode Full Cover Art (Full-Bleed) agar tepi bawah cover
+     * menyatu mulus dengan latar belakang Now Playing tanpa garis potong.
+     */
+    data class FullBleedPalette(
+        val edgeColor: Color,
+        val ambientColor: Color,
+        val deepColor: Color,
+        val isTopBright: Boolean = false
+    )
+
+    fun adaptFullBleedSwatch(
+        rgb: Int,
+        minSat: Float,
+        maxSat: Float,
+        minLum: Float,
+        maxLum: Float
+    ): Color {
+        val hsl = FloatArray(3)
+        AndroidColorUtils.colorToHSL(rgb, hsl)
+        if (hsl[1] > 0.08f) {
+            hsl[1] = hsl[1].coerceIn(minSat, maxSat)
+        }
+        hsl[2] = hsl[2].coerceIn(minLum, maxLum)
+        return Color(AndroidColorUtils.HSLToColor(hsl))
+    }
+
+    fun extractFullBleedPalette(
+        bitmap: Bitmap?,
+        isLight: Boolean,
+        themeBackground: Color,
+        fallbackAccent: Color
+    ): FullBleedPalette {
+        if (bitmap == null || bitmap.isRecycled || bitmap.width == 0 || bitmap.height == 0) {
+            return FullBleedPalette(
+                edgeColor = themeBackground,
+                ambientColor = fallbackAccent,
+                deepColor = themeBackground,
+                isTopBright = isLight
+            )
+        }
+
+        return try {
+            val nonHardwareBitmap = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                bitmap.config == Bitmap.Config.HARDWARE
+            ) {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                bitmap
+            } ?: bitmap
+
+            val w = nonHardwareBitmap.width.coerceAtLeast(1)
+            val h = nonHardwareBitmap.height.coerceAtLeast(1)
+            val regionTop = (h * 0.65f).toInt().coerceIn(0, (h - 1).coerceAtLeast(0))
+
+            val edgePalette = Palette.from(nonHardwareBitmap)
+                .setRegion(0, regionTop, w, h)
+                .maximumColorCount(16)
+                .generate()
+            val fullPalette = Palette.from(nonHardwareBitmap)
+                .maximumColorCount(16)
+                .generate()
+
+            // Hitung kecerahan area atas (~18%) untuk perlindungan kontras drag handle & status bar
+            val thumb = Bitmap.createScaledBitmap(nonHardwareBitmap, 16, 16, true)
+            val topPixels = IntArray(16 * 3)
+            thumb.getPixels(topPixels, 0, 16, 0, 0, 16, 3)
+            var topLumSum = 0.0
+            for (p in topPixels) {
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                topLumSum += calculateLuminance(r, g, b)
+            }
+            val isTopBright = (topLumSum / topPixels.size) > 0.52
+
+            if (thumb != nonHardwareBitmap && thumb != bitmap) {
+                thumb.recycle()
+            }
+            if (nonHardwareBitmap != bitmap) {
+                nonHardwareBitmap.recycle()
+            }
+
+            val rawEdge = edgePalette.dominantSwatch
+                ?: edgePalette.vibrantSwatch
+                ?: edgePalette.mutedSwatch
+                ?: edgePalette.darkVibrantSwatch
+                ?: fullPalette.dominantSwatch
+                ?: fullPalette.mutedSwatch
+
+            val rawAmbient = fullPalette.vibrantSwatch
+                ?: fullPalette.lightVibrantSwatch
+                ?: edgePalette.vibrantSwatch
+                ?: fullPalette.mutedSwatch
+                ?: rawEdge
+
+            val edgeColor = if (rawEdge != null) {
+                if (isLight) {
+                    adaptFullBleedSwatch(rawEdge.rgb, minSat = 0.24f, maxSat = 0.56f, minLum = 0.84f, maxLum = 0.92f)
+                } else {
+                    adaptFullBleedSwatch(rawEdge.rgb, minSat = 0.30f, maxSat = 0.72f, minLum = 0.15f, maxLum = 0.27f)
+                }
+            } else {
+                themeBackground
+            }
+
+            val ambientColor = if (rawAmbient != null) {
+                if (isLight) {
+                    adaptFullBleedSwatch(rawAmbient.rgb, minSat = 0.28f, maxSat = 0.62f, minLum = 0.80f, maxLum = 0.90f)
+                } else {
+                    adaptFullBleedSwatch(rawAmbient.rgb, minSat = 0.36f, maxSat = 0.76f, minLum = 0.12f, maxLum = 0.23f)
+                }
+            } else {
+                fallbackAccent
+            }
+
+            val deepColor = androidx.compose.ui.graphics.lerp(
+                themeBackground,
+                edgeColor,
+                if (isLight) 0.45f else 0.30f
+            )
+
+            FullBleedPalette(
+                edgeColor = edgeColor,
+                ambientColor = ambientColor,
+                deepColor = deepColor,
+                isTopBright = isTopBright
+            )
+        } catch (_: Exception) {
+            FullBleedPalette(
+                edgeColor = themeBackground,
+                ambientColor = fallbackAccent,
+                deepColor = themeBackground,
+                isTopBright = isLight
+            )
+        }
+    }
 }

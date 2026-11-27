@@ -34,13 +34,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.kana.ui.theme.ADAPTIVE_BLUR_DP
 import com.kana.ui.theme.KanaTheme
+import com.kana.util.ColorUtils
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * Background layer for NowPlayingScreen supporting both Glassmorphism and Standard/Classic themes.
  * Featuring living chromatic aurora caustics, adaptive light/dark frosted scrims,
- * and Apple Music-grade specular refraction sheens.
+ * seamless full-bleed color-matched canvas, and Apple Music-grade specular refraction sheens.
  */
 @Composable
 fun NowPlayingBackground(
@@ -52,10 +53,27 @@ fun NowPlayingBackground(
     baseScrim: Float,
     screenWidthPx: Float,
     screenHeightPx: Float,
+    fullBleedPalette: ColorUtils.FullBleedPalette? = null,
     modifier: Modifier = Modifier
 ) {
     if (com.kana.ui.theme.KanaTheme.isKawaiiPop) {
-        com.kana.ui.theme.KawaiiBackground(modifier = modifier) {}
+        Box(modifier = modifier.fillMaxSize()) {
+            com.kana.ui.theme.KawaiiBackground(modifier = Modifier.fillMaxSize()) {}
+            if (fullCoverArtEnabled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.00f to Color.Transparent,
+                                0.35f to com.kana.ui.theme.KawaiiColors.Cream.copy(alpha = 0.35f),
+                                0.55f to com.kana.ui.theme.KawaiiColors.Cream.copy(alpha = 0.86f),
+                                1.00f to com.kana.ui.theme.KawaiiColors.Cream.copy(alpha = 0.96f)
+                            )
+                        )
+                )
+            }
+        }
         return
     }
 
@@ -129,17 +147,41 @@ fun NowPlayingBackground(
         )
     }
 
+    val matchedEdge = fullBleedPalette?.edgeColor ?: KanaTheme.colors.background
+    val matchedAmbient = fullBleedPalette?.ambientColor ?: animatedSongAccent
+    val matchedDeep = fullBleedPalette?.deepColor ?: KanaTheme.colors.background
+
     val backgroundBrushModifier = if (isGlassEnabled) {
-        val baseTop = if (isLight) Color(0xFFFAFBFD) else Color(0xFF0F111B)
-        val baseBottom = if (isLight) Color(0xFFEFF2F8) else Color(0xFF06070B)
+        val baseTop = if (fullCoverArtEnabled) {
+            matchedEdge
+        } else {
+            if (isLight) Color(0xFFFAFBFD) else Color(0xFF0F111B)
+        }
+        val baseMid = if (fullCoverArtEnabled) matchedAmbient else baseTop
+        val baseBottom = if (fullCoverArtEnabled) {
+            matchedDeep
+        } else {
+            if (isLight) Color(0xFFEFF2F8) else Color(0xFF06070B)
+        }
         Modifier
-            .background(Brush.verticalGradient(listOf(baseTop, baseBottom)))
+            .background(
+                if (fullCoverArtEnabled) {
+                    Brush.verticalGradient(
+                        0.00f to baseTop,
+                        0.45f to baseTop,
+                        0.72f to baseMid,
+                        1.00f to baseBottom
+                    )
+                } else {
+                    Brush.verticalGradient(listOf(baseTop, baseBottom))
+                }
+            )
             // Upper accent bloom (pulsing & drifting living caustics through frosted glass)
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        animatedSongAccent.copy(alpha = if (isLight) 0.38f else 0.44f),
-                        animatedSongAccent.copy(alpha = if (isLight) 0.14f else 0.18f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.34f else 0.40f),
+                        animatedSongAccent.copy(alpha = if (isLight) 0.12f else 0.16f),
                         Color.Transparent
                     ),
                     radius = screenWidthPx * 1.35f * causticsPulse,
@@ -162,11 +204,32 @@ fun NowPlayingBackground(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        animatedSongAccent.copy(alpha = if (isLight) 0.28f else 0.34f),
+                        (if (fullCoverArtEnabled) matchedAmbient else animatedSongAccent).copy(alpha = if (isLight) 0.26f else 0.34f),
                         animatedSongAccent.copy(alpha = if (isLight) 0.09f else 0.12f),
                         Color.Transparent
                     ),
                     radius = screenWidthPx * 1.25f * (2.25f - causticsPulse),
+                    center = orb2Center
+                )
+            )
+    } else if (fullCoverArtEnabled) {
+        // Non-Glass Full-Bleed: latar belakang menyatu dengan warna tepi bawah & ambient cover
+        Modifier
+            .background(
+                Brush.verticalGradient(
+                    0.00f to matchedEdge,
+                    0.46f to matchedEdge,
+                    0.74f to matchedAmbient,
+                    1.00f to matchedDeep
+                )
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        animatedSongAccent.copy(alpha = if (isLight) 0.16f else 0.20f),
+                        Color.Transparent
+                    ),
+                    radius = screenWidthPx * 1.25f,
                     center = orb2Center
                 )
             )
@@ -179,45 +242,81 @@ fun NowPlayingBackground(
             .fillMaxSize()
             .then(backgroundBrushModifier)
     ) {
-        // Vibrant Blurred Album Art Background (when not in full cover art mode)
-        if (!fullCoverArtEnabled) {
-            Crossfade(
-                targetState = coverBitmap,
-                animationSpec = tween(durationMillis = 600),
-                label = "AlbumArtBackgroundCrossfade",
-                modifier = Modifier.fillMaxSize()
-            ) { bmp ->
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.45f
-                                scaleY = 1.45f
-                                alpha = if (isGlassEnabled) 0.88f else 0.98f
+        // Vibrant Blurred Album Art Background (pada Full-Bleed dipakai halus di bawah agar warna & tekstur menyambung mulus)
+        Crossfade(
+            targetState = coverBitmap,
+            animationSpec = tween(durationMillis = 600),
+            label = "AlbumArtBackgroundCrossfade",
+            modifier = Modifier.fillMaxSize()
+        ) { bmp ->
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.45f
+                            scaleY = 1.45f
+                            alpha = when {
+                                fullCoverArtEnabled && isGlassEnabled -> if (isLight) 0.26f else 0.44f
+                                fullCoverArtEnabled -> if (isLight) 0.18f else 0.36f
+                                isGlassEnabled -> 0.88f
+                                else -> 0.98f
                             }
-                            .blur(if (isGlassEnabled) 56.dp else ADAPTIVE_BLUR_DP)
-                    )
-                }
+                        }
+                        .blur(if (isGlassEnabled || fullCoverArtEnabled) 60.dp else ADAPTIVE_BLUR_DP)
+                )
             }
+        }
 
-            // Scrim overlay to ensure pristine readability without muddy/dark light mode blotches
-            val scrimColors = if (isGlassEnabled) {
+        // Scrim overlay adaptif agar kontrol, judul, dan lirik tetap kontras tinggi tanpa garis potong
+        val scrimColors = when {
+            fullCoverArtEnabled && isGlassEnabled -> {
                 if (isLight) {
                     listOf(
-                        Color.White.copy(alpha = 0.68f),
-                        Color.White.copy(alpha = 0.86f)
+                        matchedEdge.copy(alpha = 0.42f),
+                        Color(0xFFF6F8FC).copy(alpha = 0.64f),
+                        matchedDeep.copy(alpha = 0.82f)
                     )
                 } else {
                     listOf(
-                        Color(0xFF0F111A).copy(alpha = 0.25f),
-                        Color(0xFF06070B).copy(alpha = 0.55f)
+                        matchedEdge.copy(alpha = 0.34f),
+                        matchedAmbient.copy(alpha = 0.46f),
+                        Color(0xFF06070D).copy(alpha = 0.62f)
                     )
                 }
-            } else {
+            }
+            fullCoverArtEnabled -> {
+                if (isLight) {
+                    listOf(
+                        matchedEdge.copy(alpha = 0.46f),
+                        matchedEdge.copy(alpha = 0.68f),
+                        matchedDeep.copy(alpha = 0.84f)
+                    )
+                } else {
+                    listOf(
+                        matchedEdge.copy(alpha = 0.36f),
+                        matchedDeep.copy(alpha = 0.62f),
+                        KanaTheme.colors.background.copy(alpha = 0.78f)
+                    )
+                }
+            }
+            isGlassEnabled -> {
+                if (isLight) {
+                    listOf(
+                        Color(0xFFF8FAFE).copy(alpha = 0.62f),
+                        Color(0xFFF1F4FA).copy(alpha = 0.80f)
+                    )
+                } else {
+                    listOf(
+                        Color(0xFF0A0C14).copy(alpha = 0.36f),
+                        Color(0xFF06070D).copy(alpha = 0.62f)
+                    )
+                }
+            }
+            else -> {
                 if (isLight) {
                     listOf(
                         Color.White.copy(alpha = 0.45f),
@@ -230,13 +329,13 @@ fun NowPlayingBackground(
                     )
                 }
             }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(colors = scrimColors))
-            )
         }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(colors = scrimColors))
+        )
 
         // Authentic Frosted Glass Diagonal Specular Sheen & Glare Overlay
         if (isGlassEnabled) {
